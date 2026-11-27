@@ -79,6 +79,19 @@ def queue_mode(ctx: Ctx = Depends(get_ctx), mech: str = Form(...), strict: str =
     return _back(back)
 
 
+@router.post("/orders/queue/off")
+def queue_off(ctx: Ctx = Depends(get_ctx), mech: str = Form(...), on: str = Form(""), back: str = Form("")):
+    """27.11.2026 (брат): ползунок у колонки мастера — очередь включена / выключена (менеджер, директор, зам, админ)."""
+    ctx.need("schedule.queue")
+    m = ctx.db.get(User, _uuid(mech))
+    if not m or m.branch_id != ctx.branch.id or m.role.code not in mq.ROLES:
+        raise Forbidden()
+    mq.set_disabled(ctx.db, ctx.branch.id, m.id, not on)
+    ctx.db.commit()
+    flash(ctx.request, f"{m.short_name}: очередь {'включена' if on else 'выключена — мастер берёт машины сам'}")
+    return _back(back)
+
+
 @router.post("/orders/queue/{wid}/ask")
 def queue_ask(wid: str, ctx: Ctx = Depends(get_ctx), reason: str = Form(""), back: str = Form("/orders#myq")):
     if not is_master(ctx.user) or ctx.user.role.code not in mq.ROLES:

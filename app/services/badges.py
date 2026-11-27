@@ -464,7 +464,7 @@ def _compute(ctx, out: "_Out") -> "_Out":
                     ok_works.append(w)
             _add(out, "/orders", "orange", len(ok_works), "ваши работы — можно делать", "/orders?tab=active",
                  wo=[w.work_order_id for w in ok_works], blk="#works", rows=[f'.work[data-id="{w.id}"]' for w in ok_works], tile=['На СТО'],
-                 sel=[("/orders", "#myq .mq-next")])   # 27.11.2026: в «Моей очереди» мигает «Следующая»
+                 sel=[("/orders", "#myq .mq-next")])   # 27.11.2026: в «Моей очереди» мигает «Следующая» (нет очереди — нет и блока)
         if role in MASTERS and role not in ("washer", "detailer"):   # «можно начинать» — только наряды, где ничего не заказывали (пришедшее уже посчитано выше)
             qi = select(WorkOrder.id).where(
                 WorkOrder.branch_id == bid, WorkOrder.status == "instock", WorkOrder.mechanic_id == me.id)

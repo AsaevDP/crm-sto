@@ -43,6 +43,25 @@ def set_strict(db: Session, bid, uid, on: bool) -> None:
     st.put(db, bid, KEY, {"strict": ids})
 
 
+# ---------- 27.11.2026 (брат): очередь выключена у мастера ----------
+# Ползунок в шапке колонки «Очереди мастеров» (менеджер, директор, зам, админ — `schedule.queue`). Выключено —
+# у мастера нет «Моей очереди», «Следующей», номеров, «Обязательной» и «Попросить первой»: берёт машины сам.
+def disabled(db: Session, bid, uid) -> bool:
+    return str(uid) in (st.get(db, bid, KEY).get("off") or [])
+
+
+def set_disabled(db: Session, bid, uid, off: bool) -> None:
+    from ..db import now
+    ids = [i for i in (st.get(db, bid, KEY).get("off") or []) if i != str(uid)]
+    if off:
+        ids.append(str(uid))
+        for r in db.scalars(select(MasterQueueRequest).where(MasterQueueRequest.branch_id == bid,
+                                                             MasterQueueRequest.mechanic_id == uid,
+                                                             MasterQueueRequest.status == "new")):
+            r.status, r.decided_at = "cancelled", now()   # просьбы «первой» больше не нужны
+    st.put(db, bid, KEY, {"off": ids})
+
+
 # ---------- Раскладка ----------
 def _doing(b) -> bool:
     return b.kind == "solid" and b.rank and b.rank[0] == 0
@@ -57,7 +76,9 @@ def build(db: Session, bid, kind: str = "all", ms: list | None = None) -> dict:
     cols, orders = {}, {}
     for m in ms:
         lst = p["blocks"].get(m.id, [])
-        col = {"m": m, "doing": [], "queue": [], "wait": [], "off": [], "maybe": [], "strict": strict(db, bid, m.id)}
+        dis = disabled(db, bid, m.id)
+        col = {"m": m, "doing": [], "queue": [], "wait": [], "off": [], "maybe": [], "disabled": dis,
+               "strict": strict(db, bid, m.id) and not dis}
         n = 0
         for b in lst:
             b.end = b.segs[-1][1] if b.segs else None
@@ -69,7 +90,7 @@ def build(db: Session, bid, kind: str = "all", ms: list | None = None) -> dict:
                 col["doing"].append(b)
             else:
                 n += 1
-                b.pos = n
+                b.pos = None if dis else n   # выключена — без номеров («первая в очереди у …» не пишем)
                 (col["wait"] if b.wo.status == "waiting" else col["queue"]).append(b)
             _merge(orders, b, m)
         cols[m.id] = col
@@ -167,7 +188,7 @@ def next_for(db: Session, bid, user, col: dict | None = None, startable: bool = 
     from .receipt import start_blocked
     if col is None:
         col = build(db, bid, ms=[user])["cols"].get(user.id)
-    if not col:
+    if not col or col.get("disabled"):
         return None
     if not startable:
         return (col["queue"] or [None])[0]
@@ -180,7 +201,7 @@ def next_for(db: Session, bid, user, col: dict | None = None, startable: bool = 
 
 def start_error(db: Session, bid, wo: WorkOrder, user) -> str:
     """Режим «Обязательная»: «Начал» — только у первой машины очереди (или у машины, которую он уже делает)."""
-    if user.role.code not in ROLES or not strict(db, bid, user.id):
+    if user.role.code not in ROLES or not strict(db, bid, user.id) or disabled(db, bid, user.id):
         return ""
     col = build(db, bid, ms=[user])["cols"].get(user.id)
     if not col or any(b.wo.id == wo.id for b in col["doing"]):
@@ -229,6 +250,8 @@ def move_and_tell(db: Session, bid, mid, wo_id, where: str, by) -> bool:
     """Двигаем; сменилась «Следующая» у мастера — ему окошко."""
     from . import notify
     m = db.get(User, mid)
+    if disabled(db, bid, mid):
+        return False
     before = next_for(db, bid, m)
     if not move(db, bid, mid, wo_id, where):
         return False
@@ -248,6 +271,8 @@ def open_asks(db: Session, bid) -> list:
 
 def ask(db: Session, wo: WorkOrder, user, reason: str) -> str:
     from . import notify
+    if disabled(db, wo.branch_id, user.id):
+        return "Ваша очередь выключена — можно начинать любую машину"
     if not reason.strip():
         return "Напишите, почему нужно взять эту машину раньше"
     if db.scalar(select(MasterQueueRequest.id).where(MasterQueueRequest.work_order_id == wo.id,
@@ -272,6 +297,8 @@ def decide(db: Session, r: MasterQueueRequest, user, ok: bool, answer: str = "")
     if not ok and not answer.strip():
         return "Напишите причину отказа — мастер её увидит"
     wo = db.get(WorkOrder, r.work_order_id)
+    if ok and disabled(db, wo.branch_id, r.mechanic_id):
+        return "У мастера очередь выключена — он может начать любую машину"
     if ok:
         move(db, wo.branch_id, r.mechanic_id, wo.id, "first")
     r.status, r.decided_by, r.decided_at, r.answer = ("ok" if ok else "declined"), user.id, now(), answer.strip()[:500]

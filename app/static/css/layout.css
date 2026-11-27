@@ -3248,6 +3248,12 @@ details.vh:first-of-type { border-top: 0; }
 .mq-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap;
   padding-bottom: 6px; border-bottom: 0.5px solid var(--separator); }
 .mq-mode { margin: 0; }
+/* 27.11.2026 (брат): ползунок «Выключить очередь» под «Подсказка / Обязательная» */
+.mq-ctl { display: grid; justify-items: end; gap: 6px; }
+.mq-onoff { margin: 0; }
+.mq-onoff label { display: grid; justify-items: end; gap: 2px; cursor: pointer; }
+.mq-onoff .caption { font-size: 11px; color: var(--text-2); white-space: nowrap; }
+.mq-offnote { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--fill); }
 .mq-mode .segmented button { font-size: 12px; padding: 4px 8px; border: 0; background: transparent; border-radius: 7px;
   color: var(--text); cursor: pointer; }
 .mq-mode .segmented button[aria-pressed="true"] { background: var(--surface); box-shadow: 0 1px 3px rgba(0,0,0,.12); font-weight: 600; }

@@ -213,7 +213,7 @@ def orders_list(ctx: Ctx = Depends(get_ctx), tab: str = "active", q: str = "", s
     myq = None
     if is_master(ctx.user) and ctx.user.role.code in mq.ROLES:
         col = mq.build(ctx.db, ctx.branch.id, ms=[ctx.user])["cols"].get(ctx.user.id)
-        if col:
+        if col and not col["disabled"]:   # очередь выключена руководством — блока «Моя очередь» нет
             myq = {"col": col, "next": mq.next_for(ctx.db, ctx.branch.id, ctx.user, col), "strict": col["strict"]}
     return ctx.render("orders/list.html", title="Наряды", cards=_cards(ctx, orders), tab=tab, q=q, acc=acc,
                       # мастерам переключателя нет — у них «Моя очередь»

@@ -67,7 +67,8 @@
   <section class="card compact mq-col" id="m-{{ m.id }}">
     <header class="mq-head">
       <div><b>{{ m.full_name }}</b><div class="caption">{{ m.role.name }} · в очереди {{ col.queue|length + col.wait|length }}</div></div>
-      {% if boss %}
+      <div class="mq-ctl">
+      {% if boss and not col.disabled %}
       <form method="post" action="/orders/queue/mode" class="mq-mode">
         <input type="hidden" name="mech" value="{{ m.id }}"><input type="hidden" name="back" value="/orders/queue{{ '?k=' ~ k if k != 'all' }}">
         <div class="segmented segmented-sm">
@@ -75,11 +76,24 @@
           <button name="strict" value="1" aria-pressed="{{ col.strict|lower }}" title="Начать можно только первую машину">Обязательная</button>
         </div></form>
       {% elif col.strict %}<span class="chip" data-s="approve">обязательная</span>{% endif %}
+      {% if edit %}{# 27.11.2026 (брат): очередь мастеру можно выключить совсем — менеджер, директор, зам, админ #}
+      <form method="post" action="/orders/queue/off" class="mq-onoff">
+        <input type="hidden" name="mech" value="{{ m.id }}"><input type="hidden" name="back" value="/orders/queue{{ '?k=' ~ k if k != 'all' }}#m-{{ m.id }}">
+        <label title="{{ 'Очередь у мастера не работает — он берёт машины сам' if col.disabled else 'Выключить очередь у этого мастера' }}">
+          <input type="checkbox" class="switch" name="on" value="1" {% if not col.disabled %}checked{% endif %} onchange="this.form.requestSubmit()">
+          <span class="caption">{{ "Включить очередь" if col.disabled else "Выключить очередь" }}</span></label>
+      </form>
+      {% elif col.disabled %}<span class="chip">очередь выключена</span>{% endif %}
+      </div>
     </header>
+    {% if col.disabled %}
+    <p class="footnote mq-offnote">Очередь выключена — мастер сам выбирает, какую машину делать. Ниже — его машины без порядка.</p>
+    {% endif %}
+    {% set mv = not col.disabled %}
     {% if col.doing %}<div class="mq-sec">Сейчас делает</div>{% for b in col.doing %}{{ qcard(b, m, col, false) }}{% endfor %}{% endif %}
-    <div class="mq-sec">Очередь</div>
-    {% for b in col.queue %}{{ qcard(b, m, col, true) }}{% else %}<p class="footnote mq-empty">Машин, которые можно делать, нет</p>{% endfor %}
-    {% if col.wait %}<div class="mq-sec">Ждут запчасти</div>{% for b in col.wait %}{{ qcard(b, m, col, true) }}{% endfor %}{% endif %}
+    <div class="mq-sec">{{ "Можно делать" if col.disabled else "Очередь" }}</div>
+    {% for b in col.queue %}{{ qcard(b, m, col, mv) }}{% else %}<p class="footnote mq-empty">Машин, которые можно делать, нет</p>{% endfor %}
+    {% if col.wait %}<div class="mq-sec">Ждут запчасти</div>{% for b in col.wait %}{{ qcard(b, m, col, mv) }}{% endfor %}{% endif %}
     {% if col.off %}<div class="mq-sec">Запчасти без даты или не скоро</div>{% for b in col.off %}{{ qcard(b, m, col, false) }}{% endfor %}{% endif %}
     {% if col.maybe %}<div class="mq-sec">Возможно · диагностика, согласование</div>{% for b in col.maybe %}{{ qcard(b, m, col, false) }}{% endfor %}{% endif %}
   </section>
