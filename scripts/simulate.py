@@ -646,10 +646,21 @@ def new_order(day, mgr, hhmm, from_appt=None, kind=None, scen=None):
             "partsman_id": str(uid(pm)), "mechanic_id": "" if (scen == "B" and rnd.random() < 0.3 and not forced) else str(uid(lead)), "lift_id": str(lift.id) if lift else "",
             "fuel_level": rnd.choice(("25", "50", "75")), "intake_items": ["docs"] + (["spare"] if rnd.random() < 0.5 else []),
             "intake_token": f"sim-{rnd.random()}"}
-    if from_appt:
-        data["appt_id"] = from_appt["id"]
+    draft = None
+    if from_appt:   # 27.11.2026: «✓ Приехали» уже создал наряд-черновик (25.11) — менеджер оформляет приёмку в нём
+        a_ = one(M.Appointment, M.Appointment.id == uuid.UUID(from_appt["id"]))
+        draft = a_.work_order_id if a_ else None
+        if not draft:
+            data["appt_id"] = from_appt["id"]
     with at(day, hhmm):
-        r = post(mgr, "/orders/new", data, files=photo(rnd.randint(1, 3)), what=f"Приёмка {c['plate']}", fetch=True)
+        if draft:
+            if rnd.random() < 0.3:   # иногда сначала «Сохранить черновик», дооформляет позже
+                post(mgr, f"/orders/{draft}/intake", {**data, "mode": "save", "mileage": ""}, what="Приёмка: сохранить черновик",
+                     fetch=True)
+            r = post(mgr, f"/orders/{draft}/intake", {**data, "mode": "go"}, files=photo(rnd.randint(1, 3)),
+                     what=f"Приёмка по записи {c['plate']}", fetch=True)
+        else:
+            r = post(mgr, "/orders/new", data, files=photo(rnd.randint(1, 3)), what=f"Приёмка {c['plate']}", fetch=True)
     if r is None or r.status_code != 200:
         return None
     o.id = uuid.UUID(r.json()["url"].rsplit("/", 1)[1])
@@ -948,6 +959,44 @@ def confirm_parts(o):
             post(login, f"/stock/issues/{r.id}/received", {"back": o.url}, what="✓ Получил запчасти")
 
 
+QUEUE_ASKS = Counter()   # 27.11.2026: «Попросить первой» — согласовано / отказано
+
+
+def queue_error(login, o):
+    """Текст отказа «Начал» по обязательной очереди мастера (пусто — можно)."""
+    from app.services import master_queue as mq
+    from app.db import current_branch_id
+    with SessionLocal() as db:
+        u = db.scalar(select(M.User).where(M.User.login == login))
+        wo = db.get(M.WorkOrder, o.id)
+        current_branch_id.set(wo.branch_id)
+        return mq.start_error(db, wo.branch_id, wo, u)
+
+
+def queue_gate(login, o, day, t):
+    """27.11.2026: очередь мастера «Обязательная» — не первую машину начать нельзя (CRM не пускает). Мастер
+    «Попросить первой» с причиной → менеджер наряда чаще «Согласен — первой», иногда «Отказать» (машина ждёт)."""
+    with at(day, t):
+        if not queue_error(login, o):
+            return True
+        post(login, f"/orders/queue/{o.id}/ask", {"reason": rnd.choice(("Клиент ждёт на месте", "Быстрая работа — 20 минут",
+                                                                       "Запчасти выдали, машина на подъёмнике"))},
+             what="Очередь: попросить взять первой")
+        r = one(M.MasterQueueRequest, M.MasterQueueRequest.work_order_id == o.id, M.MasterQueueRequest.status == "new")
+        if not r:
+            R.check(False, "просьба «первой» создана", o.wo().number)
+            return False
+        if rnd.random() < 0.8:
+            post(o.mgr, f"/orders/queue/asks/{r.id}", {"action": "ok"}, what="Очередь: согласен — первой")
+            QUEUE_ASKS["ok"] += 1
+            R.check(not queue_error(login, o), "после «Согласен — первой» мастер может начать", o.wo().number)
+            return True
+        post(o.mgr, f"/orders/queue/asks/{r.id}", {"action": "no", "answer": "Сначала машина, которую клиент ждёт к обеду"},
+             what="Очередь: отказать")
+        QUEUE_ASKS["no"] += 1
+        return False
+
+
 def step_work(o, day, hhmm):
     """Каждый мастер — свои работы: Начал → (Пауза с причиной → Продолжить) → Выполнено."""
     t = hhmm
@@ -964,6 +1013,8 @@ def step_work(o, day, hhmm):
         login = who.login
         if login in WASHERS_L and one(M.WoWork, M.WoWork.id == w.id).status == "todo" and not wash_ready(login, o, day, t):
             continue
+        if one(M.WoWork, M.WoWork.id == w.id).status == "todo" and not queue_gate(login, o, day, t):
+            continue   # 27.11.2026: очередь «Обязательная», менеджер отказал — машина ждёт своей очереди
         with at(day, t):
             post(login, f"{o.url}/works/{w.id}/state", {"action": "start"}, what=f"Начал: {w.name}")
             if login in ("moyka", "detail") and rnd.random() < 0.6:
@@ -1074,6 +1125,8 @@ def side_works(o, day, hhmm):
         # 19.11.2026: мойщик / детейлер — после слесарей; раньше — только если менеджер разрешил («Можно мыть сейчас»)
         if who.login in WASHERS_L and (rnd.random() < 0.6 or not wash_ready(who.login, o, day, hhmm)):
             continue
+        if not queue_gate(who.login, o, day, hhmm):
+            continue
         with at(day, hhmm):
             r = post(who.login, f"{o.url}/works/{w.id}/state", {"action": "start"}, what=f"Пока ждём запчасти — начал: {w.name}")
             post(who.login, f"{o.url}/works/{w.id}/state", {"action": "done"}, what=f"Пока ждём запчасти — выполнено: {w.name}")
@@ -1176,6 +1229,13 @@ def quick_wash(day, hh, first=False, services=None, washer=None):
         R.check(qq and qq[0].o.id == wo.id, "быстрая мойка «первой» — первая в очереди",
                 wo.number + " · очередь: " + ", ".join(f"{c.o.number[-3:]}(r{c.o.queue_rank}{' серая' if c.blocked else ''})"
                                                        for c in qq[:6]))
+    else:   # 27.11.2026: правило 22.11 — машина с улицы встаёт перед серыми (ремонт ещё идёт), а не за всеми
+        from app.services import wash as wsvc
+        with SessionLocal() as db:
+            qq = wsvc.board(db, wo.branch_id)["queue"]
+        pos = next((i for i, c in enumerate(qq) if c.o.id == wo.id), None)
+        R.check(pos is not None and not any(c.blocked for c in qq[:pos]), "мойка с улицы — перед серыми машинами",
+                wo.number + " · очередь: " + ", ".join(f"{c.o.number[-3:]}{' серая' if c.blocked else ''}" for c in qq[:8]))
     return o
 
 
@@ -1231,6 +1291,12 @@ def wash_today(day, skip=()):
                      what="Менеджер: " + ("согласен — первой" if answer == "ok" else "отказать"))
             R.check(one(M.WashQueueRequest, M.WashQueueRequest.id == r.id).status == ("ok" if answer == "ok" else "declined"),
                     "менеджер ответил на запрос мойщика", answer)
+    # 27.11.2026: правило 21.11 — очередь каждому своя: только полировка видна детейлеру, мойщику — нет
+    if d:
+        rq_m, rq_d = get("moyka", "/wash/queue"), get("detail", "/wash/queue")
+        R.check(rq_m is not None and f"/orders/{d.id}" not in rq_m.text and f"/wash/{d.id}" not in rq_m.text,
+                "только полировка — мойщику в очереди не видна", d.wo().number)
+        R.check(rq_d is not None and (str(d.id) in rq_d.text), "только полировка — у детейлера в очереди", d.wo().number)
     for o in (a, b, c, d):
         if o:
             o.step = "qwash_today"   # мыть — руками
@@ -1533,9 +1599,12 @@ def attendance(day):
     global KIOSK
     if KIOSK is None:
         KIOSK = P("admin")
-    for u in q(M.User, M.User.active.is_(True), M.User.login.notin_(("admin", "director", "deputy"))):
+    # 27.11.2026: директор и зам тоже отмечаются картой (раньше — нет, и в табеле у них каждый день была «неявка»)
+    for u in q(M.User, M.User.active.is_(True), M.User.login != "admin"):
         if (day.weekday() >= 5 and day != TODAY) or rnd.random() < 0.04:   # 22.11.2026: сб и вс — выходные
             continue
+        if day == TODAY and u.login in ("director", "deputy"):
+            continue   # 27.11: сегодня руководства нет в здании (директор отпросился, зам — неявка) — «решаю сам» работает
         card = one(M.StaffCard, M.StaffCard.user_id == u.id)
         if not card:
             continue
@@ -1544,12 +1613,18 @@ def attendance(day):
         # настоящей сегодняшней дате, и при «перемотке» времени все прошлые отметки были бы «пришёл».
         t_in = (f"08:{rnd.randint(16, 40):02d}" if rnd.random() < 0.06 else
                 f"0{rnd.choice((7, 7, 8))}:{rnd.randint(35, 59) if rnd.random() < 0.7 else rnd.randint(0, 10):02d}")
-        t_out = (f"18:{rnd.randint(20, 40):02d}" if rnd.random() < 0.04 else f"19:{rnd.randint(0, 25):02d}")
+        t_out = (f"18:{rnd.randint(20, 40):02d}" if rnd.random() < 0.04 else
+                 f"{rnd.choice((19, 20))}:{rnd.randint(35, 59) if rnd.random() < 0.5 else rnd.randint(0, 30):02d}" if rnd.random() < 0.04
+                 else f"19:{rnd.randint(0, 25):02d}")   # 27.11: изредка задержка (≥ 30 мин после 19:00)
+        if rnd.random() < 0.015:
+            t_in = f"09:{rnd.randint(5, 40):02d}"   # 27.11: с 9:00 — неявка (пришёл поздно)
         if t_in.startswith("08:") and int(t_in[3:]) > 10 and int(t_in[3:]) < 16:
             t_in = "07:58"
         for hhmm, d in ((t_in, "in"), (t_out, "out")):
-            if d == "out" and (day == TODAY or rnd.random() < 0.04):
-                continue   # изредка забыли отметить уход; сегодня — ещё на работе
+            # изредка забыли отметить уход; 27.11: сегодня ушли все, кроме двоих (база смотрится вечером и на
+            # следующий день — иначе у каждого «не отметил уход»)
+            if d == "out" and (u.login in ("oleg", "motor") if day == TODAY else rnd.random() < 0.04):
+                continue
             if day < TODAY:
                 hh_, mm_ = map(int, hhmm.split(":"))
                 with SessionLocal() as db_:
@@ -1561,6 +1636,57 @@ def attendance(day):
                 r = KIOSK.post("/kiosk/tap", data={"uid": card.uid})
                 if r.status_code != 200:
                     R.fail("проходная", f"карта {u.full_name}", "/kiosk/tap", f"ответ {r.status_code}: {r.text[:120]}")
+    if day == TODAY:   # директор отпросился заранее (решение не нужно); зам просто не пришёл — решает директор
+        with at(day, "07:30"):
+            post("admin", "/timesheet/leave", {"user_id": str(uid("director")), "day": day.isoformat(), "t_from": "08:00",
+                                               "t_to": "19:00", "comment": "Поездка к поставщику"}, what="Табель: директор отпросился")
+
+
+def timesheet_day(day, prev):
+    """27.11.2026: утром руководство и сотрудники разбирают вчерашний табель (раньше всё копилось до понедельника —
+    у директора висело 24 «решить»). Опоздал — «Принял к сведению»; задержался — «что делал»; не отметил уход —
+    бухгалтер вписывает время (или «Принял к сведению»); нарушения решает директор (о директоре — админ)."""
+    from app.services import lateness as _ls
+    from app.db import current_branch_id
+    with SessionLocal() as db:
+        br = db.scalar(select(M.Branch))
+        current_branch_id.set(br.id)
+        fl = [f for f in _ls.flags(db, br.id) if f.day == prev]
+        dr = db.scalar(select(M.User).where(M.User.login == "director"))
+        boss = [(x["f"].user.id, x["f"].kind, x["can"]) for x in _ls.for_boss(db, br.id, dr) if x["f"].day == prev]
+        fl = [(f.user.login, f.user.id, f.kind) for f in fl]
+    with at(day, "08:40"):
+        for lg, u_id, kind in fl:
+            if lg == "admin" or lg not in PASS:
+                continue
+            if kind == "late" and rnd.random() < 0.85:
+                post(lg, "/timesheet/ack", {"user_id": str(u_id), "day": prev.isoformat(), "kind": "late", "side": "self"},
+                     what="Табель: «Принял к сведению» (опоздал)")
+            elif kind == "overtime" and rnd.random() < 0.7:
+                post(lg, "/timesheet/note", {"day": prev.isoformat(), "text": "Доделывал машину — клиент ждал"},
+                     what="Табель: что делал после работы")
+            elif kind == "no_out":
+                if rnd.random() < 0.9:
+                    post("buh", "/timesheet/events", {"user_id": str(u_id), "day": prev.isoformat(), "at": "19:05",
+                                                      "direction": "out", "comment": "Забыл отметить уход — со слов сотрудника"},
+                         what="Табель: вписать время ухода")
+                else:
+                    post("buh", "/timesheet/ack", {"user_id": str(u_id), "day": prev.isoformat(), "kind": "no_out", "side": "boss"},
+                         what="Табель: не отметил уход — принял к сведению")
+    with at(day, "09:30"):
+        for u_id, kind, can in boss:
+            if kind == "no_out":
+                continue
+            who = "director" if can else "admin"
+            if kind == "overtime":
+                post(who, "/timesheet/decide", {"user_id": str(u_id), "day": prev.isoformat(), "kind": kind,
+                                                "decision": rnd.choice(("nobonus", "nobonus", "bonus")), "bonus": "300"},
+                     what="Табель: задержка — решение")
+            else:
+                v = rnd.choice(("deduct", "deduct", "excused", "leave", "fine"))
+                post(who, "/timesheet/decide", {"user_id": str(u_id), "day": prev.isoformat(), "kind": kind, "decision": v,
+                                                "reason": "car", "comment": "Пробка из-за ДТП", "fine": "500"},
+                     what="Табель: решение по " + {"late": "опозданию", "absent": "неявке", "early": "раннему уходу"}.get(kind, kind))
 
 
 def payroll_week(monday):
@@ -1632,7 +1758,7 @@ def schedule_tomorrow(day):
     if nxt >= TODAY + timedelta(days=3):
         return out
     # 20.11.2026: машин мало — по записи приезжает одна в день (через раз); на будущие дни — две (это ещё не машины)
-    for _ in range(rnd.choice((0, 1)) if nxt <= TODAY else 2):
+    for _ in range(rnd.choice((0, 1)) if nxt < TODAY else 2):   # 27.11: на сегодня две — одна ждёт оформления приёмки
         c = free_client(repeat=True)
         mgr = rnd.choice(MANAGERS)
         mech = rnd.choice(["andrey", "andrey", "elektro", "motor"])
@@ -1896,7 +2022,7 @@ def leave_for_today(day):
         ps = {p.name: p for p in parts_of(o)}
         with at(day, "13:10"):
             for nm in ("Опора амортизатора", "Отбойник амортизатора"):
-                if nm in ps:
+                if nm in ps and ps[nm].status not in ("archived", "returned"):   # уже отказался при звонке — в архиве
                     post(o.mgr, f"{o.url}/parts/{ps[nm].id}/delete", {"reason": "Клиент поставит свои — купил на разборке"},
                          what="Клиент отказался (уже заказано)")
         lo = one(M.PartLeftover, M.PartLeftover.wo_part_id == ps["Отбойник амортизатора"].id) if "Отбойник амортизатора" in ps else None
@@ -1939,7 +2065,7 @@ def leave_for_today(day):
     if o:
         wo = o.wo()
         with at(day, "16:50"):   # другой мастер; его пост занят — машина встаёт к нему в очередь
-            post("irina", f"{o.url}/assign", {"partsman_id": str(wo.partsman_id or ""), "mechanic_id": str(uid("motor")),
+            post(o.mgr, f"{o.url}/assign", {"partsman_id": str(wo.partsman_id or ""), "mechanic_id": str(uid("motor")),
                                               "lift_id": str(wo.lift_id or ""), "manager_id": str(wo.manager_id)},
                  what="Передать: другому мастеру")
         R.check(o.wo().mechanic_id == uid("motor"), "передача мастеру: машина у нового мастера", o.wo().number)
@@ -1968,7 +2094,8 @@ def leave_for_today(day):
                 post("dmitro" if r.zone == "razbor" else "pavel", f"/stock/issues/{r.id}/ready",
                      what="📦 Готово к выдаче (забрать — руками)")
     # 20.11.2026: общий инструмент на руках у мастеров («Выдан под наряды» не пустой); один ещё не подтверждён
-    held = [o for o in ACTIVE if o.wo() and o.wo().status in ("diag", "approve", "picking", "waiting", "instock", "work")]
+    held = [o for o in ACTIVE if o.wo() and o.wo().status in ("diag", "approve", "picking", "waiting", "instock", "work")
+            and o.wo().mechanic_id == uid(o.lead) and not o.wo().handover_pending]   # 27.11: наряд передали — ведёт другой
     free_t = [t for t in q(M.Tool, M.Tool.category.notin_(("personal", "spare"))) if not t.holder_id and t.status in ("ok", "worn")]
     for k, (o, t) in enumerate(zip(_one_per_lead(held), free_t[2:5])):
         with at(day, f"16:{10 + k * 5}"):
@@ -2124,7 +2251,7 @@ def site_history(day):
     ps = {p.name: p for p in parts_of(o)}
     with at(day, "11:40"):
         for name, *_ in SITE_PARTS:
-            if name in ps:
+            if name in ps and ps[name].status not in ("archived", "returned"):
                 post(o.mgr, f"{o.url}/parts/{ps[name].id}/delete", {"reason": "Клиент передумал — поставит позже сам"},
                      what="Клиент отказался (уже заказано)")
     los = [one(M.PartLeftover, M.PartLeftover.wo_part_id == ps[n].id) for n, *_ in SITE_PARTS if n in ps]
@@ -2279,6 +2406,64 @@ def queue_today(day):
                 qq = wl.queue_of(wl.plan(db, br.id, staff_by_role(db, br.id, "masters")), mid)
                 after = [b.wo.id for b in qq if b.kind == "solid"]
             R.check(after.index(solid[-1]) == len(solid) - 2, "↑ в очереди — наряд встал раньше", lg)
+    queue_screen_today(day)
+
+
+def queue_setup(day):
+    """27.11.2026 (брат): директор ставит Андрею и Тарасу очередь «Обязательная» (Андрей — так и на сегодня);
+    у моториста менеджер выключает очередь ползунком («сам себе очередь придумал»), у электрика — подсказка."""
+    with at(day, "08:50"):
+        get("director", "/orders/queue", what="Очередь мастеров (директор)")
+        for lg in ("andrey", "taras"):
+            post("director", "/orders/queue/mode", {"mech": str(uid(lg)), "strict": "1", "back": "/orders/queue"},
+                 what=f"Очередь «Обязательная» — {lg}")
+        post("irina", "/orders/queue/off", {"mech": str(uid("motor")), "on": "", "back": "/orders/queue"},
+             what="Очередь мастера выключена (ползунок)")
+    from app.services import master_queue as mq
+    with SessionLocal() as db:
+        bid = db.scalar(select(M.Branch.id))
+        R.check(mq.strict(db, bid, uid("andrey")) and mq.disabled(db, bid, uid("motor")),
+                "очередь: Андрей — обязательная, у моториста выключена", "")
+
+
+def queue_moves(day):
+    """Прошлые дни: менеджер двигает машины в «Наряды → Очередь мастеров» (Первым / ↑ / ↓ / В конец)."""
+    from app.services import master_queue as mq
+    for lg in ("andrey", "taras", "elektro"):
+        with SessionLocal() as db:
+            br = db.scalar(select(M.Branch))
+            u = db.get(M.User, uid(lg))
+            col = mq.build(db, br.id, ms=[u])["cols"].get(u.id)
+            cand = [b.wo.id for b in (col["queue"] + col["wait"])] if col else []
+        if len(cand) >= 2 and rnd.random() < 0.6:
+            with at(day, f"{rnd.randint(9, 12):02d}:{rnd.randint(0, 59):02d}"):
+                post(rnd.choice(("irina", "marina")), f"/orders/queue/{rnd.choice(cand[1:])}/move",
+                     {"mech": str(u.id), "where": rnd.choice(("first", "up", "up", "down", "last")), "back": "/orders/queue"},
+                     what="Очередь мастеров: передвинуть машину")
+
+
+def queue_screen_today(day):
+    """Сегодня: Тарас — снова «Подсказка» (директор передумал), у моториста очередь выключена, электрик — «Подсказка»;
+    Андрей («Обязательная») попросил взять машину первой — ждёт менеджера (🔴 у «Нарядов»)."""
+    from app.services import master_queue as mq
+    asker = None
+    for lg in ("andrey", "taras"):   # просит тот, у кого в очереди 2+ машины; второй — снова «Подсказка»
+        with SessionLocal() as db:
+            br = db.scalar(select(M.Branch))
+            u = db.get(M.User, uid(lg))
+            col = mq.build(db, br.id, ms=[u])["cols"].get(u.id)
+            cand = [b.wo.id for b in col["queue"] + col["wait"]][1:] if col else []
+        if cand and not asker:
+            asker = lg
+            with at(day, "10:40"):
+                post(lg, f"/orders/queue/{cand[-1]}/ask", {"reason": "Клиент ждёт в зоне отдыха — работа на 20 минут"},
+                     what="Очередь: попросить первой (ждёт менеджера)")
+    QUEUE_ASKS["today"] = asker or "—"
+    with at(day, "10:15"):
+        other = "andrey" if asker == "taras" else "taras"   # у просившего остаётся «Обязательная»
+        post("director", "/orders/queue/mode", {"mech": str(uid(other)), "strict": "", "back": "/orders/queue"},
+             what=f"Очередь {other} — снова подсказка")
+    R.check(asker is not None, "на сегодня мастер с обязательной очередью попросил «первой»", "у Андрея и Тараса очередь короче 2")
 
 
 # ================================================================ 23.11.2026 (брат): каждая кнопка CRM
@@ -2733,6 +2918,7 @@ def run():
         db_.commit()
     first_stock()
     appts = []
+    prev_wd = None   # 27.11.2026: прошлый рабочий день — его табель разбирают утром
     wd = -1   # 22.11.2026: рабочий день по счёту (сб и вс — выходные; сегодня — «вышли в субботу»)
     for n_ in range(DAYS + 1):
         day = START + timedelta(days=n_)
@@ -2743,6 +2929,9 @@ def run():
         n = wd
         print(f"\r{day} · активных нарядов {len(ACTIVE)} · ошибок {len(R.fails)}   ", end="", flush=True)
         attendance(day)
+        if prev_wd and day < TODAY:   # вчерашнее на сегодня не разбираем — пусть ждёт людей (кружки «Табеля»)
+            timesheet_day(day, prev_wd)
+        prev_wd = day
         if day.weekday() == 0 and n > 0 and day < TODAY:
             payroll_week(day)
         if n == 1:
@@ -2751,6 +2940,10 @@ def run():
             razbor_sale(day)
         if n == 3:
             tool_check(day)
+        if n == 2:
+            queue_setup(day)   # 27.11.2026: очередь мастеров — обязательная / выключена
+        if n > 2 and day < TODAY:
+            queue_moves(day)
         if n == 1:
             keep_setup(day)
         if n % 3 == 1:   # пополнение склада: кладовщик — «Всегда в наличии» → «Заказать недостающее» (17.11.2026)
@@ -2763,9 +2956,11 @@ def run():
                                                                    "reason": "Пересчёт: одна разбита"}, what="Инвентаризация")
         deliveries(day)
         # Записанные на сегодня приехали
-        for a in [a for a in appts if a["day"] == day]:
+        for i_, a in enumerate([a for a in appts if a["day"] == day]):
             with at(day, f"{a['hh']:02d}:00"):
                 post(a["mgr"], f"/schedule/{a['id']}/status", {"status": "arrived", "view": "day"}, what="Приехал по записи")
+            if day == TODAY and i_ == 0:
+                continue   # 27.11.2026: сегодня одна машина приехала — приёмку ещё не оформили (🔴 у менеджера)
             new_order(day, a["mgr"], f"{a['hh']:02d}:05", from_appt=a)
         # 20.11.2026 (брат): всего 20–30 машин — за прошлые дни по 1–2 (насыщенные наряды), сегодняшние машины
         # заводит leave_for_today (каждая — под свою кнопку)
@@ -2969,7 +3164,8 @@ def final_checks():
         orders = db.scalar(select(func.count()).select_from(M.WorkOrder))
         # 26.11.2026: нарядов больше вместе с историей; машин — как было (клиенты возвращаются)
         f_ = DAYS / 13
-        lo_c, hi_c, lo_o, hi_o = 30, 55, round(45 * f_), round(90 * f_)
+        # 27.11.2026: «Приехали по записи» больше не заводит второй наряд — нарядов меньше, нижняя граница 40/13 в день
+        lo_c, hi_c, lo_o, hi_o = 30, 55, round(40 * f_), round(90 * f_)
         R.check(lo_c <= cars <= hi_c and lo_o <= orders <= hi_o, f"машин на СТО {lo_c}–{hi_c}, нарядов {lo_o}–{hi_o}",
                 f"машин {cars}, нарядов {orders}")
         print(f"\nМашин: {cars}, нарядов: {orders}")
