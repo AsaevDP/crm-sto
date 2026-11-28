@@ -20,7 +20,7 @@ def test_switch_everywhere(client):
         t = r.text
         assert "rz-switch" not in t and "Все детали" not in t, who
         assert 'href="/razbor/shipping"' in t and "Продажи разбора" in t and "Ждёт списания" in t, who
-        assert ">Отправлено<" not in t and ">Продано<" not in t, who
+        assert 'ptile-t">Отправлено<' not in t and 'ptile-t">Продано<' not in t, who   # плиток нет (у деталей — плашки)
         assert ("🚗 Машины" in t) == cars, who
         # 28.11.2026 (брат): «Все марки» — в шапке, кнопки «На сайт · N» больше нет; плитки — три ряда
         assert "rz-head-filters" in t and "Все марки" in t and 'href="/site?t=used"' not in t, who

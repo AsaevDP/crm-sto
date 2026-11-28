@@ -1893,6 +1893,59 @@ def prepare_staff():
     sd.TEST_USERS[:] = [(lg, NAMES.get(lg, nm), *rest) for lg, nm, *rest in sd.TEST_USERS if lg in STAFF]
 
 
+CASHIER = {"sto": ("irina", "marina"), "razbor": ("dmitro",)}
+
+
+def cash_day(day, keep_open=(), force_short=False):
+    """28.11.2026 (брат): вечером кассиры сдают кассу (СТО — менеджер, разбор — кладовщик разбора): факт = как в CRM,
+    изредка недостача / излишек с причиной, иногда забыли сдать (сдадут завтра за два дня); на размен оставляют 500 ₴."""
+    from app.services import cashbox as cb
+    for desk, who in CASHIER.items():
+        if desk in keep_open:
+            continue
+        with SessionLocal() as db:
+            bid = db.scalar(select(M.Branch.id))
+            from app.db import current_branch_id
+            current_branch_id.set(bid)
+            cur = cb.current(db, bid, desk)
+            db.commit()
+        if not cur["rows"] or (rnd.random() < 0.04 and not force_short):
+            continue
+        exp, term = cur["exp_cash"], cur["sums"]["terminal"]
+        v = 0.0 if (force_short and desk == "sto") else rnd.random()
+        diff, reason = (Decimal(-rnd.choice((50, 100, 200, 300))), "Пересчитал дважды — не хватает") if v < 0.1 else \
+                       (Decimal(rnd.choice((20, 50))), "Покупатель не взял сдачу") if v < 0.12 else (Decimal(0), "")
+        fact = max(Decimal(0), exp + diff)
+        flt = Decimal(500) if desk == "sto" and fact >= 500 else Decimal(0)
+        lg = rnd.choice(who)
+        with at(day, "19:10"):
+            get(lg, f"/cash?v={desk}", what="Касса: смена")
+            post(lg, f"/cash/{desk}/hand", {"fact_cash": str(fact), "fact_terminal": str(term), "float_left": str(flt),
+                                            "reason": reason}, what=f"Сдать кассу ({desk})")
+
+
+def cash_morning(day, leave_accept=False, leave_short=False):
+    """Утром бухгалтер (или директор / зам) принимает вчерашние кассы; директор решает по недостаче."""
+    hs = q(M.CashHandover, M.CashHandover.status == "handed", order=M.CashHandover.closed_at)
+    keep = next((h.id for h in reversed(hs) if h.desk == "razbor"), hs[-1].id if hs else None) if leave_accept else None
+    for h in hs:
+        if h.id == keep:
+            continue   # на сегодня одна касса (разбора) ждёт приёма; касса СТО с недостачей — принята, ждёт директора
+        who = rnd.choice(("buh", "buh", "buh", "director", "deputy"))
+        if who in CASHIER["sto"] + CASHIER["razbor"]:
+            who = "buh"
+        with at(day, "09:15"):
+            post(who, f"/cash/handovers/{h.id}/accept", {"back": "/cash?v=accept"}, what="Касса: принял")
+        R.check(one(M.CashHandover, M.CashHandover.id == h.id).status == "accepted", "касса принята", str(h.id))
+    sh = q(M.CashHandover, M.CashHandover.short_state == "pending")
+    for k, h in enumerate(sh):
+        if leave_short and k == len(sh) - 1:
+            continue   # на сегодня одна недостача ждёт решения директора
+        with at(day, "09:40"):
+            post("director", f"/cash/handovers/{h.id}/short", {"action": rnd.choice(("ok", "charge", "charge")),
+                                                               "back": "/cash?v=short"}, what="Касса: недостача — решение")
+
+
 def end_of_day(day):
     """Вечер: каждый открыл «Сообщения» — прочитанное за день не висит окошками на следующий."""
     with at(day, "19:20"):
@@ -2997,6 +3050,9 @@ def run():
         br_ = db_.scalar(select(M.Branch))
         _cb.set(br_.id)
         _st.put(db_, br_.id, "attendance", {"alerts_from": (TODAY - timedelta(days=TODAY.weekday() + 7)).isoformat()})
+        # 28.11.2026: первая смена касс — с первого дня прогона (иначе касса начнётся «сегодня» по настоящим часам)
+        c0 = datetime.combine(START, time(0), tzinfo=LOCAL).astimezone(timezone.utc).isoformat()
+        _st.put(db_, br_.id, "cash", {"start_sto": c0, "start_razbor": c0})
         db_.commit()
     first_stock()
     appts = []
@@ -3013,6 +3069,7 @@ def run():
         attendance(day)
         if prev_wd and day < TODAY:   # вчерашнее на сегодня не разбираем — пусть ждёт людей (кружки «Табеля»)
             timesheet_day(day, prev_wd)
+        cash_morning(day, leave_accept=day == TODAY, leave_short=day == TODAY)   # 28.11.2026: кассы за вчера
         prev_wd = day
         if day.weekday() == 0 and n > 0 and day < TODAY:
             payroll_week(day)
@@ -3111,9 +3168,11 @@ def run():
             queue_today(day)
             cover_extras(day)   # 23.11.2026: каждая кнопка CRM
             losses_today(day)   # 28.11.2026: списания и недостачи на сегодня
+            cash_day(day, keep_open=("razbor",))   # 28.11.2026: касса СТО сдана (ждёт приёма), разбора — ещё нет
             today_1125(day)     # 25.11.2026: напомнить об уходе, «Заказать» по норме (склад / химия), новые окна
             check_badges()
             break
+        cash_day(day, force_short=day == TODAY - timedelta(days=1))   # 28.11.2026: вечером кассиры сдают кассы
         end_of_day(day)
     print()
     final_checks()
