@@ -13,7 +13,12 @@
     <input class="field search" name="q" value="{{ q }}" placeholder="Код Р-0001, деталь, марка, модель, VIN" autocomplete="off">
   </form>
   <div class="ov-actions">
-    {# 26.11.2026 (брат): «Продажи и отправки» — крупной кнопкой в ряд с «Машинами» и «Всеми деталями» (ниже) #}
+    {# 28.11.2026 (брат): крупный переключатель убран. «Машины» — серая кнопка; «Все детали» — это плитки ниже;
+       «Продажи и отправки» — сиреневая плитка на месте «Отправлено» и «Продано» #}
+    {% if ctx.can("razbor.manage", "razbor.sell", "reports.finance") %}
+    <a class="btn btn-sm btn-gray{{ ' on' if v == 'cars' }}" href="{{ '/razbor' if v == 'cars' else '/razbor?v=cars' }}"
+       aria-pressed="{{ (v == 'cars')|lower }}" title="{{ 'Вернуться к деталям' if v == 'cars' else 'Доноры и окупаемость' }}">🚗 Машины · {{ sw.cars }}</a>
+    {% endif %}
     {% if ctx.can("razbor.manage") %}<a class="btn btn-sm btn-gray" href="/razbor/refs">Марки и категории</a>{% endif %}
     {% if ctx.can("razbor.stock") and not ctx.can("stock.manage") %}<a class="btn btn-sm btn-gray" href="/stock/locations">Ячейки</a>{% endif %}
     {# 22.11.2026 (брат): всё для сайта (б/у и новые, выгрузка) — в разделе «На сайт» #}
@@ -22,7 +27,6 @@
 </header>
 
 {% set show_cars = ctx.can("razbor.manage", "razbor.sell", "reports.finance") %}
-{% from "razbor/_switch.html" import rz_switch %}{{ rz_switch(sw, v) }}
 
 {# Состояния — нажал — «Все детали» с этим фильтром.
    20.11.2026 (брат): плитками как во всех разделах (_tiles.html), с подписью; раньше — маленькие «таблетки» в ряд #}
@@ -33,16 +37,24 @@
               "unapproved": ("Не утверждено", "orange", "ждёт цены директора"), "declined": ("Отказано", "red", "цену не утвердили"),
               "nosite": ("Выложить на сайт", "red" if tiles.nosite else "gray", "фото, описание и «✓ Выложил»"),
               "site": ("Выложены на сайт", "green" if tiles.site else "gray", "уже на сайте, в наличии"),
-              "out": ("Нет в наличии", "gray", "продано, в наряде, списано"), "sent": ("Отправлено", "purple", "в пути к покупателю"),
-              "sold": ("Продано", "blue", "деньги получены"), "service": ("В наряды СТО", "teal", "ушло в ремонт")} %}
+              "out": ("Нет в наличии", "gray", "продано, в наряде, списано"),
+              "sales": ("Продажи и отправки", "purple", "в пути " ~ tiles.sent ~ " · продано " ~ tiles.sold),
+              "service": ("В наряды СТО", "teal", "ушло в ремонт"),
+              "loss": ("Ждёт списания", "indigo", "решает директор")} %}
 <div class="ord-rows rz-state-rows">
-{# 26.11.2026 (брат): «Нет на сайте» → «Выложить на сайт» (красная, дело кладовщика разбора) и «Выложены на сайт» #}
-{% for row in [["stock", "reserved", "unapproved", "declined"], ["nosite", "site", "out", "sent", "sold", "service"]] %}
+{# 26.11.2026 (брат): «Нет на сайте» → «Выложить на сайт» (красная, дело кладовщика разбора) и «Выложены на сайт».
+   28.11.2026 (брат): «Отправлено» + «Продано» → одна сиреневая «Продажи и отправки» (ведёт на свой экран);
+   + «Ждёт списания» (просьба кладовщика у директора) #}
+{% for row in [["stock", "reserved", "unapproved", "declined"], ["nosite", "site", "out", "sales", "service", "loss"]] %}
 {% set ST = [] %}
 {% for key in row %}{% set title, color, sub = DEF[key] %}
+{% if key == "sales" %}
+{% set _ = ST.append({"t": title, "n": tiles.sent + tiles.sold, "c": color, "s": sub, "on": false, "href": "/razbor/sales"}) %}
+{% else %}
 {% set n = tiles[key] if key != "out" else tiles.sold + tiles.service + tiles.writeoff + tiles.out %}
 {% set _ = ST.append({"t": title, "n": n, "c": color, "s": sub, "on": f == key and v == "parts",
                       "href": link(v='parts', f=('' if f == key else key), cat='', sub='')}) %}
+{% endif %}
 {% endfor %}
 {{ tiles_m(ST, "rz-state-tiles") }}
 {% endfor %}

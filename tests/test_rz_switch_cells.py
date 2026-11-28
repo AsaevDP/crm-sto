@@ -9,13 +9,23 @@ from .conftest import login
 
 
 def test_switch_everywhere(client):
-    for who in ("dmitro", "director", "oleg"):
+    """28.11.2026 (брат): крупного переключателя больше нет. У всех с «Разбором» — одинаковые плитки, среди них
+    сиреневая «Продажи и отправки» (вместо «Отправлено» и «Продано») и «Ждёт списания»; «🚗 Машины» — серая кнопка
+    только у кого есть доноры (кладовщик разбора, директор; у запчастиста нет)."""
+    for who, cars in (("dmitro", True), ("director", True), ("oleg", False), ("glav", True)):
         client.post("/logout")
         login(client, who, who + "123")
-        for url in ("/razbor?v=parts", "/razbor/sales"):
-            r = client.get(url)
-            if r.status_code == 200:
-                assert "rz-switch" in r.text and "Продажи и отправки" in r.text and "Все детали" in r.text, (who, url)
+        r = client.get("/razbor")
+        assert r.status_code == 200, who
+        t = r.text
+        assert "rz-switch" not in t and "Все детали" not in t, who
+        assert 'href="/razbor/sales"' in t and "Продажи и отправки" in t and "Ждёт списания" in t, who
+        assert ">Отправлено<" not in t and ">Продано<" not in t, who
+        assert ("🚗 Машины" in t) == cars, who
+        if cars:
+            assert "rzc-grid" in client.get("/razbor?v=cars").text, who
+        s = client.get("/razbor/sales")
+        assert s.status_code == 200 and "rz-switch" not in s.text, who
 
 
 def test_cells_show_contents(client):

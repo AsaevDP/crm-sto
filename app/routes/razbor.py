@@ -90,9 +90,11 @@ RZ_FILTERS = {"": "Все", "stock": "В наличии", "reserved": "Резе�
 def razbor(ctx: Ctx = Depends(get_ctx), q: str = "", f: str = "", donor: str = "", cat: str = "", sub: str = "",
            make: str = "", model: str = "", v: str = "", empty: str = ""):
     ctx.need("razbor.view")
-    # 19.11.2026 (брат): две вкладки — «Машины» (по умолчанию) и «Все детали» (дерево категорий слева, детали группами)
+    # 19.11.2026 (брат): два вида — «Машины» и «Все детали» (дерево категорий слева, детали группами).
+    # 28.11.2026 (брат): крупный переключатель убран — главное меню раздела = плитки состояний; по умолчанию детали,
+    # «🚗 Машины» — серая кнопка в шапке (у кого есть доноры)
     if v not in ("cars", "parts"):
-        v = "parts" if (q or f or cat or sub or make or model or donor) else "cars"
+        v = "parts"
     if not ctx.can("razbor.manage", "razbor.sell", "reports.finance"):
         v = "parts"   # кто только смотрит (запчастист) — сразу детали
     db = ctx.db
