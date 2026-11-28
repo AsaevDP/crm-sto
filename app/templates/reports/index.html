@@ -207,7 +207,7 @@
 {% set total = load|sum(attribute="sum") if load else 0 %}
 <p class="caption cab-hint">Работы, отмеченные «Выполнено» в выбранном периоде.<br>
   <b>Доля в выручке за работы</b> — какую часть денег за все выполненные работы СТО принёс мастер, по полной цене работ, до деления с мастером.
-  {% if best and best.sum %}Например, {{ best.u.short_name }} — {{ best.share }} %: из {{ total|money(0) }} ₴ его работы на {{ best.sum|money(0) }} ₴.{% endif %}<br>
+  {% if best and best.sum %}<br>Например, {{ best.u.short_name }} — {{ best.share }} %: из {{ total|money(0) }} ₴ его работы на {{ best.sum|money(0) }} ₴.{% endif %}<br>
   Это не зарплата и не загрузка по времени. Зарплата — в разделе <a href="/payroll/weeks">«Зарплата сотрудников»</a>.</p>
 {% endif %}
 
