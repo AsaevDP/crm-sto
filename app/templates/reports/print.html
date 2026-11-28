@@ -34,7 +34,7 @@
 </div>
 {{ month_table("rz", "Разбор") }}
 {% elif tab == "staff" %}
-<table><thead><tr><th>Мастер</th><th class="num">Работ</th><th class="num">Нормо-часов</th><th class="num">Нарядов</th><th class="num">Сумма работ, ₴</th><th class="num">% от всех работ</th></tr></thead>
+<table><thead><tr><th>Мастер</th><th class="num">Работ</th><th class="num">Нормо-часов</th><th class="num">Нарядов</th><th class="num">Сумма работ, ₴</th><th class="num">Доля в выручке за работы</th></tr></thead>
   {% for x in load %}<tr><td>{{ x.u.full_name }}</td><td class="num">{{ x.works }}</td><td class="num">{{ x.hours|num or 0 }}</td><td class="num">{{ x.orders }}</td><td class="num">{{ x.sum|money }}</td><td class="num">{{ x.share }} %</td></tr>{% endfor %}
   <tr class="total"><td>Итого</td><td class="num">{{ load|sum(attribute="works") }}</td><td class="num">{{ load|sum(attribute="hours")|num or 0 }}</td><td class="num">{{ load|sum(attribute="orders") }}</td><td class="num">{{ load|sum(attribute="sum")|money }}</td><td class="num">100 %</td></tr>
 </table>

@@ -34,7 +34,7 @@ def test_cabinet_sections_docs_excel(client):
     wos = grouped(rows, "wo")
     assert wos[0]["order"] == "000011" or wos[0]["d2"].day == 25
     assert {w["order"]: w["sum"] for w in wos} == {"000010": 135, "000011": 50}
-    assert "% от всех работ" in client.get("/reports?tab=staff&period=year").text
+    assert "Доля в выручке за работы" in client.get("/reports?tab=staff&period=year").text
     assert "/print" in client.get("/reports?tab=rzoverview").text
     assert client.get("/reports/print?tab=rzoverview").status_code == 200
     assert client.get("/reports/print?tab=accounting").status_code == 200

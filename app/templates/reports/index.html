@@ -191,7 +191,7 @@
 {% elif tab == "staff" %}
 <div class="tablewrap">
   <table class="table dense-table">
-    <thead><tr><th>Мастер</th><th class="num">Работ</th><th class="num">Нормо-часов</th><th class="num">Нарядов</th><th class="num">Сумма работ</th><th style="width:30%">% от всех работ</th></tr></thead>
+    <thead><tr><th>Мастер</th><th class="num">Работ</th><th class="num">Нормо-часов</th><th class="num">Нарядов</th><th class="num">Сумма работ</th><th style="width:30%">Доля в выручке за работы</th></tr></thead>
     <tbody>
     {% for x in load %}
     <tr><td><b>{{ x.u.full_name }}</b></td><td class="num">{{ x.works }}</td><td class="num">{{ x.hours|num or 0 }}</td><td class="num">{{ x.orders }}</td>
@@ -203,7 +203,12 @@
       <td class="num">{{ load|sum(attribute="orders") }}</td><td class="num"><b>{{ load|sum(attribute="sum")|money(0) }} ₴</b></td><td>100 %</td></tr></tfoot>{% endif %}
   </table>
 </div>
-<p class="caption cab-hint">Работы, отмеченные «Выполнено» в выбранном периоде. «% от всех работ» — какая часть суммы всех работ СТО приходится на мастера. Зарплата — в разделе <a href="/payroll/weeks">«Зарплата сотрудников»</a>.</p>
+{% set best = load|sort(attribute="sum", reverse=True)|first if load else none %}
+{% set total = load|sum(attribute="sum") if load else 0 %}
+<p class="caption cab-hint">Работы, отмеченные «Выполнено» в выбранном периоде.<br>
+  <b>Доля в выручке за работы</b> — какую часть денег за все выполненные работы СТО принёс мастер, по полной цене работ, до деления с мастером.
+  {% if best and best.sum %}Например, {{ best.u.short_name }} — {{ best.share }} %: из {{ total|money(0) }} ₴ его работы на {{ best.sum|money(0) }} ₴.{% endif %}<br>
+  Это не зарплата и не загрузка по времени. Зарплата — в разделе <a href="/payroll/weeks">«Зарплата сотрудников»</a>.</p>
 {% endif %}
 
 {% if tab in DOC_TABS %}
