@@ -231,7 +231,7 @@
   {{ kpi("На складе на, ₴", rep.totals.left_sum|money(0)) }}{{ kpi("Итог, ₴", rep.totals.profit|money(0), "без учёта остатков", "tone-ok" if rep.totals.profit >= 0 else "tone-bad") }}
   {% endif %}
 </div>
-{% if rep.groups and tab in ("parts", "losses", "rzlosses") %}{# 28.11.2026 (брат): «По мастерам» у работ убрано — это во вкладке «Мастера» #}
+{% if rep.groups and tab == "parts" %}{# 28.11.2026 (брат): «По мастерам» у работ и «Из них» у списаний убраны — повторяли плитки #}
 <div class="cab-groups"><span class="caption">Из них:</span>
   {% for name, val, sub in rep.groups %}<span class="cab-g"><b>{{ name }}</b> {{ val|money(0) }} ₴{% if sub %} <span class="caption">· {{ sub }}</span>{% endif %}</span>{% endfor %}
 </div>
@@ -275,12 +275,12 @@
 </div>
 {% else %}
 <div class="tablewrap">
-  <table class="table dense-table">
+  <table class="table dense-table cab-doc">
     <thead><tr>{% for k, label, kind in rep.columns %}<th class="{{ 'num' if kind }}">{{ label }}</th>{% endfor %}</tr></thead>
     <tbody>
     {% for r in rep.rows %}
     <tr {% if r.order_id %}onclick="location.href='/orders/{{ r.order_id }}'" style="cursor:pointer"{% endif %}>
-      {% for k, label, kind in rep.columns %}<td class="{{ 'num nowrap' if kind }}{{ ' nowrap' if k in ('date', 'order', 'code') }}">{% if kind == "money" %}{{ r[k]|money }}{% elif kind == "num" %}{{ r[k]|num or 0 }}{% else %}{{ r[k] }}{% endif %}</td>{% endfor %}
+      {% for k, label, kind in rep.columns %}<td class="{{ 'num nowrap' if kind }}{{ ' nowrap' if k in ('date', 'order', 'code', 'kind', 'who', 'status') }}">{% if kind == "money" %}{{ r[k]|money }}{% elif kind == "num" %}{{ r[k]|num or 0 }}{% else %}{{ r[k] }}{% endif %}</td>{% endfor %}
     </tr>
     {% else %}<tr><td colspan="{{ rep.columns|length }}" class="footnote">За период ничего нет</td></tr>{% endfor %}
     </tbody>
