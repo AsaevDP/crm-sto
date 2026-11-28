@@ -42,6 +42,8 @@ def _data(ctx: Ctx, tab: str, p) -> dict:
     db, bid = ctx.db, ctx.branch.id
     fin = ctx.can("reports.finance")
     out = {"fin": fin}
+    if tab in ("overview", "accounting", "razbor", "donors"):   # 28.11.2026 (брат): итоги по направлениям СТО | Разбор | Всего
+        out["dirs"] = svc.directions(db, bid, p.d1, p.d2)
     if tab == "overview":
         cur = svc.money_for(db, bid, p.d1, p.d2)
         months = svc.by_months(db, bid, p.d1.year)

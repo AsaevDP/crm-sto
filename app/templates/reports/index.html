@@ -26,6 +26,7 @@
     {% for k, v in tabs.items() %}<a href="?tab={{ k }}&{{ qs }}" aria-pressed="{{ (tab == k)|lower }}">{{ v }}</a>{% endfor %}
   </nav>
 </div>
+{% if dirs %}{% include "reports/_directions.html" %}{% endif %}
 
 {% if tab in DOC_TABS %}
 <div class="stats archive-stats">

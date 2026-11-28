@@ -145,6 +145,73 @@ def money_for(db: Session, bid, d1: date, d2: date, light: bool = False) -> Mone
     return r
 
 
+# ---------- 28.11.2026 (брат): два направления — СТО и Разбор ----------
+def directions(db: Session, bid, d1: date, d2: date) -> dict:
+    """Доходы и расходы по направлениям за период. СТО: наряды (оплачены в периоде) + новые запчасти, проданные
+    разбором («на сторону»); расходы — себестоимость новых запчастей, б/у из разбора (внутренняя покупка), зарплата
+    сотрудников СТО, утверждённые списания новых. Разбор: продажи б/у + внутренние продажи б/у в наряды СТО; расходы —
+    вложено в машины (куплены в периоде), зарплата сотрудников разбора. Списания б/у — справочно (их цена уже в машине)."""
+    from ..models import Donor, PartCatalog, StockLoss
+    from .cashbox import direction_of
+    s, e = day_range(d1, d2)
+    sto = {k: D0 for k in ("orders", "side", "revenue", "parts_cost", "used_in", "side_cost", "payroll", "losses", "profit")}
+    rz = {k: D0 for k in ("sales", "internal", "revenue", "invested", "payroll", "losses", "profit")}
+    sto["n_orders"] = 0
+    paid = db.scalars(select(WorkOrder).where(WorkOrder.branch_id == bid, WorkOrder.paid_at >= s, WorkOrder.paid_at < e,
+                                              WorkOrder.status.in_(("paid", "closed")))).all()
+    sto["n_orders"] = len(paid)
+    for wo in paid:
+        sto["orders"] += totals(db, wo).total
+    if paid:
+        parts = db.scalars(select(WoPart).where(WoPart.work_order_id.in_([o.id for o in paid]),
+                                                WoPart.status.notin_(PART_OFF))).all()
+        kinds = {c.id: c.kind for c in db.scalars(select(PartCatalog).where(
+            PartCatalog.id.in_({p.catalog_id for p in parts if p.catalog_id})))} if parts else {}
+        for p in parts:
+            qty = Decimal(p.qty or 0)
+            if kinds.get(p.catalog_id) == "used":   # б/у в наряд: СТО «купило» у разбора по цене детали
+                v = money(Decimal(p.price or 0) * qty)
+                sto["used_in"] += v
+                rz["internal"] += v
+            else:
+                sto["parts_cost"] += money(Decimal(p.cost or 0) * qty)
+    sales = db.scalars(select(UsedSale).where(UsedSale.branch_id == bid, UsedSale.status == "sold",
+                                              UsedSale.sold_at >= s, UsedSale.sold_at < e)).all()
+    items = {i.id: i for i in db.scalars(select(StockItem).where(StockItem.id.in_({x.stock_item_id for x in sales})))} if sales else {}
+    ck = {c.id: c.kind for c in db.scalars(select(PartCatalog).where(
+        PartCatalog.id.in_({i.catalog_id for i in items.values()})))} if items else {}
+    for x in sales:
+        i = items.get(x.stock_item_id)
+        new = bool(x.site_new_id) or (i is not None and ck.get(i.catalog_id) != "used")
+        if new:
+            sto["side"] += Decimal(x.price or 0)
+            sto["side_cost"] += money(Decimal(i.cost or 0) * Decimal(x.qty or 1)) if i else D0
+        else:
+            rz["sales"] += Decimal(x.price or 0)
+    rz["invested"] = money(sum((Decimal(d.purchase_price or 0) + Decimal(d.expenses or 0) for d in db.scalars(
+        select(Donor).where(Donor.branch_id == bid, Donor.created_at >= s, Donor.created_at < e))), D0))
+    people = {u.id: u for u in db.scalars(select(User).where(User.branch_id == bid))}
+    for uid, amt in db.execute(select(PayrollAccrual.user_id, func.sum(PayrollAccrual.amount)).where(
+            PayrollAccrual.branch_id == bid, PayrollAccrual.status != "cancelled", PayrollAccrual.on_date >= d1,
+            PayrollAccrual.on_date <= d2).group_by(PayrollAccrual.user_id)):
+        u = people.get(uid)
+        (rz if u and direction_of(u) == "razbor" else sto)["payroll"] += money(Decimal(amt or 0))
+    for x in db.scalars(select(StockLoss).where(StockLoss.branch_id == bid, StockLoss.status == "approved",
+                                                StockLoss.decided_at >= s, StockLoss.decided_at < e)):
+        if x.unit_price:   # б/у — по цене продажи, справочно
+            rz["losses"] += money(x.amount)
+        else:
+            sto["losses"] += money(x.amount)
+    sto["revenue"] = sto["orders"] + sto["side"]
+    sto["profit"] = sto["revenue"] - sto["parts_cost"] - sto["used_in"] - sto["side_cost"] - sto["payroll"] - sto["losses"]
+    rz["revenue"] = rz["sales"] + rz["internal"]
+    rz["profit"] = rz["revenue"] - rz["invested"] - rz["payroll"]
+    # «Всего»: внутренняя продажа б/у сокращается (у СТО расход, у разбора доход)
+    allv = {"revenue": sto["revenue"] + rz["sales"], "payroll": sto["payroll"] + rz["payroll"],
+            "profit": sto["profit"] + rz["profit"]}
+    return {"sto": sto, "razbor": rz, "all": allv}
+
+
 # ---------- График по месяцам года ----------
 def by_months(db: Session, bid, year: int) -> list[dict]:
     today = date.today()

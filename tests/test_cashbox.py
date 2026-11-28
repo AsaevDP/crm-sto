@@ -45,9 +45,11 @@ def test_two_desks_handover_and_shortage(client):
     assert "Касса СТО" in page and "Сдать кассу" in page and "Касса разбора" not in page.split("cash-tiles")[1][:2000]
     exp = cur["exp_cash"]
     # разница без причины — нельзя; с причиной — сдано, ждёт приёма
+    with SessionLocal() as db:
+        n0 = len(db.scalars(select(CashHandover).where(CashHandover.desk == "sto")).all())
     client.post("/cash/sto/hand", data={"fact_cash": str(exp - 100), "fact_terminal": str(cur["sums"]["terminal"]), "float_left": "200"})
     with SessionLocal() as db:
-        assert not db.scalar(select(CashHandover).where(CashHandover.desk == "sto"))
+        assert len(db.scalars(select(CashHandover).where(CashHandover.desk == "sto")).all()) == n0
     client.post("/cash/sto/hand", data={"fact_cash": str(exp - 100), "fact_terminal": str(cur["sums"]["terminal"]),
                                         "float_left": "200", "reason": "Сдачу дал больше"})
     with SessionLocal() as db:
@@ -105,4 +107,16 @@ def test_two_desks_handover_and_shortage(client):
     assert "Касса разбора" in page and "новые запчасти (выручка СТО)" in page
     _as(client, "director")
     assert "Касса разбора" in client.get("/money").text
+    # «Кабинет»: СТО и разбор отдельно; новая запчасть с сайта — в выручке СТО
+    from datetime import date
+    from app.services import reports
+    with SessionLocal() as db:
+        dd = reports.directions(db, bid, date.today(), date.today())
+    assert dd["sto"]["side"] >= 800 and dd["razbor"]["sales"] >= 800
+    assert dd["all"]["revenue"] == dd["sto"]["revenue"] + dd["razbor"]["sales"]
+    page = client.get("/reports?tab=overview&p=day").text
+    assert "СТО и разбор" in page and "Прибыль" in page
+    _as(client, "deputy")   # без прибыли
+    page = client.get("/reports?tab=overview&p=day").text
+    assert "СТО и разбор" in page and "Прибыль" not in page.split('id="dirs"')[1].split("</section>")[0]
     client.post("/logout")

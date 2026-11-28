@@ -1,0 +1,28 @@
+{# 28.11.2026 (брат): СТО и разбор — два направления, считаются отдельно. Нужны: dirs, fin, p #}
+{% set S, R, A = dirs.sto, dirs.razbor, dirs.all %}
+<section class="card compact cab-dirs" id="dirs">
+  <div class="card-h"><span class="headline">СТО и разбор · {{ p.label }}</span>
+    <span class="caption">б/у в наряде — разбору доход, СТО расход; новые запчасти с сайта — выручка СТО</span></div>
+  <div class="tbl-wrap"><table class="tbl cab-dirs-t">
+    <thead><tr><th></th><th class="num">🔧 СТО</th><th class="num">🚗 Разбор</th><th class="num">Всего</th></tr></thead>
+    <tbody>
+      <tr><td>Наряды (оплачены в периоде · {{ S.n_orders }})</td><td class="num">{{ S.orders|money(0) }}</td><td class="num">—</td><td class="num">{{ S.orders|money(0) }}</td></tr>
+      <tr><td>Новые запчасти на сторону (продал разбор)</td><td class="num">{{ S.side|money(0) }}</td><td class="num">—</td><td class="num">{{ S.side|money(0) }}</td></tr>
+      <tr><td>Продажи б/у покупателям</td><td class="num">—</td><td class="num">{{ R.sales|money(0) }}</td><td class="num">{{ R.sales|money(0) }}</td></tr>
+      <tr><td>Б/у в наряды СТО (внутренняя продажа)</td><td class="num">—</td><td class="num">{{ R.internal|money(0) }}</td><td class="num caption">внутри</td></tr>
+      <tr class="cab-dirs-sum"><td><b>Выручка</b></td><td class="num"><b>{{ S.revenue|money(0) }}</b></td><td class="num"><b>{{ R.revenue|money(0) }}</b></td><td class="num"><b>{{ A.revenue|money(0) }}</b></td></tr>
+      {% if fin %}
+      <tr><td>Себестоимость новых запчастей</td><td class="num">−{{ (S.parts_cost + S.side_cost)|money(0) }}</td><td class="num">—</td><td class="num">−{{ (S.parts_cost + S.side_cost)|money(0) }}</td></tr>
+      <tr><td>Б/у из разбора (купило СТО)</td><td class="num">−{{ S.used_in|money(0) }}</td><td class="num">—</td><td class="num caption">внутри</td></tr>
+      <tr><td>Вложено в машины разбора</td><td class="num">—</td><td class="num">−{{ R.invested|money(0) }}</td><td class="num">−{{ R.invested|money(0) }}</td></tr>
+      <tr><td>Зарплата сотрудников направления</td><td class="num">−{{ S.payroll|money(0) }}</td><td class="num">−{{ R.payroll|money(0) }}</td><td class="num">−{{ A.payroll|money(0) }}</td></tr>
+      <tr><td>Списания (утверждённые)</td><td class="num">−{{ S.losses|money(0) }}</td><td class="num caption">{{ R.losses|money(0) }} по цене продажи</td><td class="num">−{{ S.losses|money(0) }}</td></tr>
+      <tr class="cab-dirs-sum"><td><b>Прибыль</b></td>
+        <td class="num {{ 'neg' if S.profit < 0 }}"><b>{{ S.profit|money(0) }}</b></td>
+        <td class="num {{ 'neg' if R.profit < 0 }}"><b>{{ R.profit|money(0) }}</b></td>
+        <td class="num {{ 'neg' if A.profit < 0 }}"><b>{{ A.profit|money(0) }}</b></td></tr>
+      {% endif %}
+    </tbody>
+  </table></div>
+  {% if fin %}<p class="hint" style="margin:4px 0 0">Прибыль разбора: машины, купленные в этом периоде, вычитаются целиком — окупаемость каждой машины смотрите во вкладке «Доноры».</p>{% endif %}
+</section>
