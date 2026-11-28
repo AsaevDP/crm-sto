@@ -19,7 +19,7 @@ def test_cabinet_sections_docs_excel(client):
     assert "Доноры" in rz and "Выполненные работы" not in rz
     for g in ("day", "wo"):
         w = client.get(f"/reports?tab=works&g={g}&period=year").text
-        assert "По дням" in w and "По нарядам" in w, g
+        assert "По нарядам" not in w and "Развернуть все" not in w and "По мастерам:" not in w, g   # 28.11.2026: убраны
         assert client.get(f"/reports?tab=parts&g={g}&period=year").status_code == 200
     from datetime import date
     from decimal import Decimal

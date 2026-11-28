@@ -24,7 +24,7 @@ def test_queue_off_switch(client):
     # менеджер видит ползунок и выключает
     _as(client, "irina")
     page = client.get("/orders/queue").text
-    assert 'action="/orders/queue/off"' in page and "Выключить очередь" in page
+    assert 'action="/orders/queue/off"' in page and "Очередь включена" in page
     client.post("/orders/queue/off", data={"mech": str(andrey.id), "on": ""})
     with SessionLocal() as db:
         assert mq.disabled(db, bid, andrey.id)
@@ -33,7 +33,12 @@ def test_queue_off_switch(client):
         assert not mq.build(db, bid)["orders"][w1]["where"]          # «первая в очереди у …» не пишем
         assert db.scalar(select(MasterQueueRequest.status).where(MasterQueueRequest.work_order_id == w2)) == "cancelled"
     page = client.get("/orders/queue").text
-    assert "Включить очередь" in page and "Очередь выключена" in page and "/orders/queue/mode" not in page.split(f'id="m-{andrey.id}"')[1].split("</section>")[0]
+    assert "Очередь выключена" in page and "/orders/queue/mode" not in page.split(f'id="m-{andrey.id}"')[1].split("</section>")[0]
+    # 28.11.2026 (брат): у директора «Подсказка / Обязательная» остаются на месте, но серые и не нажимаются
+    _as(client, "director")
+    col = client.get("/orders/queue").text.split(f'id="m-{andrey.id}"')[1].split("</section>")[0]
+    assert 'class="mq-mode off"' in col and "disabled" in col and "Очередь выключена" in col
+    _as(client, "irina")
     # мастер: «Моей очереди» нет, начать можно любую (хотя режим был «Обязательная»)
     _as(client, "andrey")
     assert 'id="myq"' not in client.get("/orders").text

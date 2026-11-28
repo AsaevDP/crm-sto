@@ -225,58 +225,43 @@
   {{ kpi("На складе на, ₴", rep.totals.left_sum|money(0)) }}{{ kpi("Итог, ₴", rep.totals.profit|money(0), "без учёта остатков", "tone-ok" if rep.totals.profit >= 0 else "tone-bad") }}
   {% endif %}
 </div>
-{% if rep.groups and tab in ("works", "parts", "losses", "rzlosses") %}
-<div class="cab-groups"><span class="caption">{{ "По мастерам:" if tab == "works" else "Из них:" }}</span>
+{% if rep.groups and tab in ("parts", "losses", "rzlosses") %}{# 28.11.2026 (брат): «По мастерам» у работ убрано — это во вкладке «Мастера» #}
+<div class="cab-groups"><span class="caption">Из них:</span>
   {% for name, val, sub in rep.groups %}<span class="cab-g"><b>{{ name }}</b> {{ val|money(0) }} ₴{% if sub %} <span class="caption">· {{ sub }}</span>{% endif %}</span>{% endfor %}
 </div>
 {% endif %}
 
 {% if tab in GROUP_TABS %}
-{# ---------- По дням / по нарядам: сворачивается, свежее сверху ---------- #}
+{# ---------- 28.11.2026 (брат): дни → наряды → строки. День и наряд сворачиваются, свежее сверху ---------- #}
 {% macro line(r) %}
 <div class="pay-wl"><span>{% if tab == "works" %}{{ r.name }} <span class="caption">· {{ r.mech }}{% if r.hours %} · {{ r.hours|num }} н/ч{% endif %}</span>
   {%- else %}{{ r.name }}{% if r.article %} <span class="caption">· {{ r.article }}</span>{% endif %} <span class="caption">· {{ r.qty|num }} шт × {{ r.price|money(0) }} ₴{% if fin %} · закупка {{ r.cost|money(0) }} · наценка {{ r.margin|money(0) }}{% endif %}</span>{% endif %}</span>
   <span class="nowrap">{{ r.sum|money(0) }} ₴</span></div>
 {% endmacro %}
-{% macro wo_head(o, right) %}
-<div class="pay-wo-h"><span>{% if o.order_id %}<a href="/orders/{{ o.order_id }}"><b>{{ (o.order or "")[-6:] }}</b></a>{% else %}<b>{{ o.order or "—" }}</b>{% endif %}{% if o.car %} · {{ o.car }}{% endif %}</span><b class="nowrap">{{ right }}</b></div>
-{% endmacro %}
 {% set what = "работ" if tab == "works" else "позиций" %}
-<div class="cab-gbar">
-  <nav class="segmented" aria-label="Как показать">
-    <a href="?tab={{ tab }}&g=day&{{ qs }}" aria-pressed="{{ (g == 'day')|lower }}">По дням</a>
-    <a href="?tab={{ tab }}&g=wo&{{ qs }}" aria-pressed="{{ (g == 'wo')|lower }}">По нарядам</a>
-  </nav>
-  {% if groups_view %}
-  <button type="button" class="btn btn-sm btn-gray" onclick="document.querySelectorAll('.cab-days details').forEach(d => d.open = true)">Развернуть все</button>
-  <button type="button" class="btn btn-sm btn-gray" onclick="document.querySelectorAll('.cab-days details').forEach(d => d.open = false)">Свернуть все</button>
-  {% endif %}
-</div>
 <div class="card compact pay-days cab-days">
   {% for gr in groups_view %}
   <details class="pay-day" {{ 'open' if loop.first }}>
     <summary class="pay-day-sum">
-      {% if g == "day" %}
       <span class="pay-day-d"><b>{{ WD[gr.day.weekday()] }}, {{ gr.day.strftime("%d.%m.%Y") }}</b>
-        <span class="caption">{{ what }}: {{ gr.count }} · нарядов: {{ gr.orders|length }}{% if tab == "works" and gr.hours %} · {{ gr.hours|num }} н/ч{% endif %}</span></span>
-      {% else %}
-      <span class="pay-day-d"><b>{{ (gr.order or "—")[-6:] }}{% if gr.car %} · {{ gr.car }}{% endif %}</b>
-        <span class="caption">{{ gr.d2.strftime("%d.%m.%Y") }}{% if gr.d1 != gr.d2 %} (с {{ gr.d1.strftime("%d.%m") }}){% endif %} · {{ what }}: {{ gr.count }}{% if tab == "works" and gr.hours %} · {{ gr.hours|num }} н/ч{% endif %}</span></span>
-      {% endif %}
+        <span class="caption">нарядов: {{ gr.orders|length }} · {{ what }}: {{ gr.count }}{% if tab == "works" and gr.hours %} · {{ gr.hours|num }} н/ч{% endif %}</span></span>
       <b class="nowrap">{{ gr.sum|money(0) }} ₴</b>
       <span class="btn btn-sm btn-plain pay-day-open">Открыть</span>
     </summary>
     <div class="pay-day-body">
-      {% if g == "day" %}
       {% for o in gr.orders %}
-      <div class="pay-wo">{{ wo_head(o, o.sum|money(0) ~ " ₴") }}{% for r in o.rows %}{{ line(r) }}{% endfor %}</div>
+      <details class="cab-wo">
+        <summary class="cab-wo-sum">
+          <span class="cab-wo-t"><b>{{ (o.order or "—")[-6:] }}</b>{% if o.car %} · {{ o.car }}{% endif %}
+            <span class="caption">· {{ what }}: {{ o.count }}{% if tab == "works" and o.hours %} · {{ o.hours|num }} н/ч{% endif %}</span></span>
+          <b class="nowrap">{{ o.sum|money(0) }} ₴</b>
+        </summary>
+        <div class="cab-wo-body">
+          {% for r in o.rows %}{{ line(r) }}{% endfor %}
+          {% if o.order_id %}<a class="footnote cab-wo-link" href="/orders/{{ o.order_id }}">Открыть наряд →</a>{% endif %}
+        </div>
+      </details>
       {% endfor %}
-      {% else %}
-      <div class="pay-wo">
-        {% if gr.order_id %}<div class="pay-wo-h"><span><a href="/orders/{{ gr.order_id }}">Открыть наряд →</a></span></div>{% endif %}
-        {% for r in gr.rows %}{% if gr.d1 != gr.d2 %}<div class="caption cab-ld">{{ r.date }}</div>{% endif %}{{ line(r) }}{% endfor %}
-      </div>
-      {% endif %}
     </div>
   </details>
   {% else %}<p class="footnote" style="margin:8px 0">За период ничего нет</p>{% endfor %}

@@ -139,7 +139,7 @@ def reports(ctx: Ctx = Depends(get_ctx), tab: str = "", sec: str = "", period: s
     if tab not in TABS:
         tab = SEC_FIRST.get(sec, "overview")
     sec = TAB_SECTION.get(tab, "sto")
-    g = "wo" if g == "wo" else "day"
+    g = "day"   # 28.11.2026 (брат): только по дням, внутри дня — наряды (переключатель «По нарядам» убран)
     p = _p(period, y, n, f, t, p, d)
     from ..services.periods import Bar
     data = _data(ctx, tab, p)

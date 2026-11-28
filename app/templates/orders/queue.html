@@ -65,26 +65,28 @@
 <div class="mq-cols">
   {% for m in data.masters %}{% set col = data.cols[m.id] %}
   <section class="card compact mq-col" id="m-{{ m.id }}">
+    {# 28.11.2026 (брат): ползунок очереди — в строке с именем мастера, справа; выключили — «Подсказка / Обязательная»
+       остаются на месте, но серые и не нажимаются (ничего не прыгает) #}
     <header class="mq-head">
-      <div><b>{{ m.full_name }}</b><div class="caption">{{ m.role.name }} · в очереди {{ col.queue|length + col.wait|length }}</div></div>
-      <div class="mq-ctl">
-      {% if boss and not col.disabled %}
-      <form method="post" action="/orders/queue/mode" class="mq-mode">
+      <div class="mq-top">
+        <div><b>{{ m.full_name }}</b><div class="caption">{{ m.role.name }} · в очереди {{ col.queue|length + col.wait|length }}</div></div>
+        {% if edit %}{# 27.11.2026 (брат): очередь мастеру можно выключить совсем — менеджер, директор, зам, админ #}
+        <form method="post" action="/orders/queue/off" class="mq-onoff">
+          <input type="hidden" name="mech" value="{{ m.id }}"><input type="hidden" name="back" value="/orders/queue{{ '?k=' ~ k if k != 'all' }}#m-{{ m.id }}">
+          <label title="{{ 'Очередь у мастера не работает — он берёт машины сам' if col.disabled else 'Выключить очередь у этого мастера' }}">
+            <input type="checkbox" class="switch" name="on" value="1" {% if not col.disabled %}checked{% endif %} onchange="this.form.requestSubmit()">
+            <span class="caption">{{ "Очередь выключена" if col.disabled else "Очередь включена" }}</span></label>
+        </form>
+        {% elif col.disabled %}<span class="chip">очередь выключена</span>{% endif %}
+      </div>
+      {% if boss %}
+      <form method="post" action="/orders/queue/mode" class="mq-mode{{ ' off' if col.disabled }}">
         <input type="hidden" name="mech" value="{{ m.id }}"><input type="hidden" name="back" value="/orders/queue{{ '?k=' ~ k if k != 'all' }}">
         <div class="segmented segmented-sm">
-          <button name="strict" value="" aria-pressed="{{ (not col.strict)|lower }}" title="Мастер видит «Следующую», но может начать любую">Подсказка</button>
-          <button name="strict" value="1" aria-pressed="{{ col.strict|lower }}" title="Начать можно только первую машину">Обязательная</button>
+          <button name="strict" value="" aria-pressed="{{ (not col.strict)|lower }}" {{ 'disabled' if col.disabled }} title="{{ 'Очередь выключена' if col.disabled else 'Мастер видит «Следующую», но может начать любую' }}">Подсказка</button>
+          <button name="strict" value="1" aria-pressed="{{ col.strict|lower }}" {{ 'disabled' if col.disabled }} title="{{ 'Очередь выключена' if col.disabled else 'Начать можно только первую машину' }}">Обязательная</button>
         </div></form>
-      {% elif col.strict %}<span class="chip" data-s="approve">обязательная</span>{% endif %}
-      {% if edit %}{# 27.11.2026 (брат): очередь мастеру можно выключить совсем — менеджер, директор, зам, админ #}
-      <form method="post" action="/orders/queue/off" class="mq-onoff">
-        <input type="hidden" name="mech" value="{{ m.id }}"><input type="hidden" name="back" value="/orders/queue{{ '?k=' ~ k if k != 'all' }}#m-{{ m.id }}">
-        <label title="{{ 'Очередь у мастера не работает — он берёт машины сам' if col.disabled else 'Выключить очередь у этого мастера' }}">
-          <input type="checkbox" class="switch" name="on" value="1" {% if not col.disabled %}checked{% endif %} onchange="this.form.requestSubmit()">
-          <span class="caption">{{ "Включить очередь" if col.disabled else "Выключить очередь" }}</span></label>
-      </form>
-      {% elif col.disabled %}<span class="chip">очередь выключена</span>{% endif %}
-      </div>
+      {% elif col.strict and not col.disabled %}<span class="chip" data-s="approve">обязательная</span>{% endif %}
     </header>
     {% if col.disabled %}
     <p class="footnote mq-offnote">Очередь выключена — мастер сам выбирает, какую машину делать. Ниже — его машины без порядка.</p>
