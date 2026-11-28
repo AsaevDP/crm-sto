@@ -22,6 +22,9 @@ def test_switch_everywhere(client):
         assert 'href="/razbor/sales"' in t and "Продажи и отправки" in t and "Ждёт списания" in t, who
         assert ">Отправлено<" not in t and ">Продано<" not in t, who
         assert ("🚗 Машины" in t) == cars, who
+        # 28.11.2026 (брат): «Все марки» — в шапке, кнопки «На сайт · N» больше нет; плитки — три ряда
+        assert "rz-head-filters" in t and "Все марки" in t and 'href="/site?t=used"' not in t, who
+        assert t.count('class="pult-tiles vs-tiles rz-state-tiles"') == 3, who
         if cars:
             assert "rzc-grid" in client.get("/razbor?v=cars").text, who
         s = client.get("/razbor/sales")

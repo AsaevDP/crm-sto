@@ -21,8 +21,19 @@
     {% endif %}
     {% if ctx.can("razbor.manage") %}<a class="btn btn-sm btn-gray" href="/razbor/refs">Марки и категории</a>{% endif %}
     {% if ctx.can("razbor.stock") and not ctx.can("stock.manage") %}<a class="btn btn-sm btn-gray" href="/stock/locations">Ячейки</a>{% endif %}
-    {# 22.11.2026 (брат): всё для сайта (б/у и новые, выгрузка) — в разделе «На сайт» #}
-    {% if ctx.can("razbor.export") %}<a class="btn btn-sm btn-gray" href="/site?t=used" title="Раздел «На сайт»: б/у разбора и новые запчасти, выгрузка для сайта">{{ icon("globe") }}На сайт · {{ n_site }}</a>{% endif %}
+    {# 28.11.2026 (брат): кнопка «На сайт · N» убрана — то же число на плитке «Выложены на сайт», раздел «На сайт» — в меню.
+       На её месте — выбор марки и модели (у всех, у кого «Разбор»; в «Машинах» не нужен) #}
+    {% if v == "parts" %}
+    <form class="rz-filters rz-head-filters" method="get" action="/razbor">
+      <input type="hidden" name="v" value="parts">
+      {% for k, val in [("f", f), ("cat", cat), ("sub", sub), ("q", q)] if val %}<input type="hidden" name="{{ k }}" value="{{ val }}">{% endfor %}
+      <select class="field" name="make" onchange="this.form.model && (this.form.model.value=''); this.form.submit()" aria-label="Марка">
+        <option value="">Все марки</option>{% for m in makes_all %}<option {% if m == make %}selected{% endif %}>{{ m }}</option>{% endfor %}</select>
+      {% if make %}<select class="field" name="model" onchange="this.form.submit()" aria-label="Модель">
+        <option value="">Все модели</option>{% for m in models_all %}<option {% if m == model %}selected{% endif %}>{{ m }}</option>{% endfor %}</select>{% endif %}
+      {% if f or make or cat or q %}<a class="btn btn-plain btn-sm" href="/razbor?v=parts">Сбросить</a>{% endif %}
+    </form>
+    {% endif %}
   </div>
 </header>
 
@@ -45,7 +56,9 @@
 {# 26.11.2026 (брат): «Нет на сайте» → «Выложить на сайт» (красная, дело кладовщика разбора) и «Выложены на сайт».
    28.11.2026 (брат): «Отправлено» + «Продано» → одна сиреневая «Продажи и отправки» (ведёт на свой экран);
    + «Ждёт списания» (просьба кладовщика у директора) #}
-{% for row in [["stock", "reserved", "unapproved", "declined"], ["nosite", "site", "out", "sales", "service", "loss"]] %}
+{# 28.11.2026 (брат): три ряда — 1) В наличии, В резерве, Не утверждено, Отказано, Выложить на сайт;
+   2) Выложены на сайт, В наряды СТО, Нет в наличии; 3) Продажи и отправки, Ждёт списания. У всех ролей одинаково #}
+{% for row in [["stock", "reserved", "unapproved", "declined", "nosite"], ["site", "service", "out"], ["sales", "loss"]] %}
 {% set ST = [] %}
 {% for key in row %}{% set title, color, sub = DEF[key] %}
 {% if key == "sales" %}
@@ -104,15 +117,7 @@
 
 {% else %}
 {# ===================== Все детали ===================== #}
-<form class="rz-filters" method="get" action="/razbor">
-  <input type="hidden" name="v" value="parts">
-  {% for k, val in [("f", f), ("cat", cat), ("sub", sub), ("q", q)] if val %}<input type="hidden" name="{{ k }}" value="{{ val }}">{% endfor %}
-  <select class="field" name="make" onchange="this.form.model && (this.form.model.value=''); this.form.submit()" aria-label="Марка">
-    <option value="">Все марки</option>{% for m in makes_all %}<option {% if m == make %}selected{% endif %}>{{ m }}</option>{% endfor %}</select>
-  {% if make %}<select class="field" name="model" onchange="this.form.submit()" aria-label="Модель">
-    <option value="">Все модели</option>{% for m in models_all %}<option {% if m == model %}selected{% endif %}>{{ m }}</option>{% endfor %}</select>{% endif %}
-  {% if f or make or cat or q %}<a class="btn btn-plain btn-sm" href="/razbor?v=parts">Сбросить фильтры</a>{% endif %}
-</form>
+{# 28.11.2026 (брат): «Все марки / модели» — в шапке справа (вместо кнопки «На сайт · N») #}
 
 <div class="rzp-layout">
   <aside class="card compact rzp-tree">
