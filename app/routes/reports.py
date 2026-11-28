@@ -16,9 +16,11 @@ router = APIRouter()
 # Кабинет (10.11.2026): два раздела — СТО и Разбор; у СТО отдельно «Выполненные работы» и «Проданные запчасти»
 SECTIONS = {"sto": "СТО", "razbor": "Разбор"}
 TABS = {"overview": "Обзор", "works": "Выполненные работы", "parts": "Проданные запчасти", "staff": "Мастера",
-        "quarters": "Кварталы", "accounting": "Бухгалтерия", "razbor": "Продажи б/у", "donors": "Доноры"}
+        "quarters": "Кварталы", "accounting": "Бухгалтерия", "losses": "Списания", "razbor": "Продажи б/у",
+        "donors": "Доноры"}
 TAB_SECTION = {"razbor": "razbor", "donors": "razbor"}
-DOC_TABS = ("works", "parts", "razbor", "donors")   # отчёты-документы: печать с правкой и Excel
+# 28.11.2026 (брат): «Списания» — утверждённые списания и недостачи (склад и разбор) за период
+DOC_TABS = ("works", "parts", "razbor", "donors", "losses")   # отчёты-документы: печать с правкой и Excel
 
 
 PERIOD_KINDS = ("week", "month", "quarter", "year", "custom")

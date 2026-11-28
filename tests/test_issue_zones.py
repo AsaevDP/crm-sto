@@ -135,6 +135,8 @@ def test_razbor_keeper_inventory_only_razbor(client):
     page = client.get(f"/razbor/parts/{used_item}").text
     assert "Инвентаризация" in page
     client.post(f"/stock/items/{used_item}/adjust", data={"actual": "1", "reason": "одно разбилось"})
+    from .conftest import approve_losses   # 28.11.2026: недостача — после решения директора
+    approve_losses()
     with SessionLocal() as db:
         assert ssvc.balances(db, db.get(StockItem, used_item).branch_id, [used_item])[used_item]["on_hand"] == 1
     assert client.post(f"/stock/items/{new_item}/adjust", data={"actual": "0", "reason": "x"},

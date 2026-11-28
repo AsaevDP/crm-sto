@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "_tiles.html" import tiles as tiles_m with context %}
+{# Списания и недостачи (28.11.2026, брат): кладовщик просит списать деталь (разбилась) или при инвентаризации на полке
+   меньше — директор / зам / админ решают: «Утвердить», «Утвердить + удержать с сотрудника», «Отказать» с причиной.
+   Кладовщик видит свои просьбы без кнопок. Плитки — меню. #}
+{% block content %}
+<header class="page-head">
+  <div><h1 class="large-title">Списания и недостачи</h1>
+    <p class="footnote" style="margin:0">{% if boss %}Кладовщик сам со склада не списывает — просит. Пока вы не решили, деталь
+      отложена: продать или взять в наряд её нельзя.{% else %}Ваши просьбы: списать деталь или недостача при инвентаризации.
+      Решает директор или зам.{% endif %}</p></div>
+</header>
+
+{{ tiles_m(tiles, "ls-tiles", base="/stock/losses") }}
+
+<div class="ls-list">
+{% for x in rows %}{% set i = items.get(x.stock_item_id) %}{% set cat = cats.get(i.catalog_id) if i else None %}
+{% set who = people.get(x.created_by) %}{% set dec = people.get(x.decided_by) %}
+{% set rim = {"pending": "red" if boss else "purple", "approved": "green", "declined": "orange"}[x.status] %}
+<div class="card compact rim rim-{{ rim }} rp-row ls-row" id="loss-{{ x.id }}" data-st="{{ x.status }}">
+  <div class="rp-main">
+    {% if x.photo %}<a class="rp-photo" href="/razbor/files/{{ x.photo.split('/')[-1] }}" data-lightbox><img loading="lazy" src="/razbor/files/{{ x.photo.split('/')[-1] }}" alt=""></a>{% endif %}
+    <div class="rp-info">
+      <div class="caption"><span class="chip" data-s="{{ 'approve' if x.kind == 'writeoff' else 'waiting' }}">{{ KINDS[x.kind] }}</span>
+        {% if x.status != "pending" or not boss %}<span class="chip">{{ STATUS[x.status] }}</span>{% endif %}</div>
+      {% if i %}<a class="headline rp-name" href="{{ item_url(i) }}">{{ cat.name if cat else "Деталь" }}</a>
+      <div class="caption">{% if i.code %}{{ i.code }} · {% endif %}{% if i.donor_make %}{{ i.donor_make }} {{ i.donor_model }} · {% endif %}{{ "разбор (б/у)" if cat and cat.kind == "used" else "склад" }}</div>{% endif %}
+      <div class="ls-reason">«{{ x.reason }}»</div>
+      <div class="caption">Просит {{ who.short_name if who else "—" }} · {{ x.created_at.astimezone().strftime("%d.%m %H:%M") }}</div>
+      {% if x.status != "pending" %}<div class="caption">{{ "Утвердил" if x.status == "approved" else "Отказал" }} {{ dec.short_name if dec else "" }}{% if x.decided_at %} · {{ x.decided_at.astimezone().strftime("%d.%m %H:%M") }}{% endif %}
+        {% if x.answer %} · «{{ x.answer }}»{% endif %}
+        {% if x.charge %} · удержано {{ x.charge|money(0) }} ₴ с {{ people[x.charge_user_id].short_name if people.get(x.charge_user_id) else "" }}{% endif %}</div>{% endif %}
+    </div>
+    <div class="rp-price">
+      <span class="caption">{{ x.qty|num }} шт × {{ (x.unit_price or x.unit_cost)|money(0) }} ₴</span>
+      <b class="nowrap">{{ x.amount|money(0) }} ₴</b>
+      <span class="caption">{{ "по цене продажи" if x.unit_price else "по закупке" }}</span>
+    </div>
+  </div>
+  {% if boss and x.status == "pending" %}
+  <div class="rp-acts">
+    <form method="post" action="/stock/losses/{{ x.id }}/decide" class="one-shot">
+      <input type="hidden" name="action" value="ok"><input type="hidden" name="back" value="/stock/losses?v={{ v }}">
+      <button class="btn btn-sm">✓ Утвердить</button></form>
+    <details class="rp-no">
+      <summary class="btn btn-sm btn-gray">Утвердить + удержать…</summary>
+      <form method="post" action="/stock/losses/{{ x.id }}/decide" class="form dense one-shot">
+        <input type="hidden" name="action" value="charge"><input type="hidden" name="back" value="/stock/losses?v={{ v }}">
+        <label class="caption">С кого удержать<select class="field" name="charge_user" required>
+          <option value="">— выберите —</option>
+          {% for u in staff %}<option value="{{ u.id }}">{{ u.full_name }} · {{ u.role.name }}</option>{% endfor %}</select></label>
+        <label class="caption">Сколько, ₴<input class="field num" name="charge" value="{{ x.amount|money(0) }}" inputmode="decimal" required></label>
+        <p class="hint" style="margin:0">Удержание попадёт в зарплату сотрудника за эту неделю.</p>
+        <button class="btn btn-sm">✓ Утвердить и удержать</button></form>
+    </details>
+    <details class="rp-no">
+      <summary class="btn btn-sm btn-gray">Отказать…</summary>
+      <form method="post" action="/stock/losses/{{ x.id }}/decide" class="form dense one-shot">
+        <input type="hidden" name="action" value="no"><input type="hidden" name="back" value="/stock/losses?v={{ v }}">
+        <input class="field" name="answer" required maxlength="500" placeholder="Почему не списываем (увидит кладовщик)">
+        <button class="btn btn-sm btn-danger">Отказать</button></form>
+    </details>
+  </div>
+  {% elif x.status == "declined" and x.created_by == ctx.user.id and not x.seen_at %}
+  <div class="rp-acts"><form method="post" action="/stock/losses/{{ x.id }}/seen" class="one-shot">
+    <input type="hidden" name="back" value="/stock/losses?v={{ v }}"><button class="btn btn-sm btn-gray">✓ Понятно</button></form></div>
+  {% endif %}
+</div>
+{% else %}
+<p class="footnote">{{ {"wait": "Ничего не ждёт решения.", "done": "Утверждённых списаний пока нет.", "no": "Отказов нет."}.get(v, "Пока пусто.") }}</p>
+{% endfor %}
+</div>
+{% endblock %}

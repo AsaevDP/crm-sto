@@ -1,0 +1,16 @@
+{# 28.11.2026 (брат): у детали — просьба о списании / недостаче ждёт директора, или директор отказал. Нужны: i, loss #}
+{% if loss %}
+{% for x in loss.wait %}
+<div class="wo-now" style="--sc:var(--purple)" id="loss-{{ x.id }}"><div class="grow"><b>{{ loss.KINDS[x.kind] }}: ждёт решения директора · {{ x.qty|num }} шт</b>
+  <span class="wo-now-t">{{ x.reason }} · {{ x.created_at.astimezone().strftime("%d.%m %H:%M") }}. Пока не решат — продать, отложить
+    покупателю и взять в наряд нельзя.</span></div>
+  {% if ctx.can("stock.loss") %}<a class="btn btn-sm" href="/stock/losses?v=wait#loss-{{ x.id }}">Решить</a>{% endif %}</div>
+{% endfor %}
+{% if loss.no %}{% set x = loss.no %}
+<div class="wo-now" style="--sc:var(--red)" id="loss-{{ x.id }}"><div class="grow"><b>Отказано: {{ loss.KINDS[x.kind]|lower }} · {{ x.qty|num }} шт</b>
+  <span class="wo-now-t">{{ x.answer }}{% if x.decided_at %} · {{ x.decided_at.astimezone().strftime("%d.%m %H:%M") }}{% endif %}.
+    Деталь снова свободна.</span></div>
+  {% if x.created_by == ctx.user.id %}<form method="post" action="/stock/losses/{{ x.id }}/seen" class="one-shot">
+    <input type="hidden" name="back" value="{{ ctx.request.url.path }}"><button class="btn btn-sm btn-gray">✓ Понятно</button></form>{% endif %}</div>
+{% endif %}
+{% endif %}

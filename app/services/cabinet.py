@@ -166,4 +166,42 @@ def donors(db: Session, bid, d1, d2, fin: bool) -> Report:
     return r
 
 
-BUILDERS = {"works": works, "parts": parts, "razbor": razbor_sales, "donors": donors}
+def losses(db: Session, bid, d1, d2, fin: bool) -> Report:
+    """28.11.2026 (брат): утверждённые списания и недостачи за период (по дню решения директора)."""
+    from ..models import StockLoss
+    from .losses import KINDS
+    s, e = day_range(d1, d2)
+    ls = db.scalars(select(StockLoss).where(StockLoss.branch_id == bid, StockLoss.status == "approved",
+                                            StockLoss.decided_at >= s, StockLoss.decided_at < e)
+                    .order_by(StockLoss.decided_at)).all()
+    items = {i.id: i for i in db.scalars(select(StockItem).where(StockItem.id.in_({x.stock_item_id for x in ls})))} if ls else {}
+    cats = {c.id: c for c in db.scalars(select(PartCatalog).where(PartCatalog.id.in_({i.catalog_id for i in items.values()})))} if items else {}
+    people = {u.id: u for u in db.scalars(select(User).where(User.branch_id == bid))}
+    cols = [("date", "Дата", ""), ("kind", "Что", ""), ("name", "Деталь", ""), ("reason", "Причина", ""),
+            ("who", "Просил / решил", ""), ("qty", "Кол-во", "num"), ("sum", "Сумма, ₴", "money"),
+            ("charge", "Удержано, ₴", "money")]
+    r = Report("losses", "Списания и недостачи", cols)
+    by_kind: dict = {}
+    for x in ls:
+        i = items.get(x.stock_item_id)
+        c = cats.get(i.catalog_id) if i else None
+        used = bool(c and c.kind == "used")
+        a, d = people.get(x.created_by), people.get(x.decided_by)
+        ch = people.get(x.charge_user_id)
+        total = money(x.amount)
+        r.rows.append({"date": _local(x.decided_at).strftime("%d.%m.%Y"), "kind": KINDS.get(x.kind, x.kind),
+                       "name": ((i.code + " ") if i and i.code else "") + (c.name if c else "") + (" (б/у)" if used else ""),
+                       "reason": x.reason, "who": f"{a.short_name if a else '—'} / {d.short_name if d else '—'}",
+                       "qty": Decimal(x.qty or 0), "sum": total,
+                       "charge": money(x.charge or 0), "charge_who": ch.short_name if ch else ""})
+        k = KINDS.get(x.kind, x.kind) + (" · разбор" if used else " · склад")
+        by_kind[k] = by_kind.get(k, D0) + total
+    r.totals = {"count": len(r.rows), "qty": sum((x["qty"] for x in r.rows), D0),
+                "sum": sum((x["sum"] for x in r.rows), D0), "charge": sum((x["charge"] for x in r.rows), D0)}
+    r.groups = sorted(((k, v, "") for k, v in by_kind.items()), key=lambda z: -z[1])
+    if r.totals["charge"]:
+        r.groups.append(("Удержано с сотрудников", r.totals["charge"], ""))
+    return r
+
+
+BUILDERS = {"works": works, "parts": parts, "razbor": razbor_sales, "donors": donors, "losses": losses}

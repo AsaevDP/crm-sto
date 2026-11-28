@@ -1591,6 +1591,86 @@ def razbor_sale(day, stop=""):
             post("dmitro", f"/razbor/sales/{s.id}", {"action": "sold", "pay_method": rnd.choice(("cash", "card"))}, what="Получено, продано")
 
 
+LOSS_REASONS = ("Треснула при снятии с полки", "Уронили при погрузке", "Сломано крепление — не продать",
+                "Нашли скрытую трещину при упаковке", "Отсырела — коррозия")
+
+
+def _rz_free_parts():
+    """Детали разбора: цена утверждена, есть свободная (не в резерве), без просьбы о списании."""
+    from app.services import stock as ssvc
+    with SessionLocal() as db:
+        items = db.scalars(select(M.StockItem).join(M.PartCatalog, M.PartCatalog.id == M.StockItem.catalog_id).where(
+            M.PartCatalog.kind == "used", M.StockItem.donor_id.is_not(None),
+            (M.StockItem.price_state.is_(None)) | (M.StockItem.price_state == ""))).all()
+        if not items:
+            return []
+        bal = ssvc.balances(db, items[0].branch_id, [i.id for i in items])
+        busy = set(db.scalars(select(M.StockLoss.stock_item_id).where(M.StockLoss.status == "pending")))
+        return [i for i in items if bal[i.id]["free"] > 0 and i.id not in busy]
+
+
+def loss_request(day, hh, who="dmitro"):
+    """28.11.2026 (брат): кладовщик разбора просит списать деталь (разбилась) — решает директор."""
+    parts = _rz_free_parts()
+    if not parts:
+        return None
+    it = rnd.choice(parts)
+    with at(day, hh):
+        post(who, f"/razbor/parts/{it.id}/writeoff", {"qty": "1", "reason": rnd.choice(LOSS_REASONS)},
+             files=photo(1) if rnd.random() < 0.5 else None, what="Попросить списать (разбор)")
+    x = one(M.StockLoss, M.StockLoss.stock_item_id == it.id, M.StockLoss.status == "pending")
+    R.check(x is not None, "просьба о списании дошла до директора", it.code)
+    return x
+
+
+def losses_decide(day, hh="09:40", only_before=None):
+    """Директор разбирает просьбы о списании и недостачи: чаще «Утвердить», иногда с удержанием, иногда «Отказать».
+    Кладовщик потом жмёт «✓ Понятно» на отказе."""
+    from app.services import stock as ssvc
+    q_ = q(M.StockLoss, M.StockLoss.status == "pending")
+    if only_before:
+        q_ = [x for x in q_ if x.created_at.astimezone(LOCAL).date() < only_before]
+    for x in q_:
+        v = rnd.random()
+        with at(day, hh):
+            if v < 0.2:
+                post("director", f"/stock/losses/{x.id}/decide",
+                     {"action": "no", "answer": "Отремонтировать и продать со скидкой", "back": "/stock/losses?v=wait"},
+                     what="Списание: отказать")
+            elif v < 0.4:
+                post("director", f"/stock/losses/{x.id}/decide",
+                     {"action": "charge", "charge_user": str(x.created_by), "charge": str(int(x.amount / 2) or 100),
+                      "back": "/stock/losses?v=wait"}, what="Списание: утвердить + удержать половину")
+            else:
+                post("director", f"/stock/losses/{x.id}/decide", {"action": "ok", "back": "/stock/losses?v=wait"},
+                     what="Списание: утвердить")
+        y = one(M.StockLoss, M.StockLoss.id == x.id)
+        R.check(y.status in ("approved", "declined"), "директор решил по списанию", y.status)
+        with SessionLocal() as db:
+            b = ssvc.balances(db, y.branch_id, [y.stock_item_id])[y.stock_item_id]
+        R.check(b["reserved"] >= 0 and b["on_hand"] >= 0, "после решения по списанию остаток не в минусе", str(b))
+    for x in q(M.StockLoss, M.StockLoss.status == "declined", M.StockLoss.seen_at.is_(None)):
+        if x.decided_at and x.decided_at.astimezone(LOCAL).date() < day and rnd.random() < 0.8:
+            who = one(M.User, M.User.id == x.created_by)
+            if who and who.login in PASS:
+                with at(day, "08:50"):
+                    post(who.login, f"/stock/losses/{x.id}/seen", {"back": "/stock/losses?v=no"}, what="Отказ по списанию: ✓ Понятно")
+
+
+def losses_today(day):
+    """На сегодня: одна просьба о списании ждёт директора (🔴 у руководства, 🟣 у кладовщика разбора); другой — отказ,
+    кладовщик ещё не видел (🔴 «отказано»)."""
+    no = loss_request(day, "11:10")
+    if no:
+        with at(day, "12:00"):
+            post("director", f"/stock/losses/{no.id}/decide", {"action": "no", "answer": "Сначала покажите деталь мне",
+                                                               "back": "/stock/losses?v=wait"}, what="Списание: отказать (сегодня)")
+    loss_request(day, "15:30")
+    get("director", "/stock/losses", what="Списания и недостачи (директор)")
+    get("dmitro", "/stock/losses", what="Списания и недостачи (кладовщик)")
+    get("director", "/reports?tab=losses", what="Кабинет: списания")
+
+
 KIOSK = None
 
 
@@ -2452,7 +2532,9 @@ def queue_screen_today(day):
             br = db.scalar(select(M.Branch))
             u = db.get(M.User, uid(lg))
             col = mq.build(db, br.id, ms=[u])["cols"].get(u.id)
-            cand = [b.wo.id for b in col["queue"] + col["wait"]][1:] if col else []
+            # не первая в очереди: остальная очередь, ждущие запчасти (в т. ч. без даты); 28.11 — раньше брали только
+            # очередь, и при короткой очереди просить было нечего
+            cand = ([b.wo.id for b in col["queue"] + col["wait"]][1:] + [b.wo.id for b in col["off"]]) if col else []
         if cand and not asker:
             asker = lg
             with at(day, "10:40"):
@@ -2940,6 +3022,10 @@ def run():
             razbor_sale(day)
         if n == 3:
             tool_check(day)
+        if day < TODAY:   # 28.11.2026: списания и недостачи — директор решает утром, кладовщик иногда просит
+            losses_decide(day, only_before=day)
+            if n % 4 == 3:
+                loss_request(day, f"{rnd.randint(13, 17)}:{rnd.randint(0, 59):02d}")
         if n == 2:
             queue_setup(day)   # 27.11.2026: очередь мастеров — обязательная / выключена
         if n > 2 and day < TODAY:
@@ -2948,12 +3034,19 @@ def run():
             keep_setup(day)
         if n % 3 == 1:   # пополнение склада: кладовщик — «Всегда в наличии» → «Заказать недостающее» (17.11.2026)
             restock(day)
-        if n == 5:
-            with at(day, "18:00"):   # инвентаризация одной позиции
-                it = one(M.StockItem, M.StockItem.catalog_id == cat_id(LAMP))
-                if it:
-                    post("pavel", f"/stock/items/{it.id}/adjust", {"actual": str(max(0, int(free_qty(it.catalog_id)) - 1)),
-                                                                   "reason": "Пересчёт: одна разбита"}, what="Инвентаризация")
+        if n in (5, 9):
+            # инвентаризация одной позиции: 28.11.2026 — n=5 недостача (ждёт директора), n=9 «нашлась» (сразу)
+            it = one(M.StockItem, M.StockItem.catalog_id == cat_id(LAMP))
+            if it:
+                from app.services import stock as _ss
+                with SessionLocal() as db_:
+                    bl = _ss.balances(db_, it.branch_id, [it.id])[it.id]
+                fact = bl["on_hand"] - 1 if n == 5 else bl["on_hand"] + 1
+                if fact >= bl["reserved"]:
+                    with at(day, "18:00"):
+                        post("pavel", f"/stock/items/{it.id}/adjust",
+                             {"actual": str(int(fact)), "reason": "Пересчёт: одна разбита" if n == 5 else "Нашлась в коробке"},
+                             what="Инвентаризация: " + ("недостача" if n == 5 else "нашлась"))
         deliveries(day)
         # Записанные на сегодня приехали
         for i_, a in enumerate([a for a in appts if a["day"] == day]):
@@ -3017,6 +3110,7 @@ def run():
             schedule_next_week(day)
             queue_today(day)
             cover_extras(day)   # 23.11.2026: каждая кнопка CRM
+            losses_today(day)   # 28.11.2026: списания и недостачи на сегодня
             today_1125(day)     # 25.11.2026: напомнить об уходе, «Заказать» по норме (склад / химия), новые окна
             check_badges()
             break

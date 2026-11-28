@@ -133,6 +133,9 @@ def test_inventory_adjust_requires_reason(client):
     client.post(f"/stock/items/{item.id}/adjust", data={"actual": "1", "reason": ""})
     assert _bal("Фильтр масляный (инв)")[0] == 3
     client.post(f"/stock/items/{item.id}/adjust", data={"actual": "2", "reason": "Пересчёт"})
+    assert _bal("Фильтр масляный (инв)")[0] == 3   # 28.11.2026: недостача ждёт директора
+    from .conftest import approve_losses
+    approve_losses()
     assert _bal("Фильтр масляный (инв)") == (2, 1, 1)
 
 

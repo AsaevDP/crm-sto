@@ -1776,7 +1776,10 @@ def stock_item(item_id: str, ctx: Ctx = Depends(get_ctx), order: str = ""):
     sc.seed(ctx.db, ctx.branch.id)
     ctx.db.commit()
     from ..services import barcode as bc
+    from ..services import losses as lsvc   # 28.11.2026: недостача ждёт директора / отказано
+    loss = {"wait": lsvc.pending_for(ctx.db, i.id), "no": lsvc.last_declined(ctx.db, i.id), "KINDS": lsvc.KINDS}
     return ctx.render("stock/item.html", title=c.name, i=i, c=c, b=svc.balances(ctx.db, ctx.branch.id, [i.id])[i.id],
+                      loss=loss,
                       loc=svc.location_label(ctx.db.get(Location, i.location_id) if i.location_id else None),
                       moves=moves, orders=orders, people=people, MOVEMENT_TYPES=MOVEMENT_TYPES,
                       look=look, ask_orders=ask_orders, ask_vehicles=ask_vehicles, sel_order=order,
@@ -1957,22 +1960,16 @@ def stock_adjust(item_id: str, ctx: Ctx = Depends(get_ctx), actual: str = Form(.
     if not reason.strip():
         flash(ctx.request, "Укажите причину корректировки", "error")
         return _to(back)
-    b = svc.balances(ctx.db, ctx.branch.id, [i.id])[i.id]
     fact = _dec(actual, "-1")
-    if fact < 0:
-        flash(ctx.request, "Остаток по факту не может быть меньше нуля", "error")
+    # 28.11.2026 (брат): больше на полке — сразу; меньше — недостача на решение директора (services/losses.py);
+    # проверки «не меньше нуля» и «не меньше резерва под наряды» — там же
+    from ..services import losses as lsvc
+    err, msg = lsvc.inventory(ctx.db, i, fact, reason, ctx.user)
+    if err:
+        flash(ctx.request, err, "error")
         return _to(back)
-    if fact < b["reserved"]:   # иначе «свободно» уходит в минус — резерв под наряды висит на пустом месте
-        flash(ctx.request, f"На полке меньше, чем в резерве под наряды ({b['reserved'].normalize():f} шт). "
-                           f"Сначала снимите резерв в нарядах (убрать позицию или отменить наряд)", "error")
-        return _to(back)
-    diff = fact - b["on_hand"]
-    if diff:
-        svc.move(ctx.db, "adjust", i, diff, comment=f"Инвентаризация: {reason.strip()}")
-        ctx.db.commit()
-        flash(ctx.request, f"Остаток исправлен на {diff:+}")
-    else:
-        flash(ctx.request, "Совпадает — исправлять нечего")
+    ctx.db.commit()
+    flash(ctx.request, msg)
     return _to(back)
 
 

@@ -795,8 +795,10 @@ def part_view(iid: str, ctx: Ctx = Depends(get_ctx)):
     poster = db.get(User, i.site_posted_by) if i.site_posted_by else None
     site = {"missing": site_svc.post_missing(len(photos), i.description), "min": site_svc.MIN_PHOTOS,
             "poster": poster, "can": ctx.can("razbor.export"), "edit": ctx.can("razbor.manage", "razbor.export")}
+    from ..services import losses as lsvc   # 28.11.2026: просьба о списании / недостаче ждёт директора, отказ
+    loss = {"wait": lsvc.pending_for(db, i.id), "no": lsvc.last_declined(db, i.id), "KINDS": lsvc.KINDS}
     return ctx.render("razbor/part.html", title=f"{i.code} {row['c'].name}", r=row, i=i, photos=photos, sales=sales, price=price,
-                      site=site,
+                      site=site, loss=loss,
                       moves=moves, people=people, locations=_locations(ctx), CONDITIONS=CONDITIONS, DELIVERY=DELIVERY,
                       SALE_STATUS=SALE_STATUS, PAY_METHODS=PAY_METHODS, MOVEMENT_TYPES=MOVEMENT_TYPES,
                       loc_label=ssvc.location_label, fmt_phone=osvc.fmt_phone, ref=svc.tree(db, ctx.branch.id),
@@ -1101,15 +1103,24 @@ async def part_sell(iid: str, request: Request, ctx: Ctx = Depends(get_ctx)):
 
 
 @router.post("/razbor/parts/{iid}/writeoff")
-def part_writeoff(iid: str, ctx: Ctx = Depends(get_ctx), qty: str = Form("1"), reason: str = Form("")):
+async def part_writeoff(iid: str, request: Request, ctx: Ctx = Depends(get_ctx)):
+    """28.11.2026 (брат): «Попросить списать» — решает директор / зам / админ («Списания и недостачи»)."""
     ctx.need("razbor.manage")
     i = _item(ctx, iid)
-    err = svc.writeoff(ctx.db, ctx.branch.id, i, _dec(qty, "1"), reason)
+    form = await request.form()
+    photo = ""
+    f = form.get("photo")
+    if f is not None and hasattr(f, "read"):
+        data = await f.read()
+        if data:
+            photo = svc.save_photo(data)
+    err = svc.writeoff(ctx.db, ctx.branch.id, i, _dec(str(form.get("qty", "1")), "1"), str(form.get("reason", "")),
+                       ctx.user, photo)
     if err:
         flash(ctx.request, err, "error")
     else:
         ctx.db.commit()
-        flash(ctx.request, "Списано")
+        flash(ctx.request, "Отправлено директору — деталь отложена до решения")
     return _to(f"/razbor/parts/{iid}")
 
 

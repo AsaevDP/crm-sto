@@ -1,0 +1,10 @@
+{# 28.11.2026 (брат): инвентаризация детали (разбор и новые). На полке больше — исправляется сразу; меньше — недостача
+   уходит директору («Списания и недостачи»), остаток изменится после решения. Нужны: i, inv_on_hand #}
+<details class="card compact work-edit"><summary class="caption">Инвентаризация — по факту на полке {{ inv_on_hand|num }} шт?</summary>
+  <form class="form-row" method="post" action="/stock/items/{{ i.id }}/adjust" style="margin-top:8px">
+    <label class="caption">По факту<input class="field" name="actual" value="{{ inv_on_hand|num }}" inputmode="decimal" style="max-width:80px"></label>
+    <input class="field" name="reason" placeholder="Причина: нашлась / нет на полке" required>
+    <button class="btn btn-sm btn-tinted">Исправить остаток</button></form>
+  <p class="hint" style="margin:6px 0 0">Посчитайте, сколько лежит на полке, и впишите. Больше, чем в CRM, — исправится сразу.
+    Меньше — недостача уйдёт директору: остаток изменится после его решения.</p>
+</details>

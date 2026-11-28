@@ -33,6 +33,7 @@
 </div>
 <div class="cl-grid fill item-grid">
   <section class="ov-col on">
+    {% if not look %}{% include "stock/_loss_plaques.html" %}{% endif %}
     {# 11.11.2026: слесарь просит эту запчасть под свою машину — согласует менеджер, выдаёт кладовщик #}
     {% if ctx.can("parts.ask") %}
     <div class="card compact form dense" id="ask">
@@ -127,11 +128,14 @@
     {% endif %}
     {% endif %}
     {% if ctx.can("stock.manage") %}
+    {# 28.11.2026 (брат): меньше на полке — недостача директору, больше — сразу #}
     <form class="card compact form dense" method="post" action="/stock/items/{{ i.id }}/adjust">
       <div class="card-h"><span class="headline">Инвентаризация</span></div>
       <label>Фактически на полке, шт<input class="field" name="actual" value="{{ b.on_hand|num }}" inputmode="decimal"></label>
       <input class="field" name="reason" placeholder="Причина: пересчёт, брак, потеря… *" required>
       <button class="btn btn-sm">Исправить остаток</button>
+      <p class="hint" style="margin:0">Больше, чем в CRM, — исправится сразу. Меньше — недостача уйдёт директору,
+        остаток изменится после его решения.</p>
     </form>
     {% endif %}
   </section>

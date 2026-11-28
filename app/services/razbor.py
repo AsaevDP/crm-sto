@@ -173,19 +173,11 @@ def return_sale(db: Session, s: UsedSale, note: str = "") -> str:
     return ""
 
 
-def writeoff(db: Session, branch_id, item: StockItem, qty, reason: str) -> str:
-    """Списать б/у деталь (разбилась, не годится). Только свободный остаток."""
-    from . import razbor_price
-    if razbor_price.blocked(item):
-        return razbor_price.block_error(item)
-    b = ssvc.balances(db, branch_id, [item.id])[item.id]
-    qty = Decimal(qty or 1)
-    if b["free"] < qty:
-        return "Столько свободных нет — снимите резерв или проверьте остаток"
-    if not reason.strip():
-        return "Напишите причину списания"
-    ssvc.move(db, "writeoff", item, qty, comment=f"Списано: {reason.strip()}")
-    return ""
+def writeoff(db: Session, branch_id, item: StockItem, qty, reason: str, user=None, photo: str = "") -> str:
+    """Б/у деталь разбилась, не годится. 28.11.2026 (брат): кладовщик не списывает сам — просьба директору
+    (services/losses.py); деталь отложена до решения."""
+    from . import losses
+    return losses.request_writeoff(db, item, qty, reason, user, photo)
 
 
 def deletable(db: Session, items) -> set:
@@ -229,11 +221,16 @@ def item_states(db: Session, branch_id, items, bal=None) -> dict:
                                                StockMovement.type.in_(("sale", "issue", "writeoff")))
                                         .order_by(StockMovement.created_at)):
         last_out[sid] = "service" if typ == "issue" else ("writeoff" if typ == "writeoff" else "sold")
+    from ..models import StockLoss   # 28.11.2026: всё свободное ждёт решения о списании — «Ждёт списания»
+    loss = set(db.scalars(select(StockLoss.stock_item_id).where(StockLoss.stock_item_id.in_(ids),
+                                                                StockLoss.status == "pending"))) if ids else set()
     out = {}
     for i in items:
         b = bal[i.id]
         if b["on_hand"] > 0 and (i.price_state or "") in ("pending", "declined"):   # 18.11.2026: цена не утверждена
             out[i.id] = "unapproved" if i.price_state == "pending" else "declined"
+        elif b["on_hand"] > 0 and b["free"] <= 0 and i.id in loss:
+            out[i.id] = "loss"
         elif b["on_hand"] > 0:
             out[i.id] = "stock" if b["free"] > 0 else "reserved"
         elif i.id in sent:

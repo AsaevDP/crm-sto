@@ -48,6 +48,8 @@ PERMISSIONS = [
     ("purchases.all", "Видеть закупки всех сотрудников (с фильтром по человеку)", "Склад и закупки"),
     ("stock.keep", "«Всегда в наличии»: вести список запчастей и норму", "Склад и закупки"),
     ("stock.issue", "Выдача запчастей по запросу", "Склад и закупки"),
+    # 28.11.2026 (брат): кладовщик не списывает сам — просит; решают директор, зам, админ
+    ("stock.loss", "Списания и недостачи: утверждать или отказывать (можно удержать с сотрудника)", "Склад и закупки"),
     ("stock.request_issue", "Просить выдачу запчастей со склада", "Склад и закупки"),
     # 12.11.2026 (брат): мойка и детейлинг — химия со склада (расход СТО, в счёт клиенту не идёт)
     ("chem.ask", "Просить у кладовщика химию для мойки и ухода (мойщик, детейлер)", "Мойка"),
@@ -161,14 +163,15 @@ DEFAULT_ROLES = {
         "attendance.view_all", "attendance.edit", "attendance.alerts", "attendance.decide",   # 24.11.2026
         "tools.view", "audit.view", "staff.dismiss", "orders.grant_access",
         "payroll.advance", "payroll.approve", "payroll.grant",
-        "wash.view", "wash.buy", "wash.prices", "razbor.price", "purchases.all", "stock.keep", "site.orders", *_OWN]),
+        "wash.view", "wash.buy", "wash.prices", "razbor.price", "purchases.all", "stock.keep", "site.orders",
+        "stock.loss", *_OWN]),
     # Заместитель: операционные отчёты и загрузка, без прибыли/себестоимости; может записывать и согласовывать
     "deputy": ("Заместитель директора", "yellow", [
         "dashboard.view", "reports.view", "orders.view_all", "orders.approve", "parts.offer", "orders.assign", "clients.view",
         "schedule.view", "schedule.manage", "schedule.queue", "purchases.view", "stock.view", "razbor.view", "money.view",
         "prices.view_sale", "attendance.view_all", "attendance.edit", "attendance.alerts", "attendance.decide", "tools.view", "orders.grant_access", "payroll.advance", "wash.view", "wash.buy", "wash.prices", "razbor.price",
         "payroll.approve",   # 20.11.2026: утверждать — когда директор дал доступ к «Зарплате сотрудников» (на срок)
-        "purchases.all", "stock.keep", "site.orders", *_OWN]),
+        "purchases.all", "stock.keep", "site.orders", "stock.loss", *_OWN]),
     # Бухгалтер (11.11.2026): в выходные проверяет неделю и выдаёт зарплату. Суммы править — только с разрешения админа
     "accountant": ("Бухгалтер", "teal", [
         "reports.view", "money.view", "attendance.view_all", "attendance.edit", "attendance.alerts", "payroll.view_all", "payroll.check", "payroll.pay",
@@ -213,6 +216,8 @@ MENU = [
     ("/site", "На сайт", "globe", ["razbor.export", "razbor.price"]),
     # 22.11.2026 (брат): заявки покупателей с сайта — кладовщик разбора, главный кладовщик, директор, зам, админ
     ("/site/orders", "Заявки с сайта", "inbox", ["site.orders"]),
+    # 28.11.2026 (брат): списания и недостачи — кладовщики просят (видят свои), директор / зам / админ решают
+    ("/stock/losses", "Списания и недостачи", "box", ["stock.loss", "stock.manage", "razbor.manage", "razbor.stock"]),
     ("/money", "Деньги", "money", ["money.view"]),
     ("/timesheet", "Табель", "clock", ["attendance.view_all", "attendance.view_own"]),
     # 20.11.2026 (брат): два пункта — «Моя зарплата» (у каждого, кто получает зарплату) и «Зарплата сотрудников»

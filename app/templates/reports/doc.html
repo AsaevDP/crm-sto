@@ -64,6 +64,7 @@
     {% if tab == "works" %}<div>Работ<b>{{ rep.totals.count }}</b></div><div>Нормо-часов<b>{{ rep.totals.hours|num or 0 }}</b></div><div>Сумма, ₴<b>{{ rep.totals.sum|money }}</b></div>
     {% elif tab == "parts" %}<div>Позиций<b>{{ rep.totals.count }}</b></div><div>Продано на, ₴<b>{{ rep.totals.sum|money }}</b></div>{% if fin %}<div>Закупка, ₴<b>{{ rep.totals.cost|money }}</b></div><div>Наценка, ₴<b>{{ rep.totals.margin|money }}</b></div>{% endif %}
     {% elif tab == "razbor" %}<div>Продано деталей<b>{{ rep.totals.count }}</b></div><div>Сумма, ₴<b>{{ rep.totals.sum|money }}</b></div>
+    {% elif tab == "losses" %}<div>Списаний и недостач<b>{{ rep.totals.count }}</b></div><div>На сумму, ₴<b>{{ rep.totals.sum|money }}</b></div><div>Удержано, ₴<b>{{ rep.totals.charge|money }}</b></div>
     {% elif tab == "donors" %}<div>Вложено, ₴<b>{{ rep.totals.spent|money }}</b></div><div>Выручено, ₴<b>{{ rep.totals.sold|money }}</b></div><div>На складе на, ₴<b>{{ rep.totals.left_sum|money }}</b></div><div>Итог, ₴<b>{{ rep.totals.profit|money }}</b></div>{% endif %}
   </div>
 

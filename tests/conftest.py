@@ -53,6 +53,20 @@ def login(c, login, password):
     return r
 
 
+def approve_losses():
+    """28.11.2026 (брат): списание и недостача ждут директора — в старых тестах утверждаем сразу (как директор)."""
+    from sqlalchemy import select
+    from app.db import SessionLocal, current_branch_id
+    from app.models import Branch, StockLoss, User
+    from app.services import losses
+    with SessionLocal() as db:
+        current_branch_id.set(db.scalar(select(Branch.id)))
+        boss = db.scalar(select(User).where(User.login == "director"))
+        for x in db.scalars(select(StockLoss).where(StockLoss.status == "pending")).all():
+            assert losses.approve(db, x, boss) == ""
+        db.commit()
+
+
 def approve_razbor():
     """18.11.2026 (брат): новые детали разбора ждут утверждения цены директором — в тестах продаж утверждаем все сразу."""
     from app.db import SessionLocal

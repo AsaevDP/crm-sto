@@ -87,6 +87,9 @@ def test_refs_tree_and_sales_flow(client):
                                                        "delivery": "pickup", "pay_method": "cash"})
     assert _state(seat.id) == "sold"
     client.post(f"/razbor/parts/{mirror.id}/writeoff", data={"qty": "1", "reason": "треснуло при упаковке"})
+    assert _state(mirror.id) == "loss"   # 28.11.2026: ждёт решения директора
+    from .conftest import approve_losses
+    approve_losses()
     assert _state(mirror.id) == "writeoff"
 
     # Справочник: модель с деталями не удалить, пустую марку — можно

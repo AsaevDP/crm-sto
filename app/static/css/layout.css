@@ -3307,3 +3307,10 @@ details.vh:first-of-type { border-top: 0; }
 .zp-near-chip { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; border: 1px solid transparent; }
 .zp-near-chip .zp-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mc); display: inline-block; }
 .zp-near-chip.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+
+/* 28.11.2026 (брат): «Списания и недостачи» */
+.ls-list { display: grid; gap: 10px; max-width: 1100px; }
+.ls-reason { font-size: 15px; margin: 2px 0; color: var(--text); }
+.ls-row .rp-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.ls-row .rp-acts form { margin: 0; }
+.ls-row .rp-no form { display: grid; gap: 6px; margin-top: 6px; min-width: 240px; }

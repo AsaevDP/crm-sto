@@ -24,7 +24,7 @@ DELIVERY = {"pickup": "Самовывоз", "np": "Нова Пошта", "other"
 CHANNELS = {"phone": "Звонок", "site": "Сайт", "olx": "OLX", "social": "Соцсети", "walkin": "Пришёл сам", "other": "Другое"}
 # Состояние детали на складе разбора (считается по движениям и продажам)
 ITEM_STATES = {"unapproved": "Не утверждено", "declined": "Отказано", "stock": "В наличии", "reserved": "В резерве",
-               "sent": "Отправлено", "sold": "Продано", "service": "В наряд СТО", "writeoff": "Списано", "out": "Нет в наличии"}
+               "sent": "Отправлено", "sold": "Продано", "service": "В наряд СТО", "writeoff": "Списано", "out": "Нет в наличии", "loss": "Ждёт списания"}
 
 
 class RazborPrice(Entity):

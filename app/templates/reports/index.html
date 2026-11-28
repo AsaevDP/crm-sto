@@ -40,12 +40,15 @@
   {% for name, val, _ in rep.groups %}{{ kpi(name, val|money(0)) }}{% endfor %}
   {# 12.11.2026: переход в «Продажи и отправки» — такой же плиткой, как соседние (была серая кнопка) #}
   {% if ctx.can("razbor.view") %}<a class="stat" style="--tc:var(--orange)" href="/razbor/sales"><span class="footnote">Продажи и отправки</span><b>Открыть →</b><span class="caption">резерв, отправки, возвраты</span></a>{% endif %}
+  {% elif tab == "losses" %}
+  {{ kpi("Списаний и недостач", rep.totals.count) }}{{ kpi("Штук", rep.totals.qty|num or 0) }}
+  {{ kpi("На сумму, ₴", rep.totals.sum|money(0), "", "tone-bad" if rep.totals.sum else "") }}{{ kpi("Удержано с сотрудников, ₴", rep.totals.charge|money(0)) }}
   {% elif tab == "donors" %}
   {{ kpi("Доноров", rep.totals.count) }}{{ kpi("Вложено, ₴", rep.totals.spent|money(0)) }}{{ kpi("Выручено, ₴", rep.totals.sold|money(0)) }}
   {{ kpi("На складе на, ₴", rep.totals.left_sum|money(0)) }}{{ kpi("Итог, ₴", rep.totals.profit|money(0), "без учёта остатков", "tone-ok" if rep.totals.profit >= 0 else "tone-bad") }}
   {% endif %}
 </div>
-{% if rep.groups and tab in ("works", "parts") %}
+{% if rep.groups and tab in ("works", "parts", "losses") %}
 <div class="cab-groups"><span class="caption">{{ "По мастерам:" if tab == "works" else "Из них:" }}</span>
   {% for name, val, sub in rep.groups %}<span class="cab-g"><b>{{ name }}</b> {{ val|money(0) }} ₴{% if sub %} <span class="caption">· {{ sub }}</span>{% endif %}</span>{% endfor %}
 </div>

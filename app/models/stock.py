@@ -250,10 +250,40 @@ class StockMovement(Entity):
     wo_part_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("wo_parts.id"), nullable=True)
     purchase_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("purchases.id"), nullable=True)
     chem_request_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)   # 19.11.2026: резерв химии под запрос
+    loss_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True, index=True)   # 28.11.2026: отложено — ждёт решения о списании
     comment: Mapped[str] = mapped_column(Text, default="")
     # 17.11.2026 (брат): приход — по какой накладной и какой строке закупки (вкладка «Приняты» по накладным)
     invoice: Mapped[str] = mapped_column(String(80), default="", server_default="")
     purchase_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True, index=True)
+
+
+class StockLoss(Entity):
+    """«Списания и недостачи» (28.11.2026, брат). Кладовщик сам не списывает и не уменьшает остаток — просит:
+    kind writeoff — «разбилась, не годится» (разбор), shortage — инвентаризация: на полке меньше, чем в CRM.
+    Пока ждёт решения — количество отложено (резерв с loss_id), продать / отложить / в наряд нельзя.
+    Решают директор, зам, админ (право stock.loss): утвердить (можно удержать с сотрудника — PayrollAccrual) или
+    отказать с причиной (резерв снят, деталь снова свободна)."""
+    __tablename__ = "stock_losses"
+    stock_item_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("stock_items.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(10), default="writeoff")      # writeoff / shortage
+    qty: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=1)
+    unit_cost: Mapped[Decimal] = mapped_column(MONEY, default=0)            # закупка за 1 шт на момент просьбы
+    unit_price: Mapped[Decimal] = mapped_column(MONEY, default=0)           # цена продажи за 1 шт
+    reason: Mapped[str] = mapped_column(Text, default="")
+    photo: Mapped[str] = mapped_column(String(255), default="")             # фото (по желанию), data/photos/losses
+    status: Mapped[str] = mapped_column(String(10), default="pending", index=True)   # pending / approved / declined
+    answer: Mapped[str] = mapped_column(Text, default="")                   # причина отказа
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    charge_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)   # с кого удержали
+    charge: Mapped[Decimal] = mapped_column(MONEY, default=0)
+    accrual_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    seen_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)  # кладовщик прочитал отказ
+
+    @property
+    def amount(self) -> Decimal:
+        """Сумма потери: по цене продажи (б/у) или по закупке (новые)."""
+        return (self.unit_price or self.unit_cost or 0) * (self.qty or 0)
 
 
 class IssueRequest(Entity):

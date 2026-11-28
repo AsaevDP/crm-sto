@@ -24,6 +24,7 @@
       {% if i.description %}<p class="ov-text">{{ i.description }}</p>{% endif %}
     </div>
     {% endif %}
+    {% include "stock/_loss_plaques.html" %}
     {# 18.11.2026 (брат): цену утверждает директор / зам. Не утверждена — с деталью ничего делать нельзя #}
     {% if price.state == "pending" %}
     <div class="wo-now" style="--sc:var(--orange)"><div class="grow"><b>Цена ждёт утверждения</b>
@@ -159,20 +160,18 @@
     </div>
     {# 20.11.2026 (брат): инвентаризация детали разбора — кладовщик разбора (своя зона) #}
     {% if ctx.can("razbor.stock") %}
-    <details class="card compact work-edit"><summary class="caption">Инвентаризация — по факту на полке {{ r.b.on_hand|num }} шт?</summary>
-      <form class="form-row" method="post" action="/stock/items/{{ i.id }}/adjust" style="margin-top:8px">
-        <label class="caption">По факту<input class="field" name="actual" value="{{ r.b.on_hand|num }}" inputmode="decimal" style="max-width:80px"></label>
-        <input class="field" name="reason" placeholder="Причина: нашлась / нет на полке" required>
-        <button class="btn btn-sm btn-tinted">Исправить остаток</button></form>
-      <p class="hint" style="margin:6px 0 0">Ячейку детали меняют выше, в «Изменить». Новые ячейки — <a href="/stock/locations">«Ячейки склада»</a>.</p>
-    </details>
+    {% set inv_on_hand = r.b.on_hand %}{% include "stock/_inventory.html" %}
     {% endif %}
     {% if ctx.can("razbor.manage") and r.b.free > 0 %}
-    <details class="card compact work-edit"><summary class="caption">Списать (разбилась, не годится)</summary>
-      <form class="form-row" method="post" action="/razbor/parts/{{ i.id }}/writeoff" style="margin-top:8px">
-        <input class="field" name="qty" value="1" inputmode="decimal" style="max-width:80px" aria-label="Сколько">
-        <input class="field" name="reason" placeholder="Причина" required>
-        <button class="btn btn-sm btn-danger" onclick="return confirm('Списать деталь?')">Списать</button></form>
+    {# 28.11.2026 (брат): кладовщик не списывает сам — просит; решают директор / зам / админ #}
+    <details class="card compact work-edit"><summary class="caption">Попросить списать (разбилась, не годится)</summary>
+      <form class="form dense one-shot" method="post" action="/razbor/parts/{{ i.id }}/writeoff" enctype="multipart/form-data" style="margin-top:8px">
+        <div class="form-row">
+          <label class="caption">Сколько<input class="field" name="qty" value="1" inputmode="decimal" style="max-width:80px"></label>
+          <input class="field grow" name="reason" placeholder="Причина: что случилось" required></div>
+        <label class="caption">Фото (по желанию)<input type="file" name="photo" accept="image/*"></label>
+        <p class="hint" style="margin:0">Деталь отложится: продать и взять в наряд её будет нельзя, пока директор или зам не решат.</p>
+        <button class="btn btn-sm btn-danger">Отправить директору</button></form>
     </details>
     {% endif %}
     <div class="card compact">
