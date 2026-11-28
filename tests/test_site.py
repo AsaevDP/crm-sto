@@ -83,7 +83,7 @@ def test_refused_part_to_site_approve_and_sell(client):
     with SessionLocal() as db:
         s = db.scalar(select(UsedSale).where(UsedSale.site_new_id == sid))
         assert s and s.status == "reserved" and s.price == Decimal("650")
-    assert "Покупатель сайта" in client.get("/razbor/shipping?st=prepare").text
+    assert "Покупатель сайта" in client.get("/razbor/shipping?st=all").text
     # всё выставленное (1 шт) уже в резерве — на сайте больше нет
     assert "Рычаг тест-сайт" not in client.get("/site?t=new&f=site").text
     client.post("/logout")

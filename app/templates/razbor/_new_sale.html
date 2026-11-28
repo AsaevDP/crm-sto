@@ -1,0 +1,45 @@
+{# Окно «Новая продажа» (28.11.2026: перенесено из прежнего экрана «Продажи и отправки»). Нужны DELIVERY, CHANNELS, PAY_METHODS #}
+<dialog id="snew" class="sheet sheet-wide">
+  <form class="form" method="post" action="/razbor/sales/new" id="fsale" autocomplete="off">
+    <h2 class="title-2">Новая продажа</h2>
+    <input type="hidden" name="item_id" required>
+    <div class="pu-add-name"><input class="field" id="sfind" placeholder="Деталь: код Р-0001, название, марка" aria-label="Найти деталь">
+      <div class="results pu-results" id="sresults" hidden></div></div>
+    <div class="picked" id="spicked" hidden></div>
+    <div class="form-row"><input class="field" name="buyer_name" placeholder="Покупатель"><input class="field" name="buyer_phone" type="tel" inputmode="tel" placeholder="Телефон"></div>
+    <div class="form-row">
+      <select class="field" name="delivery" id="sdeliv" aria-label="Доставка">{% for k, v in DELIVERY.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+      <select class="field" name="channel" aria-label="Откуда покупатель"><option value="">Откуда узнал…</option>{% for k, v in CHANNELS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+    </div>
+    <div class="form-row" id="sship" hidden><input class="field" name="np_address" placeholder="Город, отделение НП"><label class="rz-check"><input type="checkbox" name="cod" value="1"> наложенный платёж</label></div>
+    <div class="form-row"><input class="field" name="price" inputmode="decimal" placeholder="Цена ₴" aria-label="Цена">
+      <select class="field" name="pay_method" aria-label="Оплата">{% for k, v in PAY_METHODS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+    <input class="field" name="comment" placeholder="Заметка: что спрашивал, когда приедет">
+    <div class="form-row"><button class="btn" name="action" value="reserve">В резерв</button>
+      <button class="btn btn-gray" name="action" value="sold" id="ssold">Продано сразу</button>
+      <button class="btn btn-plain" type="button" onclick="this.closest('dialog').close()">Отмена</button></div>
+  </form>
+</dialog>
+<script>
+(function () {
+  const f = document.getElementById('fsale'), find = document.getElementById('sfind'), res = document.getElementById('sresults'),
+        picked = document.getElementById('spicked'), deliv = document.getElementById('sdeliv'), ship = document.getElementById('sship'),
+        sold = document.getElementById('ssold');
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  let t, found = [];
+  find.addEventListener('input', () => { clearTimeout(t); t = setTimeout(async () => {
+    if (find.value.trim().length < 2) { res.hidden = true; return; }
+    found = (await (await fetch('/api/razbor/free?q=' + encodeURIComponent(find.value), { headers: { 'x-requested-with': 'fetch' } })).json()).items;
+    res.innerHTML = found.length ? found.map((x, i) => `<button type="button" class="pu-res" data-i="${i}"><span class="grow"><b><span class="mono">${esc(x.code)}</span> ${esc(x.name)}</b>
+      <span class="caption">${esc(x.car)} · ${x.price.toFixed(0)} ₴${x.loc ? ' · ' + esc(x.loc) : ''}</span></span></button>`).join('')
+      : '<div class="pu-res footnote">Свободной детали не нашёл</div>';
+    res.hidden = false; }, 250); });
+  res.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (!b) return; const x = found[+b.dataset.i];
+    f.item_id.value = x.id; f.price.value = x.price.toFixed(2);
+    picked.innerHTML = `<span class="grow"><b class="mono">${esc(x.code)}</b> ${esc(x.name)} <span class="caption">${esc(x.car)}</span></span>`;
+    picked.hidden = false; res.hidden = true; find.value = ''; f.buyer_name.focus(); });
+  function sync() { const p = deliv.value !== 'pickup'; ship.hidden = !p; sold.hidden = p; }
+  deliv.addEventListener('change', sync); sync();
+  f.addEventListener('submit', e => { if (!f.item_id.value) { e.preventDefault(); find.focus(); find.placeholder = 'Сначала выберите деталь'; } });
+})();
+</script>

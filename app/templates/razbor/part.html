@@ -128,7 +128,7 @@
       d.addEventListener('change', s); s(); })();</script>
     {% endif %}
     <div class="card compact">
-      <div class="card-h"><span class="headline">Продажи и резервы</span><a class="caption" href="/razbor/sales">все продажи →</a></div>
+      <div class="card-h"><span class="headline">Продажи и резервы</span><a class="caption" href="/razbor/shipping?st=all">все продажи →</a></div>
       {% for s in sales %}
       <div class="sale">
         <div class="kv"><span>{{ s.buyer_name or "Покупатель" }}{% if s.buyer_phone %} · {{ fmt_phone(s.buyer_phone) }}{% endif %} · {{ DELIVERY.get(s.delivery) }}{% if s.np_address %} · {{ s.np_address }}{% endif %}{% if s.ttn %} · ТТН {{ s.ttn }}{% endif %}{% if s.cod %} · наложка{% endif %}</span>

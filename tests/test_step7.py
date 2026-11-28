@@ -68,7 +68,11 @@ def test_donor_parts_sale_and_export(client):
     assert json.loads(z.read("razbor.json"))["items"]
 
     # Резерв под покупателя → в экспорт больше не идёт; «Продано» с ТТН → остаток 0
+    # 28.11.2026 (брат): б/у продаёт только кладовщик разбора (менеджер — нет)
     _as(client, "irina")
+    assert client.post(f"/razbor/parts/{_item(lamp).id}/sell", data={"action": "reserve", "price": "6300", "qty": "1"},
+                       follow_redirects=False).status_code == 403
+    _as(client, "dmitro")
     client.post(f"/razbor/parts/{_item(lamp).id}/sell", data={"action": "reserve", "buyer_name": "Иван", "buyer_phone": "0671112233",
                                                               "price": "6300", "qty": "1", "delivery": "np"})
     with SessionLocal() as db:
@@ -84,6 +88,7 @@ def test_donor_parts_sale_and_export(client):
         e = rsvc.economy(db, s.branch_id, db.get(Donor, d.id))
     assert s.status == "sold" and b["on_hand"] == 0 and s.ttn == "20450000000000"
     assert (e.invested, e.sold, e.on_shelf) == (Decimal("50000.00"), Decimal("6300.00"), Decimal("2200.00"))
+    _as(client, "director")
     assert "Фара передняя левая (тест)" in client.get("/money").text  # продажа видна в кассе за день
 
     # Запчастист видит б/у как альтернативу в подборе

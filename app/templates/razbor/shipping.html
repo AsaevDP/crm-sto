@@ -1,56 +1,76 @@
 {% extends "base.html" %}
-{# Выдача и отправка (12.11.2026) — рабочее место кладовщика разбора.
-   Подготовить (достать, упаковать, наклейка) → Готово к выдаче (самовывоз) / Готово к отправке (служба доставки, ТТН)
-   → Отправлено → Получено / Возврат. Служб доставки сколько угодно: «Службы доставки». #}
+{# Продажи разбора (28.11.2026, брат) — один экран вместо «Продаж и отправок» и «Выдачи и отправки».
+   Ряды плиток: Выдача (собрать → ждём покупателя → выдано) · Отправка (упаковать → отдать в доставку → в пути → получено)
+   · Прочее (возвраты, отменено, все продажи). Кнопки — у кладовщика разбора и главного кладовщика (act = razbor.sell);
+   у остальных с «Разбором» — только посмотреть. #}
 {% block content %}
 <header class="page-head">
-  <div><a class="back" href="/razbor">{{ icon("back") }}Разбор</a><h1 class="large-title">Выдача и отправка</h1></div>
+  <div><a class="back" href="/razbor">{{ icon("back") }}Разбор</a><h1 class="large-title">Продажи разбора</h1></div>
+  <form class="toolbar-row rz-search" method="get" action="/razbor/shipping">
+    <input class="field search" name="q" value="{{ q }}" placeholder="Код, деталь, покупатель, телефон, ТТН" autocomplete="off"></form>
   <div class="ov-actions">
+    {% if act %}<button class="btn btn-sm" type="button" onclick="document.getElementById('snew').showModal()">{{ icon("plus") }}Новая продажа</button>{% endif %}
+    {% if keeper %}
     <a class="btn btn-sm btn-gray" href="/razbor/parcels">📋 Все посылки</a>
     <a class="btn btn-sm btn-gray" href="/razbor/parcels/print" target="_blank">🖨 Реестр за сегодня</a>
     <a class="btn btn-sm btn-gray" href="/razbor/carriers">Службы доставки</a>
+    {% endif %}
   </div>
 </header>
+{% if not act %}<p class="footnote" style="margin:0 0 8px">Продаёт, выдаёт и отправляет кладовщик разбора — здесь можно посмотреть, что с продажей.</p>{% endif %}
 
-<div class="pult-tiles vs-tiles">
-  {% for k, (t, c, sub) in STAGES.items() %}
-  <a class="ptile {{ 'on' if st == k }} {{ 'zero' if not counts[k] }}" href="/razbor/shipping?st={{ k }}" style="--tc:{{ color_css(c) }}">
-    <span class="ptile-t">{{ t }}</span><b>{{ counts[k] }}</b><span class="ptile-s">{{ sub }}</span></a>
+<div class="ord-rows sh-rows" data-menu-base="/razbor/shipping">
+  {% for title, keys in ROWS %}
+  <div class="sh-row">
+    <div class="caption sh-row-t">{{ title }}</div>
+    <div class="pult-tiles vs-tiles">
+      {% for k in keys %}{% set t, c, sub = STAGES[k] %}
+      <a class="ptile {{ 'on' if st == k }} {{ 'zero' if not counts[k] }}" href="/razbor/shipping?st={{ k }}" style="--tc:{{ color_css(c) }}">
+        <span class="ptile-t">{{ t }}</span><b>{{ counts[k] }}</b><span class="ptile-s">{{ sub }}</span></a>
+      {% endfor %}
+    </div>
+  </div>
   {% endfor %}
 </div>
+{% if st == "sent" and sums.sent_cod %}<p class="footnote" style="margin:0">Наложенным платежом ещё должны прийти: <b>{{ sums.sent_cod|money }} ₴</b>. Когда покупатель забрал и деньги пришли — «Получено».</p>{% endif %}
 
-{% if rows and st in ("prepare", "ready_ship", "ready_pickup") %}
+{% if rows and keeper and st in ("prepare_pickup", "prepare_ship", "ready_ship", "ready_pickup") %}
 <div class="sh-bulk">
   <a class="btn btn-sm btn-gray" href="/razbor/shipping/labels?ids={{ rows|map(attribute='s.id')|join(',') }}" target="_blank">🏷 Наклейки на все · {{ rows|length }}</a>
 </div>
 {% endif %}
 
 <div class="sh-list">
-  {% for r in rows %}{% set s = r.s %}
+  {% for r in rows %}{% set s = r.s %}{% set back = "/razbor/shipping?st=" ~ st %}
   <article class="card compact sh-card" data-stage="{{ r.stage }}">
     <div class="sh-top">
       <div class="sh-what">
         <span class="mono caption">{{ r.i.code if r.i else "" }}</span>
-        <b>{{ r.c.name if r.c else "" }}</b>
+        <a href="/razbor/parts/{{ s.stock_item_id }}"><b>{{ r.c.name if r.c else "" }}</b></a>
         <span class="caption">{% if r.i and r.i.donor_make %}с {{ r.i.donor_make }} {{ r.i.donor_model }}{% if r.i.donor_year %} {{ r.i.donor_year }}{% endif %}{% endif %}
           {% if r.cell %} · ячейка <b>{{ r.cell }}</b>{% endif %} · {{ s.qty|num }} шт</span>
       </div>
-      <b class="nowrap sh-sum">{{ s.price|money }} ₴</b>
+      <div class="sh-sum-box">{% if st == "all" %}<span class="chip">{{ STAGES[r.stage][0] if r.stage in STAGES else SALE_STATUS.get(s.status, s.status) }}</span>{% endif %}
+        <b class="nowrap sh-sum">{{ s.price|money }} ₴</b></div>
     </div>
     <div class="sh-who">
       <span><b>{{ s.buyer_name or "покупатель" }}</b>{% if s.buyer_phone %} · <a href="tel:{{ s.buyer_phone }}">{{ fmt_phone(s.buyer_phone) }}</a>{% endif %}</span>
       <span class="caption">{% if s.delivery == "pickup" %}🙋 заберёт сам{% else %}📦 {{ r.carrier.name if r.carrier else DELIVERY.get(s.delivery) }}{% if s.np_address %} · {{ s.np_address }}{% endif %}{% endif %}
-        {% if s.cod %} · наложенный платёж{% elif s.paid %} · оплачено{% endif %}</span>
+        {% if s.cod %} · наложенный платёж{% elif s.paid %} · оплачено{% endif %}{% if s.channel %} · {{ CHANNELS.get(s.channel, "") }}{% endif %}</span>
       {% if s.comment %}<span class="caption">💬 {{ s.comment }}</span>{% endif %}
       <span class="caption">резерв {{ s.created_at.astimezone().strftime("%d.%m %H:%M") }}{% if r.seller %} · {{ r.seller.short_name }}{% endif %}
         {% if s.packed_at %} · упаковал {{ r.packer.short_name if r.packer else "" }} {{ s.packed_at.astimezone().strftime("%d.%m %H:%M") }}{% endif %}
-        {% if s.place %} · лежит: <b>{{ s.place }}</b>{% endif %}{% if s.ttn %} · ТТН <span class="mono">{{ s.ttn }}</span>{% endif %}</span>
+        {% if s.place %} · лежит: <b>{{ s.place }}</b>{% endif %}{% if s.ttn %} · ТТН <span class="mono">{{ s.ttn }}</span>{% endif %}
+        {% if s.sent_at %} · отправлено {{ s.sent_at.astimezone().strftime("%d.%m") }}{% endif %}
+        {% if s.sold_at %} · {{ "выдано" if s.delivery == "pickup" else "получено" }} {{ s.sold_at.astimezone().strftime("%d.%m.%Y") }} · {{ PAY_METHODS.get(s.pay_method, "") }}{% endif %}
+        {% if s.status in ("returned", "cancelled") and s.closed_at %} · {{ SALE_STATUS[s.status]|lower }} {{ s.closed_at.astimezone().strftime("%d.%m.%Y") }}{% endif %}</span>
     </div>
 
-    {% if r.stage == "prepare" %}
+    {% if act %}
+    {% if r.stage in ("prepare_pickup", "prepare_ship") %}
     {# Достал с полки, упаковал, наклеил нашу наклейку (и наклейку службы с ТТН) → «Готово» #}
     <form class="sh-form" method="post" action="/razbor/sales/{{ s.id }}">
-      <input type="hidden" name="action" value="pack"><input type="hidden" name="back" value="/razbor/shipping?st=prepare">
+      <input type="hidden" name="action" value="pack"><input type="hidden" name="back" value="{{ back }}">
       {% if s.delivery != "pickup" %}
       <select class="field" name="carrier_id" aria-label="Служба доставки">
         {% for c in carriers %}<option value="{{ c.id }}" {% if c.id == s.carrier_id or (not s.carrier_id and s.delivery == "np" and c.name.lower().startswith("нова")) %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
@@ -58,21 +78,21 @@
       {% endif %}
       <input class="field" name="place" value="{{ s.place or '' }}" placeholder="Где лежит" title="Например: полка отправок 1, у окошка">
       <a class="btn btn-sm btn-gray" href="/razbor/shipping/labels?ids={{ s.id }}" target="_blank">🏷 Наша наклейка</a>
-      <button class="btn btn-sm">{{ "📦 Готово к отправке" if s.delivery != "pickup" else "🙋 Готово к выдаче" }}</button>
+      <button class="btn btn-sm">{{ "📦 Упаковано — отдать в доставку" if s.delivery != "pickup" else "🙋 Готово — ждём покупателя" }}</button>
     </form>
 
     {% elif r.stage == "ready_pickup" %}
     <form class="sh-form" method="post" action="/razbor/sales/{{ s.id }}">
-      <input type="hidden" name="back" value="/razbor/shipping?st=ready_pickup">
+      <input type="hidden" name="back" value="{{ back }}">
       <select class="field" name="pay_method" aria-label="Как оплатил">{% for k, v in PAY_METHODS.items() %}<option value="{{ k }}" {% if k == s.pay_method %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
-      <button class="btn btn-sm" name="action" value="sold" onclick="return confirm('Покупатель забрал и оплатил?')">✓ Выдано</button>
+      <button class="btn btn-sm" name="action" value="sold" onclick="return confirm('Покупатель забрал и оплатил?')">✓ Выдано, оплатил</button>
       <a class="btn btn-sm btn-gray" href="/razbor/shipping/labels?ids={{ s.id }}" target="_blank">🏷 Наклейка</a>
       <button class="btn btn-sm btn-plain" name="action" value="unpack">Ещё не готово</button>
     </form>
 
     {% elif r.stage == "ready_ship" %}
     <form class="sh-form" method="post" action="/razbor/sales/{{ s.id }}">
-      <input type="hidden" name="back" value="/razbor/shipping?st=ready_ship">
+      <input type="hidden" name="back" value="{{ back }}">
       <input class="field mono" name="ttn" value="{{ s.ttn }}" placeholder="ТТН{% if not r.ttn_need %} (не обяз.){% endif %}" {% if r.ttn_need %}required{% endif %} inputmode="numeric">
       {% if not s.cod %}<label class="caption"><input type="checkbox" name="paid" value="1" {% if s.paid %}checked{% endif %}> предоплата получена</label>{% endif %}
       <button class="btn btn-sm" name="action" value="ship">🚚 Отправлено</button>
@@ -82,19 +102,42 @@
 
     {% elif r.stage == "sent" %}
     <form class="sh-form" method="post" action="/razbor/sales/{{ s.id }}">
-      <input type="hidden" name="back" value="/razbor/shipping?st=sent">
-      <span class="caption">отправлено {{ s.sent_at.astimezone().strftime("%d.%m") if s.sent_at else "" }}</span>
+      <input type="hidden" name="back" value="{{ back }}">
+      <select class="field" name="pay_method" aria-label="Как пришли деньги">{% for k, v in PAY_METHODS.items() %}<option value="{{ k }}" {% if k == ("card" if s.cod else s.pay_method) %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
       <button class="btn btn-sm" name="action" value="complete">✓ Получено, деньги есть</button>
-      <details class="sh-ret"><summary class="btn btn-sm btn-plain" style="color:var(--red)">Возврат…</summary>
-        <input class="field" name="note" placeholder="Почему вернули"><button class="btn btn-sm btn-danger" name="action" value="return">Вернулась на склад</button></details>
     </form>
-    {% else %}
-    <p class="caption" style="margin:0">{{ "получено " ~ s.sold_at.astimezone().strftime("%d.%m.%Y") if s.sold_at else "" }}{{ "возврат " ~ s.closed_at.astimezone().strftime("%d.%m.%Y") if s.status == "returned" and s.closed_at else "" }}</p>
+    {% endif %}
+
+    <div class="sh-more-acts">
+      {% if s.status in ("sent", "sold") %}
+      <details class="sh-ret"><summary class="btn btn-sm btn-plain" style="color:var(--red)">Возврат…</summary>
+        <form method="post" action="/razbor/sales/{{ s.id }}" class="form-row"><input type="hidden" name="back" value="/razbor/shipping?st=returned">
+          <input class="field" name="note" placeholder="Почему вернули"><button class="btn btn-sm btn-danger" name="action" value="return">Деталь вернулась на склад</button></form></details>
+      {% endif %}
+      {% if s.status in ("reserved", "sent") %}
+      <details class="sh-ret"><summary class="btn btn-sm btn-plain">Изменить</summary>
+        <form method="post" action="/razbor/sales/{{ s.id }}" class="form dense"><input type="hidden" name="back" value="{{ back }}">
+          <div class="form-row"><input class="field" name="buyer_name" value="{{ s.buyer_name }}" placeholder="Покупатель"><input class="field" name="buyer_phone" value="{{ fmt_phone(s.buyer_phone) if s.buyer_phone else '' }}" placeholder="Телефон"></div>
+          <div class="form-row"><input class="field" name="np_address" value="{{ s.np_address or '' }}" placeholder="Город, отделение"><input class="field mono" name="ttn" value="{{ s.ttn }}" placeholder="ТТН"></div>
+          <div class="form-row"><input class="field" name="price" value="{{ '%.2f'|format(s.price) }}" inputmode="decimal" aria-label="Цена"><button class="btn btn-sm btn-gray" name="action" value="save">Сохранить</button></div>
+        </form></details>
+      {% endif %}
+      {% if s.status == "reserved" %}
+      <form method="post" action="/razbor/sales/{{ s.id }}" onsubmit="return confirm('Снять резерв? Деталь снова будет свободна.')"><input type="hidden" name="back" value="{{ back }}">
+        <button class="btn btn-sm btn-plain danger" name="action" value="cancel">Снять резерв</button></form>
+      {% endif %}
+    </div>
     {% endif %}
   </article>
   {% else %}
-  <div class="card compact"><p class="footnote" style="margin:0">{{ {"prepare": "Готовить нечего — новые резервы появятся здесь сами.", "ready_pickup": "Никто не ждёт выдачи.",
-    "ready_ship": "Готовых посылок нет.", "sent": "В пути ничего нет.", "sold": "За 30 дней ничего не получено.", "returned": "Возвратов нет."}[st] }}</p></div>
+  <div class="card compact"><p class="footnote" style="margin:0">{{ {"prepare_pickup": "Собирать нечего — новые продажи на самовывоз появятся здесь сами.",
+    "ready_pickup": "Никто не ждёт выдачи.", "sold_pickup": "За 30 дней ничего не выдано.",
+    "prepare_ship": "Упаковывать нечего.", "ready_ship": "Готовых посылок нет.", "sent": "В пути ничего нет.",
+    "sold_ship": "За 30 дней ничего не получено.", "returned": "Возвратов нет.", "cancelled": "Отменённых нет.",
+    "all": "Ничего не нашлось."}[st] }}
+    {% if act and st in ("prepare_pickup", "prepare_ship", "all") %}Нажмите «Новая продажа» — найдите деталь по коду или названию.{% endif %}</p></div>
   {% endfor %}
 </div>
+
+{% if act %}{% include "razbor/_new_sale.html" %}{% endif %}
 {% endblock %}

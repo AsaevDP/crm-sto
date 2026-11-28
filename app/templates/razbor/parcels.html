@@ -3,7 +3,7 @@
    Поиск по ТТН, телефону, фамилии, коду детали; фильтр по службе и дню отправки; печать реестра за день. #}
 {% block content %}
 <header class="page-head">
-  <div><a class="back" href="/razbor/shipping">{{ icon("back") }}Выдача и отправка</a><h1 class="large-title">Посылки</h1></div>
+  <div><a class="back" href="/razbor/shipping">{{ icon("back") }}Продажи разбора</a><h1 class="large-title">Посылки</h1></div>
   <div class="ov-actions"><a class="btn btn-sm" href="/razbor/parcels/print?d={{ d or today }}{% if carrier %}&carrier={{ carrier }}{% endif %}" target="_blank">🖨 Реестр отправок за {{ "день" if d else "сегодня" }}</a></div>
 </header>
 <form class="vs-bar" method="get" action="/razbor/parcels">

@@ -124,7 +124,7 @@ DEFAULT_ROLES = {
         "orders.cancel", "orders.assign", "clients.view", "schedule.view", "schedule.manage", "schedule.queue", "purchases.view", "stock.request_issue", "stock.pickup", "stock.view", "money.view", "money.accept",
         "purchases.by_partsman",   # 19.11.2026 (брат): «Заказы запчастистов» — только посмотреть, когда приедут детали
         # 20.11.2026 (брат): менеджер химию не заказывает (wash.buy — у запчастиста), в «Мойке» — очередь и прайс
-        "prices.view_sale", "attendance.view_all", "tools.view", "razbor.view", "razbor.sell", "wash.view", "wash.prices", *_OWN]),
+        "prices.view_sale", "attendance.view_all", "tools.view", "razbor.view", "wash.view", "wash.prices", *_OWN]),   # 28.11.2026: б/у продаёт кладовщик разбора
     "partsman": ("Запчастист", "indigo", [
         "orders.view_own", "parts.pick", "purchases.view", "purchases.manage", "purchases.mine", "stock.view",
         "razbor.view", "prices.view_purchase", "prices.view_sale",
@@ -209,7 +209,7 @@ MENU = [
     ("/wash/my", "Химия", "drop", ["chem.ask"]),
     ("/razbor", "Разбор", "car", ["razbor.view"]),
     # 12.11.2026: второй кладовщик (разбор) — подготовить, выдать, отправить; цифра — сколько подготовить
-    ("/razbor/shipping", "Выдача и отправка", "box", ["razbor.manage"]),
+    ("/razbor/shipping", "Продажи разбора", "box", ["razbor.manage"]),   # 28.11.2026: один экран продаж б/у
     # 18.11.2026: директору и заму — утвердить цены разбора (новые детали 🔴, изменение цены 🟠)
     ("/razbor/prices", "Цены разбора", "money", ["razbor.price"]),
     # 22.11.2026 (брат): «На сайт» — новые запчасти на продажу (отказы клиентов, «На продажу» со склада) и б/у разбора

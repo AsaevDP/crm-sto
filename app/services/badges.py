@@ -765,18 +765,21 @@ def _compute(ctx, out: "_Out") -> "_Out":
     # ---------- Разбор: выдача и отправка ----------
     if ctx.can("razbor.manage"):
         base = select(func.count()).select_from(UsedSale).where(UsedSale.branch_id == bid, UsedSale.status == "reserved")
-        _add(out, "/razbor/shipping", "red", db.scalar(base.where(UsedSale.packed_at.is_(None))) or 0, "подготовить",
-             "/razbor/shipping?st=prepare", info=info_rz, tile=['Подготовить'],
-             sel=[("/razbor/shipping", '.sh-card[data-stage="prepare"]')])
-        # 23.11.2026 (брат): «готово» — самовывоз и отправка отдельно, каждая ведёт на свою плитку (раньше одна цифра
-        # вела на «Готово к отправке», а готовый товар был самовывозом — на плитке 0)
+        # 28.11.2026 (брат): «Продажи разбора» — ряды «Выдача» и «Отправка», у каждого своя плитка
         ship = UsedSale.delivery.in_(("np", "other"))
-        _add(out, "/razbor/shipping", "orange", db.scalar(base.where(UsedSale.packed_at.is_not(None), or_(UsedSale.delivery.is_(None), ~ship))) or 0,
-             "готово — ждёт покупателя (самовывоз)", "/razbor/shipping?st=ready_pickup", info=info_rz,
-             tile=['Готово к выдаче'], sel=[("/razbor/shipping", '.sh-card[data-stage="ready_pickup"]')])
+        pick = or_(UsedSale.delivery.is_(None), ~ship)
+        _add(out, "/razbor/shipping", "red", db.scalar(base.where(UsedSale.packed_at.is_(None), pick)) or 0,
+             "собрать к выдаче (заберёт сам)", "/razbor/shipping?st=prepare_pickup", info=info_rz, tile=['Собрать к выдаче'],
+             sel=[("/razbor/shipping", '.sh-card[data-stage="prepare_pickup"]')])
+        _add(out, "/razbor/shipping", "red", db.scalar(base.where(UsedSale.packed_at.is_(None), ship)) or 0,
+             "упаковать посылку", "/razbor/shipping?st=prepare_ship", info=info_rz, tile=['Упаковать'],
+             sel=[("/razbor/shipping", '.sh-card[data-stage="prepare_ship"]')])
+        _add(out, "/razbor/shipping", "orange", db.scalar(base.where(UsedSale.packed_at.is_not(None), pick)) or 0,
+             "готово — ждём покупателя (самовывоз)", "/razbor/shipping?st=ready_pickup", info=info_rz,
+             tile=['Ждём покупателя'], sel=[("/razbor/shipping", '.sh-card[data-stage="ready_pickup"]')])
         _add(out, "/razbor/shipping", "orange", db.scalar(base.where(UsedSale.packed_at.is_not(None), ship)) or 0,
-             "готово — отдать в службу доставки", "/razbor/shipping?st=ready_ship", info=info_rz,
-             tile=['Готово к отправке'], sel=[("/razbor/shipping", '.sh-card[data-stage="ready_ship"]')])
+             "посылка готова — отдать в доставку", "/razbor/shipping?st=ready_ship", info=info_rz,
+             tile=['Отдать в доставку'], sel=[("/razbor/shipping", '.sh-card[data-stage="ready_ship"]')])
 
     # ---------- Цены разбора (18.11.2026, брат) ----------
     if ctx.can("razbor.price") or ctx.can("razbor.manage"):

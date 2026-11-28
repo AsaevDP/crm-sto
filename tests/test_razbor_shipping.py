@@ -40,9 +40,13 @@ def test_razbor_shipping(client):
         client.post("/razbor/sales/new", data={"item_id": str(items[key].id), "action": "reserve", "buyer_name": f"Покупатель {key}",
                                                "buyer_phone": "0671234567", "delivery": delivery, "price": "1000", **extra})
     assert client.get("/api/notify").json()["razbor"] == before + 3
-    page = client.get("/razbor/shipping?st=prepare").text
-    assert "Покупатель Фара (самовывоз)" in page and "🙋 Готово к выдаче" in page and "📦 Готово к отправке" in page
-    assert 'href="/razbor/shipping"' in page   # пункт меню у кладовщика разбора
+    # 28.11.2026: «Продажи разбора» — ряды «Выдача» и «Отправка», у каждого свой «собрать / упаковать»
+    page = client.get("/razbor/shipping?st=prepare_pickup").text
+    assert "Покупатель Фара (самовывоз)" in page and "🙋 Готово — ждём покупателя" in page and "Новая продажа" in page
+    assert "Покупатель Бампер (почта)" not in page
+    page2 = client.get("/razbor/shipping?st=prepare_ship").text
+    assert "Покупатель Бампер (почта)" in page2 and "📦 Упаковано — отдать в доставку" in page2
+    assert 'href="/razbor/shipping"' in page and "Продажи разбора" in page   # пункт меню у кладовщика разбора
 
     # Самовывоз: упаковал → готово к выдаче → «Выдано» → продано
     s1 = _sale(items["Фара (самовывоз)"].id)
@@ -75,11 +79,14 @@ def test_razbor_shipping(client):
     assert _sale(s3.stock_item_id).status == "sent" and _sale(s3.stock_item_id).carrier_id == courier.id
     assert client.get("/api/notify").json()["razbor"] == before
 
-    # Менеджер видит экран (продаёт разбор), но пункта меню у него нет; слесарь — нет доступа
+    # 28.11.2026 (брат): менеджер б/у не продаёт — экран только посмотреть (кнопок нет, POST — 403), пункта меню нет;
+    # слесарь — нет доступа
     client.post("/logout")
     login(client, "irina", "irina123")
-    page = client.get("/razbor/shipping").text
-    assert "Выдача и отправка" in page and not re.search(r'<nav class="sidebar">.*href="/razbor/shipping".*</nav>', page, re.S)
+    page = client.get("/razbor/shipping?st=all").text
+    assert "Продажи разбора" in page and not re.search(r'<nav class="sidebar">.*href="/razbor/shipping".*</nav>', page, re.S)
+    assert "Новая продажа" not in page and "Снять резерв" not in page and "Покупатель Фара (самовывоз)" in page
+    assert client.post(f"/razbor/sales/{s3.id}", data={"action": "complete"}, follow_redirects=False).status_code == 403
     client.post("/logout")
     login(client, "andrey", "andrey123")
     assert client.get("/razbor/shipping").status_code == 403 and client.get("/razbor/parcels").status_code == 403

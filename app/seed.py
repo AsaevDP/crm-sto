@@ -77,6 +77,8 @@ GRANTS_ONCE = [("grant.manager.by_partsman", "manager", "purchases.by_partsman")
 # (иначе при запуске на рабочей базе право добавляется дважды и CRM не стартует).
 # Право, которое у роли по умолчанию было, а теперь его быть не должно: снимаем один раз (вернуть руками можно)
 REVOKES_ONCE = [("revoke.manager.wash_buy", "manager", "wash.buy"),   # 20.11.2026 (брат): менеджер химию не заказывает
+                # 28.11.2026 (брат): б/у продаёт, выдаёт и берёт деньги только кладовщик разбора (свой терминал, касса)
+                ("revoke.manager.razbor_sell", "manager", "razbor.sell"),
                 # 20.11.2026 (брат): «Зарплата сотрудников» директору — только когда админ поставит галочку
                 ("revoke.director.payroll_view_all", "director", "payroll.view_all")]
 

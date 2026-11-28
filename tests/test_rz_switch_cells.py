@@ -19,7 +19,7 @@ def test_switch_everywhere(client):
         assert r.status_code == 200, who
         t = r.text
         assert "rz-switch" not in t and "Все детали" not in t, who
-        assert 'href="/razbor/sales"' in t and "Продажи и отправки" in t and "Ждёт списания" in t, who
+        assert 'href="/razbor/shipping"' in t and "Продажи разбора" in t and "Ждёт списания" in t, who
         assert ">Отправлено<" not in t and ">Продано<" not in t, who
         assert ("🚗 Машины" in t) == cars, who
         # 28.11.2026 (брат): «Все марки» — в шапке, кнопки «На сайт · N» больше нет; плитки — три ряда
@@ -27,8 +27,8 @@ def test_switch_everywhere(client):
         assert t.count('class="pult-tiles vs-tiles rz-state-tiles"') == 3, who
         if cars:
             assert "rzc-grid" in client.get("/razbor?v=cars").text, who
-        s = client.get("/razbor/sales")
-        assert s.status_code == 200 and "rz-switch" not in s.text, who
+        s = client.get("/razbor/sales")   # старый адрес → «Продажи разбора»
+        assert s.status_code == 200 and "Продажи разбора" in s.text and ("Новая продажа" in s.text) == (who in ("dmitro", "glav")), who
 
 
 def test_cells_show_contents(client):

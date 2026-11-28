@@ -49,7 +49,7 @@
               "nosite": ("Выложить на сайт", "red" if tiles.nosite else "gray", "фото, описание и «✓ Выложил»"),
               "site": ("Выложены на сайт", "green" if tiles.site else "gray", "уже на сайте, в наличии"),
               "out": ("Нет в наличии", "gray", "продано, в наряде, списано"),
-              "sales": ("Продажи и отправки", "purple", "в пути " ~ tiles.sent ~ " · продано " ~ tiles.sold),
+              "sales": ("Продажи разбора", "purple", "в пути " ~ tiles.sent ~ " · продано " ~ tiles.sold),
               "service": ("В наряды СТО", "teal", "ушло в ремонт"),
               "loss": ("Ждёт списания", "indigo", "решает директор")} %}
 <div class="ord-rows rz-state-rows">
@@ -62,7 +62,7 @@
 {% set ST = [] %}
 {% for key in row %}{% set title, color, sub = DEF[key] %}
 {% if key == "sales" %}
-{% set _ = ST.append({"t": title, "n": tiles.sent + tiles.sold, "c": color, "s": sub, "on": false, "href": "/razbor/sales"}) %}
+{% set _ = ST.append({"t": title, "n": tiles.sent + tiles.sold, "c": color, "s": sub, "on": false, "href": "/razbor/shipping"}) %}
 {% else %}
 {% set n = tiles[key] if key != "out" else tiles.sold + tiles.service + tiles.writeoff + tiles.out %}
 {% set _ = ST.append({"t": title, "n": n, "c": color, "s": sub, "on": f == key and v == "parts",

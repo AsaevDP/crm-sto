@@ -329,8 +329,6 @@ def refs_save(ctx: Ctx = Depends(get_ctx), action: str = Form(...), rid: str = F
 
 
 # ======================= Продажи и отправки =======================
-SALE_TABS = {"reserved": "Резерв · собрать", "ship": "Отправить", "sent": "В пути · ждём деньги", "sold": "Продано",
-             "returned": "Возвраты", "cancelled": "Отменено"}
 
 
 def _rz_switch(ctx: Ctx) -> dict:
@@ -350,37 +348,12 @@ def _rz_switch(ctx: Ctx) -> dict:
 
 @router.get("/razbor/sales")
 def sales_page(ctx: Ctx = Depends(get_ctx), tab: str = "", q: str = ""):
+    """28.11.2026 (брат): старый экран «Продажи и отправки» — теперь «Продажи разбора» (/razbor/shipping)."""
     ctx.need("razbor.view")
-    db = ctx.db
-    from ..models.razbor import CHANNELS
-    allsales = db.scalars(select(UsedSale).where(UsedSale.branch_id == ctx.branch.id)
-                          .order_by(UsedSale.created_at.desc()).limit(500)).all()
-
-    def tab_of(s):
-        if s.status == "reserved":
-            return "ship" if s.delivery in ("np", "other") else "reserved"
-        return s.status
-    counts = {k: sum(1 for s in allsales if tab_of(s) == k) for k in SALE_TABS}
-    if tab not in SALE_TABS:
-        tab = next((k for k in ("ship", "reserved", "sent") if counts[k]), "sold")
-    rows = [s for s in allsales if tab_of(s) == tab]
-    items = {i.id: i for i in db.scalars(select(StockItem).where(StockItem.id.in_([s.stock_item_id for s in rows])))}
-    cats = {c.id: c for c in db.scalars(select(PartCatalog).where(PartCatalog.id.in_([i.catalog_id for i in items.values()])))}
-    if q.strip():
-        ql = q.strip().lower()
-        rows = [s for s in rows if ql in f"{items[s.stock_item_id].code} {cats[items[s.stock_item_id].catalog_id].name} "
-                                         f"{s.buyer_name} {s.buyer_phone} {s.ttn}".lower()]
-    from datetime import datetime, timedelta, timezone
-    month_ago = datetime.now(timezone.utc) - timedelta(days=30)
-    sums = {
-        "sent": sum((s.price for s in allsales if s.status == "sent"), Decimal(0)),
-        "sent_cod": sum((s.price for s in allsales if s.status == "sent" and s.cod and not s.paid), Decimal(0)),
-        "sold30": sum((s.price for s in allsales if s.status == "sold" and s.sold_at and
-                       (s.sold_at if s.sold_at.tzinfo else s.sold_at.replace(tzinfo=timezone.utc)) >= month_ago), Decimal(0)),
-    }
-    return ctx.render("razbor/sales.html", title="Разбор · продажи", tab=tab, TABS=SALE_TABS, counts=counts, rows=rows,
-                      items=items, cats=cats, q=q, sums=sums, DELIVERY=DELIVERY, SALE_STATUS=SALE_STATUS,
-                      PAY_METHODS=PAY_METHODS, CHANNELS=CHANNELS, fmt_phone=osvc.fmt_phone, sw=_rz_switch(ctx))
+    from urllib.parse import urlencode
+    p = {k: v for k, v in (("st", {"sent": "sent", "sold": "sold", "returned": "returned", "cancelled": "cancelled",
+                                    "reserved": "reserved", "ship": "ship"}.get(tab, "")), ("q", q)) if v}
+    return RedirectResponse("/razbor/shipping" + ("?" + urlencode(p) if p else ""), status_code=303)
 
 
 # ======================= Выдача и отправка (12.11.2026) — рабочее место кладовщика разбора =======================
@@ -412,24 +385,46 @@ def _recent(s, days=30) -> bool:
 
 
 @router.get("/razbor/shipping")
-def shipping(ctx: Ctx = Depends(get_ctx), st: str = ""):
-    """Выдача и отправка: подготовить → готово к выдаче / к отправке → отправлено → получено."""
-    ctx.need("razbor.manage", "razbor.sell")
+def shipping(ctx: Ctx = Depends(get_ctx), st: str = "", q: str = ""):
+    """28.11.2026 (брат): «Продажи разбора» — один экран (было два: «Продажи и отправки» и «Выдача и отправка»).
+    Ряды плиток: Выдача (собрать → ждём покупателя → выдано) · Отправка (упаковать → отдать в доставку → в пути →
+    получено) · Прочее (возвраты, отменено, все продажи с поиском). Кнопки — только у кого razbor.sell (кладовщик разбора,
+    главный кладовщик); остальные с «Разбором» смотрят."""
+    ctx.need("razbor.view")
     db = ctx.db
     carriers = svc.carriers(db, ctx.branch.id)
     db.commit()
-    sales = db.scalars(select(UsedSale).where(UsedSale.branch_id == ctx.branch.id, UsedSale.status.in_(
-        ("reserved", "sent", "sold", "returned"))).order_by(UsedSale.created_at)).all()
-    sales = [s for s in sales if s.status in ("reserved", "sent") or _recent(s)]
-    counts = {k: sum(1 for s in sales if svc.stage_of(s) == k) for k in svc.SHIP_STAGES}
-    if st not in svc.SHIP_STAGES:
-        st = next((k for k in ("prepare", "ready_ship", "ready_pickup", "sent") if counts[k]), "prepare")
-    rows = _ship_rows(ctx, [s for s in sales if svc.stage_of(s) == st])
-    if st in ("sold", "returned"):
+    allsales = db.scalars(select(UsedSale).where(UsedSale.branch_id == ctx.branch.id)
+                          .order_by(UsedSale.created_at).limit(2000)).all()
+    live = [s for s in allsales if s.status in ("reserved", "sent") or _recent(s)]
+    counts = {k: sum(1 for s in live if svc.stage_of(s) == k) for k in svc.SHIP_STAGES}
+    counts["all"] = len(allsales)
+    if st in svc.OLD_STAGES:   # старые ссылки
+        a, b = svc.OLD_STAGES[st]
+        st = a if counts[a] or not counts[b] else b
+    if q.strip():
+        st = "all"
+    if st not in counts:
+        st = next((k for k in ("prepare_pickup", "prepare_ship", "ready_pickup", "ready_ship", "sent") if counts[k]), "all")
+    pick = list(reversed(allsales)) if st == "all" else [s for s in live if svc.stage_of(s) == st]
+    rows = _ship_rows(ctx, pick)
+    if q.strip():
+        ql = q.strip().lower()
+        rows = [r for r in rows if ql in f"{r['i'].code if r['i'] else ''} {r['c'].name if r['c'] else ''} {r['s'].buyer_name} "
+                                         f"{r['s'].buyer_phone} {r['s'].ttn}".lower()]
+    if st in ("sold_pickup", "sold_ship", "returned", "cancelled"):
         rows.reverse()
-    return ctx.render("razbor/shipping.html", title="Разбор · выдача и отправка", rows=rows, counts=counts, st=st,
-                      STAGES=svc.SHIP_STAGES, carriers=carriers, DELIVERY=DELIVERY, PAY_METHODS=PAY_METHODS,
-                      fmt_phone=osvc.fmt_phone)
+    from datetime import datetime, timedelta, timezone
+    month_ago = datetime.now(timezone.utc) - timedelta(days=30)
+    sums = {"sent_cod": sum((s.price for s in allsales if s.status == "sent" and s.cod and not s.paid), Decimal(0)),
+            "sold30": sum((s.price for s in allsales if s.status == "sold" and s.sold_at and
+                           (s.sold_at if s.sold_at.tzinfo else s.sold_at.replace(tzinfo=timezone.utc)) >= month_ago), Decimal(0))}
+    from ..models.razbor import CHANNELS
+    labels = dict(svc.SHIP_STAGES, all=("Все продажи", "gray", "история и поиск"))
+    return ctx.render("razbor/shipping.html", title="Продажи разбора", rows=rows, counts=counts, st=st, q=q,
+                      STAGES=labels, ROWS=svc.SHIP_ROWS, carriers=carriers, DELIVERY=DELIVERY, PAY_METHODS=PAY_METHODS,
+                      CHANNELS=CHANNELS, SALE_STATUS=SALE_STATUS, sums=sums, fmt_phone=osvc.fmt_phone,
+                      act=ctx.can("razbor.sell"), keeper=ctx.can("razbor.manage"))
 
 
 @router.get("/razbor/shipping/labels")
@@ -544,7 +539,7 @@ async def sale_new(request: Request, ctx: Ctx = Depends(get_ctx)):
     ctx.need("razbor.sell")
     form = await request.form()
     i = _item(ctx, str(form.get("item_id", "")))
-    return await _sell(request, ctx, i, form, back="/razbor/sales")
+    return await _sell(request, ctx, i, form, back="/razbor/shipping")
 
 
 # ======================= Донор =======================

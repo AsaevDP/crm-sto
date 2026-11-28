@@ -450,12 +450,24 @@ def export_zip(rows) -> bytes:
 # Рабочее место второго кладовщика (разбор). Продажа в резерве → кладовщик достал и упаковал («Готово»):
 # самовывоз — «Готово к выдаче» → «Выдано»; служба доставки — наша наклейка + ТТН и наклейка службы → «Готово к отправке»
 # → «Отправлено» → «Получено» / «Возврат». «Готово» = статус reserved + packed_at (вся прежняя логика резерва не меняется).
-SHIP_STAGES = {"prepare": ("Подготовить", "orange", "достать и упаковать"),
-               "ready_pickup": ("Готово к выдаче", "teal", "ждём покупателя"),
-               "ready_ship": ("Готово к отправке", "indigo", "отдать в службу доставки"),
+# 28.11.2026 (брат): «Продажи разбора» — один экран вместо «Продаж и отправок» и «Выдачи и отправки». Ряды плиток:
+# Выдача (самовывоз) · Отправка · Прочее. Продаёт, выдаёт, отправляет и берёт деньги только кладовщик разбора и главный
+# кладовщик (razbor.sell); остальные смотрят.
+SHIP_STAGES = {"prepare_pickup": ("Собрать к выдаче", "orange", "достать с полки"),
+               "ready_pickup": ("Ждём покупателя", "teal", "лежит у окошка"),
+               "sold_pickup": ("Выдано", "green", "за 30 дней"),
+               "prepare_ship": ("Упаковать", "orange", "упаковать и наклейки"),
+               "ready_ship": ("Отдать в доставку", "indigo", "посылка готова"),
                "sent": ("В пути", "purple", "ждём получение и деньги"),
-               "sold": ("Получено", "green", "за 30 дней"),
-               "returned": ("Возвраты", "red", "за 30 дней")}
+               "sold_ship": ("Получено", "green", "за 30 дней"),
+               "returned": ("Возвраты", "red", "за 30 дней"),
+               "cancelled": ("Отменено", "gray", "резерв снят, за 30 дней")}
+SHIP_ROWS = [("Выдача — заберёт сам", ["prepare_pickup", "ready_pickup", "sold_pickup"]),
+             ("Отправка — служба доставки", ["prepare_ship", "ready_ship", "sent", "sold_ship"]),
+             ("Прочее", ["returned", "cancelled", "all"])]
+# старые ссылки (кружки, закладки): prepare / sold → свой ряд
+OLD_STAGES = {"prepare": ("prepare_pickup", "prepare_ship"), "sold": ("sold_pickup", "sold_ship"),
+              "reserved": ("prepare_pickup", "ready_pickup"), "ship": ("prepare_ship", "ready_ship")}
 
 
 def is_ship(s: UsedSale) -> bool:
@@ -463,10 +475,13 @@ def is_ship(s: UsedSale) -> bool:
 
 
 def stage_of(s: UsedSale) -> str:
+    ship = is_ship(s)
     if s.status == "reserved":
         if not s.packed_at:
-            return "prepare"
-        return "ready_ship" if is_ship(s) else "ready_pickup"
+            return "prepare_ship" if ship else "prepare_pickup"
+        return "ready_ship" if ship else "ready_pickup"
+    if s.status == "sold":
+        return "sold_ship" if ship else "sold_pickup"
     return s.status
 
 

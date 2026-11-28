@@ -39,7 +39,7 @@
   {{ kpi("Продано деталей", rep.totals.count) }}{{ kpi("На сумму, ₴", rep.totals.sum|money(0)) }}
   {% for name, val, _ in rep.groups %}{{ kpi(name, val|money(0)) }}{% endfor %}
   {# 12.11.2026: переход в «Продажи и отправки» — такой же плиткой, как соседние (была серая кнопка) #}
-  {% if ctx.can("razbor.view") %}<a class="stat" style="--tc:var(--orange)" href="/razbor/sales"><span class="footnote">Продажи и отправки</span><b>Открыть →</b><span class="caption">резерв, отправки, возвраты</span></a>{% endif %}
+  {% if ctx.can("razbor.view") %}<a class="stat" style="--tc:var(--orange)" href="/razbor/shipping"><span class="footnote">Продажи разбора</span><b>Открыть →</b><span class="caption">резерв, отправки, возвраты</span></a>{% endif %}
   {% elif tab == "losses" %}
   {{ kpi("Списаний и недостач", rep.totals.count) }}{{ kpi("Штук", rep.totals.qty|num or 0) }}
   {{ kpi("На сумму, ₴", rep.totals.sum|money(0), "", "tone-bad" if rep.totals.sum else "") }}{{ kpi("Удержано с сотрудников, ₴", rep.totals.charge|money(0)) }}
