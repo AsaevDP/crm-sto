@@ -10,7 +10,7 @@ from . import audit  # noqa: F401 — подключает автоматиче�
 from .services import clients_card  # noqa: F401 — номер клиента и телефоны выдаются сами (25.11.2026)
 from .config import COOKIE_SECURE, DEMO, MEDIA_DIR, ROOT, SECRET_KEY
 from .db import Base, add_missing_columns, engine
-from .routes import (attendance, auth, data_admin, diagnosis, folders, losses, money, mqueue, orders, pages, razbor,
+from .routes import (attendance, auth, cash, data_admin, diagnosis, folders, losses, money, mqueue, orders, pages, razbor,
                      reports, schedule, settings, site, stock, tools, wash)
 from .seed import seed
 from .web import Forbidden, NotLoggedIn, ViewOnly, flash, templates
@@ -98,6 +98,7 @@ app.include_router(orders.router)
 app.include_router(diagnosis.router)
 app.include_router(losses.router)   # 28.11.2026: «Списания и недостачи»
 app.include_router(stock.router)
+app.include_router(cash.router)    # 28.11.2026: две кассы и сдача кассы
 app.include_router(money.router)
 app.include_router(tools.router)
 app.include_router(razbor.router)

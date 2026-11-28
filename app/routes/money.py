@@ -386,8 +386,10 @@ def money_view(ctx: Ctx = Depends(get_ctx), day: str = "", p: str = "", d: str =
     for s in used:
         si = db.get(StockItem, s.stock_item_id)
         used_names[s.id] = (si.code, db.get(PartCatalog, si.catalog_id).name, si.id)
+    from ..services import cashbox   # 28.11.2026 (брат): две кассы — СТО и разбор, и выручка по направлениям
+    split = cashbox.period_split(db, ctx.branch.id, start, end)
     return ctx.render("money/index.html", title="Деньги", d=d, pays=pays, by_method=by_method, orders=orders,
-                      used=used, used_names=used_names,
+                      used=used, used_names=used_names, split=split,
                       total=sum(by_method.values(), Decimal(0)), debts=debts, old_debts=old_debts, waiting_prepay=waiting_prepay, people=people,
                       PAY_METHODS=PAY_METHODS, PAY_PURPOSES=PAY_PURPOSES, per=per, one_day=per.d1 == per.d2,
                       bar=periods.Bar(per, "/money", {}))

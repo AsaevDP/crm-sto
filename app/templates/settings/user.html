@@ -40,6 +40,12 @@
       </label>
       <label>Принят на работу<input class="field" type="date" name="hired_on" value="{{ u.hired_date.isoformat() }}"></label>
     </div>
+    {# 28.11.2026 (брат): направление — зарплата сотрудника идёт в расходы СТО или разбора («Кабинет») #}
+    <label>Направление
+      <select class="field" name="direction">
+        <option value="" {% if not u.direction %}selected{% endif %}>По должности ({{ "Разбор" if u.role.code == "content" else "СТО" }})</option>
+        <option value="sto" {% if u.direction == "sto" %}selected{% endif %}>СТО</option>
+        <option value="razbor" {% if u.direction == "razbor" %}selected{% endif %}>Разбор</option></select></label>
     {% if u.role.code == "partsman" %}
     <label>Работает с менеджером
       <select class="field" name="works_with_id"><option value="">— с любым —</option>

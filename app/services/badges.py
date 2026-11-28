@@ -817,6 +817,21 @@ def _compute(ctx, out: "_Out") -> "_Out":
                  "/stock/losses?v=wait", info=True, tile=['Ждут решения'])
             _add(out, "/stock/losses", "red", lc["unseen"], "отказано в списании — посмотреть причину",
                  "/stock/losses?v=no", sel=[("/stock/losses", '.ls-row[data-st="declined"]')], tile=['Отказано'])
+    # ---------- «Касса» (28.11.2026, брат): сдать кассу / принять / недостача ----------
+    if ctx.can("cash.sto", "cash.razbor", "cash.accept", "cash.decide"):
+        from . import cashbox as _cb
+        for d_ in _cb.DESKS:
+            if ctx.can(_cb.DESK_PERM[d_]) and me.role.code != "admin" and _cb.overdue(db, bid, d_):
+                _add(out, "/cash", "red", 1, f"{_cb.DESKS[d_].lower()} — день закончился, сдайте кассу", f"/cash?v={d_}",
+                     tile=[_cb.DESKS[d_]], btn="red", sel=[("/cash", "#btn-cash-hand")])
+        cc = _cb.counts(db, bid)
+        if ctx.can("cash.accept"):
+            mine_h = [h for h in _cb.handovers(db, bid, "accept") if h.created_by != me.id]
+            _add(out, "/cash", "red", len(mine_h), "касса сдана — принять", "/cash?v=accept", tile=['Принять кассу'],
+                 sel=[("/cash", '.cash-h[data-st="handed"]')])
+        if ctx.can("cash.decide"):
+            _add(out, "/cash", "red", cc["short"], "недостача в кассе — списать или удержать", "/cash?v=short",
+                 tile=['Недостача'], sel=[("/cash", '.cash-h[data-st$="-short"]')])
     # ---------- «На сайт» (22.11.2026, брат): новые запчасти на продажу ----------
     # 26.11.2026 (брат): утвердили цену → 🔴 кладовщику разбора «выложить на сайт» (б/у и новые отдельными кружками —
     # разные вкладки), гаснет после «✓ Выложил на сайт». Прежние 🟠 «нет на сайте» / «на сайте без фото» убраны.

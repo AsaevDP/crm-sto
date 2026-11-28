@@ -119,6 +119,16 @@ def is_done(db: Session, n: Notification, user) -> bool:
     if k == "payroll_req":
         from ..models.payroll import PayrollAccess
         return not _count(db, select(PayrollAccess.id).where(PayrollAccess.branch_id == bid, PayrollAccess.status == "pending"))
+    # 28.11.2026: касса сдана — пока кто-то не принял; недостача — пока не решили; просьба о списании — пока не решили
+    if k == "cash_hand":
+        from ..models import CashHandover
+        return not _count(db, select(CashHandover.id).where(CashHandover.branch_id == bid, CashHandover.status == "handed"))
+    if k == "cash_short":
+        from ..models import CashHandover
+        return not _count(db, select(CashHandover.id).where(CashHandover.branch_id == bid, CashHandover.short_state == "pending"))
+    if k == "loss_ask":
+        from ..models import StockLoss
+        return not _count(db, select(StockLoss.id).where(StockLoss.branch_id == bid, StockLoss.status == "pending"))
     return False
 
 

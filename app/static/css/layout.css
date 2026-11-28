@@ -3324,3 +3324,20 @@ details.vh:first-of-type { border-top: 0; }
 .sh-sum-box { display: grid; justify-items: end; gap: 4px; }
 .sh-more-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; margin-top: 6px; }
 .sh-more-acts form { margin: 0; }
+/* 28.11.2026 (брат): «Касса» — две кассы и сдача кассы */
+.cash-shift { max-width: 1100px; display: grid; gap: 8px; }
+.cash-sums { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.cash-sums > div { display: grid; gap: 2px; padding: 8px 10px; border-radius: 10px; background: var(--fill); }
+.cash-sums b { font-size: 17px; white-space: nowrap; }
+.cash-sums.sm b { font-size: 14px; }
+.cash-sums .cash-main { background: color-mix(in srgb, var(--green) 14%, var(--surface)); }
+.cash-hand form { display: grid; gap: 8px; margin-top: 8px; }
+.cash-ops { display: grid; gap: 2px; }
+.cash-list { display: grid; gap: 10px; max-width: 1100px; }
+.cash-h { display: grid; gap: 6px; }
+.cash-h-top { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.cash-diff { font-weight: 600; white-space: nowrap; }
+.cash-diff.neg { color: var(--red); }
+.cash-diff.pos { color: var(--orange); }
+.cash-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.cash-acts form { margin: 0; display: flex; gap: 6px; flex-wrap: wrap; }

@@ -69,6 +69,12 @@ PERMISSIONS = [
     ("razbor.issue", "Выдача б/у деталей под наряд («Готово к выдаче», «Выдано»)", "Разбор"),
     ("razbor.stock", "Ячейки и инвентаризация деталей разбора", "Разбор"),
     ("money.view", "Видеть деньги и оплаты", "Деньги"),
+    # 28.11.2026 (брат): две кассы и сдача кассы. Кассир СТО — менеджер, кассир разбора — кладовщик разбора и главный
+    # кладовщик; принимают кассу бухгалтер, директор, зам; недостачу решают директор и зам
+    ("cash.sto", "Касса СТО: сдавать кассу (оплаты нарядов)", "Деньги"),
+    ("cash.razbor", "Касса разбора: сдавать кассу (продажи разбора)", "Деньги"),
+    ("cash.accept", "Принимать кассу у кассира", "Деньги"),
+    ("cash.decide", "Недостача в кассе: списать или удержать с кассира", "Деньги"),
     ("money.accept", "Принимать оплату и оформлять возврат клиенту", "Деньги"),
     # «Закрывать наряд с долгом» убрано 11.11.2026: в долг не работаем, машина выдаётся только после полной оплаты
     ("prices.view_purchase", "Видеть закупочные цены", "Деньги"),
@@ -124,7 +130,7 @@ DEFAULT_ROLES = {
         "orders.cancel", "orders.assign", "clients.view", "schedule.view", "schedule.manage", "schedule.queue", "purchases.view", "stock.request_issue", "stock.pickup", "stock.view", "money.view", "money.accept",
         "purchases.by_partsman",   # 19.11.2026 (брат): «Заказы запчастистов» — только посмотреть, когда приедут детали
         # 20.11.2026 (брат): менеджер химию не заказывает (wash.buy — у запчастиста), в «Мойке» — очередь и прайс
-        "prices.view_sale", "attendance.view_all", "tools.view", "razbor.view", "wash.view", "wash.prices", *_OWN]),   # 28.11.2026: б/у продаёт кладовщик разбора
+        "prices.view_sale", "attendance.view_all", "tools.view", "razbor.view", "wash.view", "wash.prices", "cash.sto", *_OWN]),   # 28.11.2026: б/у продаёт кладовщик разбора; касса СТО
     "partsman": ("Запчастист", "indigo", [
         "orders.view_own", "parts.pick", "purchases.view", "purchases.manage", "purchases.mine", "stock.view",
         "razbor.view", "prices.view_purchase", "prices.view_sale",
@@ -137,14 +143,14 @@ DEFAULT_ROLES = {
     # новый склад (stock.manage / stock.issue) — зона обычного кладовщика
     "content": ("Кладовщик-контентщик", "teal", [
         "stock.view", "stock.receive", "razbor.view", "razbor.manage", "razbor.export", "razbor.sell",
-        "razbor.issue", "razbor.stock", "prices.view_sale", "site.orders", *_OWN]),
+        "razbor.issue", "razbor.stock", "prices.view_sale", "site.orders", "cash.razbor", *_OWN]),
     # 20.11.2026 (брат): главный кладовщик — обе зоны (склад новых + разбор) и инструмент. Работают втроём — контролирует
     # и подменяет (цифры по табелю: кладовщик зоны на работе — «для сведения»); один на всё — все обязанности на нём
     "headkeeper": ("Главный кладовщик", "orange", [
         "orders.view_all", "purchases.view", "purchases.by_partsman", "stock.view", "stock.manage", "stock.issue",
         "stock.receive", "purchases.stock", "stock.keep", "tools.view", "tools.manage",
         "razbor.view", "razbor.manage", "razbor.export", "razbor.sell", "razbor.issue", "razbor.stock", "prices.view_sale",
-        "site.orders", *_OWN]),
+        "site.orders", "cash.razbor", *_OWN]),
     "mechanic": ("Слесарь", "green", _MASTER),
     # 12.11.2026 (брат): автоэлектрик и моторист — как слесарь (свои работы в наряде, запчасти, сообщения)
     "electrician": ("Автоэлектрик", "yellow", _MASTER),
@@ -164,18 +170,18 @@ DEFAULT_ROLES = {
         "tools.view", "audit.view", "staff.dismiss", "orders.grant_access",
         "payroll.advance", "payroll.approve", "payroll.grant",
         "wash.view", "wash.buy", "wash.prices", "razbor.price", "purchases.all", "stock.keep", "site.orders",
-        "stock.loss", *_OWN]),
+        "stock.loss", "cash.accept", "cash.decide", *_OWN]),
     # Заместитель: операционные отчёты и загрузка, без прибыли/себестоимости; может записывать и согласовывать
     "deputy": ("Заместитель директора", "yellow", [
         "dashboard.view", "reports.view", "orders.view_all", "orders.approve", "parts.offer", "orders.assign", "clients.view",
         "schedule.view", "schedule.manage", "schedule.queue", "purchases.view", "stock.view", "razbor.view", "money.view",
         "prices.view_sale", "attendance.view_all", "attendance.edit", "attendance.alerts", "attendance.decide", "tools.view", "orders.grant_access", "payroll.advance", "wash.view", "wash.buy", "wash.prices", "razbor.price",
         "payroll.approve",   # 20.11.2026: утверждать — когда директор дал доступ к «Зарплате сотрудников» (на срок)
-        "purchases.all", "stock.keep", "site.orders", "stock.loss", *_OWN]),
+        "purchases.all", "stock.keep", "site.orders", "stock.loss", "cash.accept", "cash.decide", *_OWN]),
     # Бухгалтер (11.11.2026): в выходные проверяет неделю и выдаёт зарплату. Суммы править — только с разрешения админа
     "accountant": ("Бухгалтер", "teal", [
         "reports.view", "money.view", "attendance.view_all", "attendance.edit", "attendance.alerts", "payroll.view_all", "payroll.check", "payroll.pay",
-        "orders.view_all", *_OWN]),
+        "orders.view_all", "cash.accept", *_OWN]),
     "admin": ("Админ", "graphite", ALL_CODES),
 }
 ADMIN_ROLE = "admin"
@@ -219,6 +225,8 @@ MENU = [
     # 28.11.2026 (брат): списания и недостачи — кладовщики просят (видят свои), директор / зам / админ решают
     ("/stock/losses", "Списания и недостачи", "box", ["stock.loss", "stock.manage", "razbor.manage", "razbor.stock"]),
     ("/money", "Деньги", "money", ["money.view"]),
+    # 28.11.2026 (брат): две кассы (СТО и разбор) и сдача кассы
+    ("/cash", "Касса", "money", ["cash.sto", "cash.razbor", "cash.accept", "cash.decide"]),
     ("/timesheet", "Табель", "clock", ["attendance.view_all", "attendance.view_own"]),
     # 20.11.2026 (брат): два пункта — «Моя зарплата» (у каждого, кто получает зарплату) и «Зарплата сотрудников»
     # (бухгалтер; директор — по галочке админа; зам — по доступу от директора на срок; без доступа — экран «как открыть»)

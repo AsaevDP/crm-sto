@@ -53,6 +53,9 @@ class User(Entity):
     pay_method: Mapped[str | None] = mapped_column(String(10), default="cash", nullable=True)
     pay_account: Mapped[str | None] = mapped_column(String(64), default="", nullable=True)
     pay_bank: Mapped[str | None] = mapped_column(String(60), default="", nullable=True)
+    # 28.11.2026 (брат): направление — «СТО» или «Разбор» (зарплата идёт в расходы своего направления).
+    # Пусто — по должности: кладовщик разбора — разбор, остальные — СТО (services/cashbox.direction_of)
+    direction: Mapped[str | None] = mapped_column(String(10), default="", nullable=True)
 
     role: Mapped[Role] = relationship(foreign_keys=[role_id], lazy="joined")
 

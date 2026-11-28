@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% from "_tiles.html" import tiles as tiles_m with context %}
+{# Касса (28.11.2026, брат): две кассы — СТО (оплаты нарядов) и разбор (продажи разбора). Смена — от прошлой сдачи.
+   «Сдать кассу»: факт наличных и терминала, размен; принимает бухгалтер / директор / зам; недостача — решение директора. #}
+{% block content %}
+<header class="page-head">
+  <div><h1 class="large-title">Касса</h1>
+    <p class="footnote" style="margin:0">Деньги СТО и разбора считаются отдельно. В конце дня кассир сдаёт кассу, бухгалтер,
+      директор или зам принимает.</p></div>
+</header>
+
+{{ tiles_m(tiles, "cash-tiles", base="/cash") }}
+
+{% if cur %}{% set s = cur.sums %}
+<section class="card compact cash-shift" id="shift">
+  <div class="card-h"><span class="headline">{{ DESKS[cur.desk] }} · смена с {{ cur.start.astimezone().strftime("%d.%m %H:%M") }}</span>
+    {% if od %}<span class="chip" data-s="cancel">день закончился — сдайте кассу</span>{% endif %}</div>
+  <div class="cash-sums">
+    <div><span class="caption">Размен с прошлой смены</span><b>{{ cur.opening|money }} ₴</b></div>
+    <div><span class="caption">Наличные за смену</span><b>{{ s.cash|money }} ₴</b></div>
+    <div class="cash-main"><span class="caption">Наличных должно быть</span><b>{{ cur.exp_cash|money }} ₴</b></div>
+    <div><span class="caption">Терминал</span><b>{{ s.terminal|money }} ₴</b></div>
+    <div><span class="caption">Безнал (перевод, наложка)</span><b>{{ s.card|money }} ₴</b></div>
+  </div>
+  {% if cur.desk == "razbor" and s.side_sto %}
+  <p class="hint" style="margin:6px 0 0">Из них новые запчасти (выручка СТО): <b>{{ s.side_sto|money }} ₴</b>, б/у (разбор): <b>{{ (s.total - s.side_sto)|money }} ₴</b>.</p>
+  {% endif %}
+
+  {% if can_hand %}
+  <details class="cash-hand" {{ 'open' if od }} id="hand">
+    <summary class="btn {{ 'need-btn' if od }}" id="btn-cash-hand">Сдать кассу</summary>
+    <form method="post" action="/cash/{{ cur.desk }}/hand" class="form dense one-shot">
+      <p class="hint" style="margin:0">Пересчитайте наличные и закройте смену на терминале — впишите, что получилось.</p>
+      <div class="form-row">
+        <label class="caption">Наличных по факту, ₴<input class="field num" name="fact_cash" value="{{ cur.exp_cash|money }}" inputmode="decimal" required></label>
+        <label class="caption">Терминал по чеку, ₴<input class="field num" name="fact_terminal" value="{{ s.terminal|money }}" inputmode="decimal"></label>
+        <label class="caption">Оставляю на размен, ₴<input class="field num" name="float_left" value="0" inputmode="decimal"></label>
+      </div>
+      <input class="field" name="reason" maxlength="500" placeholder="Если есть разница — почему (обязательно)">
+      <button class="btn">✓ Сдать кассу</button></form>
+  </details>
+  {% endif %}
+
+  <div class="cash-ops">
+    {% for r in cur.rows|reverse %}
+    <div class="kv"><span>{{ r.at.astimezone().strftime("%d.%m %H:%M") }} · <a href="{{ r.url }}">{{ r.what }}</a> · {{ PAY_METHODS.get(r.method, r.method) }}</span>
+      <b class="nowrap">{{ r.amount|money }} ₴</b></div>
+    {% else %}<p class="footnote" style="margin:6px 0 0">За эту смену денег не было.</p>{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if v in ("accept", "short", "history") %}
+<div class="cash-list">
+{% for h in hs %}{% set who = people.get(h.created_by) %}{% set acc = people.get(h.accepted_by) %}
+{% set rim = "red" if (h.status == "handed" and v == "accept") or h.short_state == "pending" else ("orange" if h.diff < 0 else "green") %}
+<div class="card compact rim rim-{{ rim }} cash-h" id="h-{{ h.id }}" data-st="{{ h.status }}{{ '-short' if h.short_state == 'pending' }}">
+  <div class="cash-h-top">
+    <div><b>{{ DESKS[h.desk] }}</b> · сдал {{ who.short_name if who else "—" }} · {{ h.closed_at.astimezone().strftime("%d.%m %H:%M") }}
+      <div class="caption">смена с {{ h.opened_at.astimezone().strftime("%d.%m %H:%M") if h.opened_at else "—" }}{% if acc %} · принял {{ acc.short_name }} {{ h.accepted_at.astimezone().strftime("%d.%m %H:%M") }}{% else %} · ждёт приёма{% endif %}</div></div>
+    <div class="cash-diff {{ 'neg' if h.diff < 0 else 'pos' if h.diff > 0 }}">{% if h.diff %}{{ "недостача" if h.diff < 0 else "излишек" }} {{ h.diff|money }} ₴{% else %}без разницы{% endif %}</div>
+  </div>
+  <div class="cash-sums sm">
+    <div><span class="caption">Наличных должно</span><b>{{ h.exp_cash|money }}</b></div>
+    <div><span class="caption">Наличных по факту</span><b>{{ h.fact_cash|money }}</b></div>
+    <div><span class="caption">Терминал / по чеку</span><b>{{ h.in_terminal|money }} / {{ h.fact_terminal|money }}</b></div>
+    <div><span class="caption">Безнал</span><b>{{ h.in_card|money }}</b></div>
+    <div><span class="caption">На размен</span><b>{{ h.float_left|money }}</b></div>
+    <div><span class="caption">Сдано наличными</span><b>{{ (h.fact_cash - h.float_left)|money }}</b></div>
+  </div>
+  {% if h.desk == "razbor" and h.side_sto %}<div class="caption">Из кассы разбора — выручка СТО (новые запчасти): {{ h.side_sto|money }} ₴</div>{% endif %}
+  {% if h.reason %}<div class="caption">💬 {{ h.reason }}</div>{% endif %}
+  {% if h.short_state in ("ok", "charge") %}<div class="caption">Недостача: {{ "удержано из зарплаты " ~ (h.charge|money) ~ " ₴" if h.short_state == "charge" else "списана без удержания" }} · решил {{ people[h.short_by].short_name if people.get(h.short_by) else "" }}</div>{% endif %}
+  <div class="cash-acts">
+    {% if h.status == "handed" and ctx.can("cash.accept") and h.created_by != ctx.user.id %}
+    <form method="post" action="/cash/handovers/{{ h.id }}/accept" class="one-shot"><input type="hidden" name="back" value="/cash?v={{ v }}">
+      <button class="btn btn-sm">✓ Принял {{ (h.fact_cash - h.float_left)|money }} ₴</button></form>{% endif %}
+    {% if h.short_state == "pending" and ctx.can("cash.decide") and h.created_by != ctx.user.id %}
+    <form method="post" action="/cash/handovers/{{ h.id }}/short" class="one-shot"><input type="hidden" name="back" value="/cash?v={{ v }}">
+      <button class="btn btn-sm btn-gray" name="action" value="ok">Списать на СТО</button>
+      <button class="btn btn-sm btn-danger" name="action" value="charge">Удержать {{ (-h.diff)|money }} ₴ с кассира</button></form>{% endif %}
+    <button class="btn btn-sm btn-plain" type="button" onclick="window.print()">🖨 Печать</button>
+  </div>
+</div>
+{% else %}
+<p class="footnote">{{ {"accept": "Никто не ждёт приёма кассы.", "short": "Недостач нет.", "history": "Касса ещё не сдавалась."}[v] }}</p>
+{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

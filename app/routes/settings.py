@@ -343,7 +343,8 @@ def user_view(user_id: str, ctx: Ctx = Depends(get_ctx)):
 
 @router.post("/users/{user_id}")
 def user_save(user_id: str, ctx: Ctx = Depends(get_ctx), full_name: str = Form(...), login: str = Form(...),
-              role_id: str = Form(...), phone: str = Form(""), hired_on: str = Form(""), works_with_id: str = Form("")):
+              role_id: str = Form(...), phone: str = Form(""), hired_on: str = Form(""), works_with_id: str = Form(""),
+              direction: str = Form("")):
     """Профиль. Увольнение — отдельной кнопкой (страница «Уволить»), тут не меняется."""
     ctx.need("users.manage")
     u = _user(ctx, user_id)
@@ -357,6 +358,7 @@ def user_save(user_id: str, ctx: Ctx = Depends(get_ctx), full_name: str = Form(.
         flash(ctx.request, "Нельзя снять с себя роль админа", "error")
         return _back(f"/settings/users/{user_id}")
     u.full_name, u.login, u.role_id, u.phone = full_name.strip()[:120], login, new_role.id, phone.strip()[:40]
+    u.direction = direction if direction in ("sto", "razbor") else ""   # 28.11.2026: зарплата — в расходы направления
     if (d := _date(hired_on)) and d != u.hired_date:
         u.hired_on = d
     if new_role.code == "partsman":   # пара «менеджер ↔ запчастист» (11.11.2026)

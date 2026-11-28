@@ -7,8 +7,13 @@
   <div class="ov-actions">{{ period_bar(bar) }}</div>
 </header>
 {% set debt_sum = debts|sum(attribute="1.due") %}
-{% set it = [{"t": "Принято за день" if one_day else "Принято за период", "n": total|money(0) ~ " ₴", "c": "green", "s": "оплаты + разбор", "zero": not total}] %}
-{% for k, v in PAY_METHODS.items() %}{% set _ = it.append({"t": v, "n": by_method[k]|money(0) ~ " ₴", "c": ["blue", "indigo", "teal"][loop.index0 % 3], "zero": not by_method[k]}) %}{% endfor %}
+{# 28.11.2026 (брат): две кассы — СТО и разбор; новые запчасти, проданные разбором, — выручка СТО #}
+{% set it = [{"t": "Касса СТО", "n": split.sto.total|money(0) ~ " ₴", "c": "teal", "s": "оплаты нарядов", "zero": not split.sto.total, "href": "/cash?v=sto" if ctx.can("cash.sto", "cash.accept", "cash.decide") else ""},
+             {"t": "Касса разбора", "n": split.razbor.total|money(0) ~ " ₴", "c": "purple",
+              "s": ("б/у " ~ (split.razbor.total - split.razbor.side_sto)|money(0) ~ " · новые (СТО) " ~ split.razbor.side_sto|money(0)) if split.razbor.side_sto else "продажи разбора",
+              "zero": not split.razbor.total, "href": "/cash?v=razbor" if ctx.can("cash.razbor", "cash.accept", "cash.decide") else ""},
+             {"t": "Всего за день" if one_day else "Всего за период", "n": total|money(0) ~ " ₴", "c": "green", "s": "обе кассы", "zero": not total}] %}
+{% for k, v in PAY_METHODS.items() %}{% set _ = it.append({"t": v, "n": by_method[k]|money(0) ~ " ₴", "c": ["blue", "indigo", "teal"][loop.index0 % 3], "s": "СТО " ~ split.sto[k]|money(0) ~ " · разбор " ~ split.razbor[k]|money(0), "zero": not by_method[k]}) %}{% endfor %}
 {% set refunds = pays|selectattr("purpose", "equalto", "refund")|list %}
 {% set _ = it.append({"t": "Ждут оплаты", "n": debt_sum|money(0) ~ " ₴", "c": "orange", "s": "машина готова · нарядов: " ~ debts|length, "zero": not debt_sum}) %}
 {% if refunds %}{% set _ = it.append({"t": "Возвраты клиентам", "n": (refunds|sum(attribute="amount"))|abs|money(0) ~ " ₴", "c": "red", "s": "уже вычтены из «Принято»"}) %}{% endif %}

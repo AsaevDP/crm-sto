@@ -16,7 +16,7 @@ from .stock import (  # noqa: F401
     PartCatalog, Location, StockItem, StockPhoto, StockMovement,
     Supplier, Purchase, PurchaseLine, IssueRequest, IssueRequestLine, ChemRequest, StockCategory, PartFit, Brand, StockKeep, PartLeftover, StockLoss,
 )
-from .money import Payment, AuditLog  # noqa: F401
+from .money import Payment, AuditLog, CashHandover  # noqa: F401
 from .tools import Tool, ToolMove, ToolCheck, ToolCheckLine, ToolRequest, ToolCabinet, ToolShelf  # noqa: F401
 from .razbor import Donor, DonorPhoto, UsedSale, RazborMake, RazborModel, RazborCategory, Carrier, RazborPrice, SiteNew, SiteNewPhoto, SiteOrder, SiteOrderLine  # noqa: F401
 from .schedule import Appointment, MasterQueue, MasterQueueRequest  # noqa: F401
