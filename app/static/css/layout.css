@@ -3391,3 +3391,14 @@ details.vh:first-of-type { border-top: 0; }
 .cab-wo-body { padding: 0 0 8px 14px; display: grid; gap: 2px; }
 .cab-wo-link { padding-left: 12px; margin-top: 2px; }
 .cab-days .pay-day-body { gap: 0; }
+/* 28.11.2026 (брат): вкладки раздела — сразу под «СТО / Разбор / Бухгалтерия», по ширине надписей; панель дат — ниже */
+.cab-tabs { width: fit-content; max-width: 100%; margin: 0 0 6px; }
+/* Цветные плитки Кабинета — одного размера во всех разделах: 180 × 104, подписи до 2 строк */
+.stats.cab-stats { grid-template-columns: repeat(auto-fill, 180px); gap: 10px; }
+.cab-stats > .stat { height: 104px; min-width: 0; display: grid; grid-template-rows: auto 1fr auto; align-content: start; overflow: hidden; padding: 10px 12px; }
+.cab-stats > .stat > .footnote:first-child, .cab-stats > .stat .caption { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.25; }
+.cab-stats > .stat > .footnote:first-child { font-size: 12.5px; }
+.cab-stats > .stat b { font-size: 21px; align-self: center; overflow: hidden; text-overflow: clip; }
+.cab-stats > .stat .caption { font-size: 11.5px; margin-top: 0; -webkit-line-clamp: 2; }
+@media (max-width: 600px) { .stats.cab-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cab-stats > .stat b { font-size: 18px; } }
+.cab-stats > .stat b { line-height: 1.25; }

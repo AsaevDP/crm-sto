@@ -20,7 +20,7 @@
     {% endif %}
   </div>
 </header>
-{{ period_bar(bar) }}
+{# 28.11.2026 (брат): порядок — раздел (СТО / Разбор / Бухгалтерия) → вкладки раздела → панель дат → плитки #}
 <nav class="sn-switch cab-switch" aria-label="Раздел">
   {% for k, ic, name, sub, first in sections %}
   <a href="?tab={{ first }}&{{ qs }}" class="{{ 'on' if sec == k }}" aria-current="{{ 'page' if sec == k else 'false' }}">
@@ -32,6 +32,7 @@
   {% for k, v in tabs.items() %}<a href="?tab={{ k }}&{{ qs }}" aria-pressed="{{ (tab == k)|lower }}">{{ v }}</a>{% endfor %}
 </nav>
 {% endif %}
+{{ period_bar(bar) }}
 
 {# ---------- Графики по месяцам (общие для трёх обзоров) ---------- #}
 {% macro month_chart(title) %}
