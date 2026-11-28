@@ -20,19 +20,19 @@
     {% endif %}
   </div>
 </header>
-{# 28.11.2026 (брат): порядок — раздел (СТО / Разбор / Бухгалтерия) → вкладки раздела → панель дат → плитки #}
+{# 28.11.2026 (брат): порядок — панель дат → вкладки раздела (длинная серая строка) → СТО / Разбор / Бухгалтерия → плитки #}
+{{ period_bar(bar) }}
+{% if tabs|length > 1 %}
+<nav class="segmented cab-tabs" aria-label="Отчёт">
+  {% for k, v in tabs.items() %}<a href="?tab={{ k }}&{{ qs }}" aria-pressed="{{ (tab == k)|lower }}">{{ v }}</a>{% endfor %}
+</nav>
+{% endif %}
 <nav class="sn-switch cab-switch" aria-label="Раздел">
   {% for k, ic, name, sub, first in sections %}
   <a href="?tab={{ first }}&{{ qs }}" class="{{ 'on' if sec == k }}" aria-current="{{ 'page' if sec == k else 'false' }}">
     <span class="sn-sw-ic">{{ ic }}</span><span class="sn-sw-t"><b>{{ name }}</b><span>{{ sub }}</span></span></a>
   {% endfor %}
 </nav>
-{% if tabs|length > 1 %}
-<nav class="segmented cab-tabs" aria-label="Отчёт">
-  {% for k, v in tabs.items() %}<a href="?tab={{ k }}&{{ qs }}" aria-pressed="{{ (tab == k)|lower }}">{{ v }}</a>{% endfor %}
-</nav>
-{% endif %}
-{{ period_bar(bar) }}
 
 {# ---------- Графики по месяцам (общие для трёх обзоров) ---------- #}
 {% macro month_chart(title) %}
@@ -71,12 +71,12 @@
 {% if tab == "overview" %}
 {% set S = dirs.sto %}
 <div class="stats archive-stats cab-stats">
-  {{ kpi("Выручка СТО, ₴", S.revenue|money(0), "наряды + новые запчасти на сторону") }}
+  {{ kpi("Выручка СТО, ₴", S.revenue|money(0), "наряды + запчасти на сторону") }}
   {{ kpi("Нарядов оплачено", m.orders_paid) }}
   {{ kpi("Средний чек, ₴", m.avg_check|money(0)) }}
   {{ kpi("Машин принято / выдано", m.orders_created ~ " / " ~ m.orders_closed) }}
   {% if fin %}
-  {{ kpi("Запчасти обошлись, ₴", (S.parts_cost + S.side_cost + S.used_in)|money(0), "закупка новых + б/у у разбора") }}
+  {{ kpi("Запчасти обошлись, ₴", (S.parts_cost + S.side_cost + S.used_in)|money(0), "новые + б/у у разбора") }}
   {{ kpi("Зарплата СТО, ₴", S.payroll|money(0)) }}
   {{ kpi("Прибыль СТО, ₴", S.profit|money(0), "", "tone-ok" if S.profit >= 0 else "tone-bad") }}
   {% endif %}
@@ -119,7 +119,7 @@
 {% elif tab == "rzoverview" %}
 {% set R = dirs.razbor %}
 <div class="stats archive-stats cab-stats">
-  {{ kpi("Выручка разбора, ₴", R.revenue|money(0), "покупателям + в наряды СТО") }}
+  {{ kpi("Выручка разбора, ₴", R.revenue|money(0), "покупателям + в наряды") }}
   {{ kpi("Продано покупателям, ₴", R.sales|money(0), "деталей: " ~ sales.totals.count) }}
   {{ kpi("Б/у в наряды СТО, ₴", R.internal|money(0), "СТО «купило» у разбора") }}
   {% if fin %}

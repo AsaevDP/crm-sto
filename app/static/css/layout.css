@@ -3392,7 +3392,7 @@ details.vh:first-of-type { border-top: 0; }
 .cab-wo-link { padding-left: 12px; margin-top: 2px; }
 .cab-days .pay-day-body { gap: 0; }
 /* 28.11.2026 (брат): вкладки раздела — сразу под «СТО / Разбор / Бухгалтерия», по ширине надписей; панель дат — ниже */
-.cab-tabs { width: fit-content; max-width: 100%; margin: 0 0 6px; }
+.cab-tabs { margin: 0; }   /* длинная серая строка — как была */
 /* Цветные плитки Кабинета — одного размера во всех разделах: 180 × 104, подписи до 2 строк */
 .stats.cab-stats { grid-template-columns: repeat(auto-fill, 180px); gap: 10px; }
 .cab-stats > .stat { height: 104px; min-width: 0; display: grid; grid-template-rows: auto 1fr auto; align-content: start; overflow: hidden; padding: 10px 12px; }
@@ -3402,3 +3402,12 @@ details.vh:first-of-type { border-top: 0; }
 .cab-stats > .stat .caption { font-size: 11.5px; margin-top: 0; -webkit-line-clamp: 2; }
 @media (max-width: 600px) { .stats.cab-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cab-stats > .stat b { font-size: 18px; } }
 .cab-stats > .stat b { line-height: 1.25; }
+/* 28.11.2026 (брат): цветные плитки Кабинета — все в один ряд, одинаковой ширины, ниже и мельче (на телефоне по 2) */
+.stats.cab-stats { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.cab-stats > .stat { height: auto; min-height: 86px; padding: 8px 10px; gap: 2px; }
+.cab-stats > .stat > .footnote:first-child { font-size: 11.5px; }
+.cab-stats > .stat b { font-size: 18px; }
+.cab-stats > .stat .caption { font-size: 10.5px; }
+@media (max-width: 600px) { .stats.cab-stats { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } .cab-stats > .stat b { font-size: 17px; } }
+@media (min-width: 601px) and (max-width: 1199px) { .stats.cab-stats { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); } }
+@media (min-width: 1200px) { .stats.cab-stats { grid-auto-flow: row; grid-template-columns: repeat(7, minmax(0, 1fr)); } }   /* ширина плитки одна во всех разделах */
