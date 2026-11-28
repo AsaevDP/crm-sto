@@ -1,10 +1,13 @@
 {% extends "base.html" %}
 {% from "_period.html" import period_bar %}
 {% block content %}
+{# 28.11.2026 (брат): Кабинет — крупный переключатель «СТО / Разбор / Бухгалтерия», у каждого раздела свои вкладки и
+   свои цифры; тонкие плитки везде; «Выполненные работы» и «Проданные запчасти» — по дням или по нарядам, сворачиваются. #}
 {% macro kpi(label, value, sub="", tone="") -%}
 <div class="stat {{ tone }}"><span class="footnote">{{ label }}</span><b>{{ value }}</b>{% if sub %}<span class="caption">{{ sub }}</span>{% endif %}</div>
 {%- endmacro %}
-{% set nq = (p.d1.month - 1) // 3 + 1 %}
+{% macro neg(v) %}{{ ('−' ~ v|money(0)) if v else '0' }}{% endmacro %}
+{% set WD = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"] %}
 <header class="page-head">
   <div><p class="footnote">{{ user.role.name }} · {{ p.label }}</p><h1 class="large-title">Кабинет</h1></div>
   <div class="ov-actions">
@@ -18,96 +21,74 @@
   </div>
 </header>
 {{ period_bar(bar) }}
-<div class="cab-nav">
-  <nav class="segmented cab-sec" aria-label="Раздел">
-    {% for k, v in sections.items() %}<a href="?sec={{ k }}&{{ qs }}" aria-pressed="{{ (sec == k)|lower }}">{{ "🔧 " if k == "sto" else "🚗 " }}{{ v }}</a>{% endfor %}
-  </nav>
-  <nav class="segmented cab-tabs" aria-label="Отчёт">
-    {% for k, v in tabs.items() %}<a href="?tab={{ k }}&{{ qs }}" aria-pressed="{{ (tab == k)|lower }}">{{ v }}</a>{% endfor %}
-  </nav>
-</div>
-{% if dirs %}{% include "reports/_directions.html" %}{% endif %}
+<nav class="sn-switch cab-switch" aria-label="Раздел">
+  {% for k, ic, name, sub, first in sections %}
+  <a href="?tab={{ first }}&{{ qs }}" class="{{ 'on' if sec == k }}" aria-current="{{ 'page' if sec == k else 'false' }}">
+    <span class="sn-sw-ic">{{ ic }}</span><span class="sn-sw-t"><b>{{ name }}</b><span>{{ sub }}</span></span></a>
+  {% endfor %}
+</nav>
+{% if tabs|length > 1 %}
+<nav class="segmented cab-tabs" aria-label="Отчёт">
+  {% for k, v in tabs.items() %}<a href="?tab={{ k }}&{{ qs }}" aria-pressed="{{ (tab == k)|lower }}">{{ v }}</a>{% endfor %}
+</nav>
+{% endif %}
 
-{% if tab in DOC_TABS %}
-<div class="stats archive-stats">
-  {% if tab == "works" %}
-  {{ kpi("Работ выполнено", rep.totals.count) }}{{ kpi("Нормо-часов", rep.totals.hours|num or 0) }}{{ kpi("На сумму, ₴", rep.totals.sum|money(0)) }}
-  {{ kpi("Средняя работа, ₴", (rep.totals.sum / rep.totals.count if rep.totals.count else 0)|money(0)) }}
-  {% elif tab == "parts" %}
-  {{ kpi("Позиций продано", rep.totals.count) }}{{ kpi("Штук", rep.totals.qty|num or 0) }}{{ kpi("Продано на, ₴", rep.totals.sum|money(0)) }}
-  {% if fin %}{{ kpi("Закупка, ₴", rep.totals.cost|money(0)) }}{{ kpi("Наценка, ₴", rep.totals.margin|money(0), "", "tone-ok") }}{% endif %}
-  {% elif tab == "razbor" %}
-  {{ kpi("Продано деталей", rep.totals.count) }}{{ kpi("На сумму, ₴", rep.totals.sum|money(0)) }}
-  {% for name, val, _ in rep.groups %}{{ kpi(name, val|money(0)) }}{% endfor %}
-  {# 12.11.2026: переход в «Продажи и отправки» — такой же плиткой, как соседние (была серая кнопка) #}
-  {% if ctx.can("razbor.view") %}<a class="stat" style="--tc:var(--orange)" href="/razbor/shipping"><span class="footnote">Продажи разбора</span><b>Открыть →</b><span class="caption">резерв, отправки, возвраты</span></a>{% endif %}
-  {% elif tab == "losses" %}
-  {{ kpi("Списаний и недостач", rep.totals.count) }}{{ kpi("Штук", rep.totals.qty|num or 0) }}
-  {{ kpi("На сумму, ₴", rep.totals.sum|money(0), "", "tone-bad" if rep.totals.sum else "") }}{{ kpi("Удержано с сотрудников, ₴", rep.totals.charge|money(0)) }}
-  {% elif tab == "donors" %}
-  {{ kpi("Доноров", rep.totals.count) }}{{ kpi("Вложено, ₴", rep.totals.spent|money(0)) }}{{ kpi("Выручено, ₴", rep.totals.sold|money(0)) }}
-  {{ kpi("На складе на, ₴", rep.totals.left_sum|money(0)) }}{{ kpi("Итог, ₴", rep.totals.profit|money(0), "без учёта остатков", "tone-ok" if rep.totals.profit >= 0 else "tone-bad") }}
-  {% endif %}
+{# ---------- Графики по месяцам (общие для трёх обзоров) ---------- #}
+{% macro month_chart(title) %}
+<div class="card compact rep-chart">
+  <div class="card-h"><span class="headline">{{ title }} по месяцам · {{ p.d1.year }}</span>
+    <span class="legend"><i class="lg lg-revenue"></i>выручка{% if fin %} <i class="lg lg-gross"></i>прибыль{% endif %}</span></div>
+  <svg viewBox="0 0 {{ ch.w }} {{ ch.h }}" class="chart" role="img" aria-label="{{ title }} по месяцам">
+    {% for tk in ch.ticks %}<line x1="{{ ch.left }}" x2="{{ ch.w }}" y1="{{ tk.y }}" y2="{{ tk.y }}" class="grid-l"/>
+    <text x="{{ ch.left - 6 }}" y="{{ tk.y + 4 }}" class="ax" text-anchor="end">{{ (tk.v / 1000)|round(0)|int }}{{ "к" if tk.v else "" }}</text>{% endfor %}
+    {% for b in ch.bars %}<rect x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="2" class="bar bar-{{ 'gross' if b.k.endswith('_profit') else 'revenue' }} {{ 'neg' if b.neg }}"><title>{{ b.label }}: {{ b.v|money(0) }} ₴</title></rect>{% endfor %}
+    {% for l in ch.labels %}<text x="{{ l.x }}" y="{{ ch.h - 6 }}" class="ax" text-anchor="middle">{{ l.t }}</text>{% endfor %}
+  </svg>
 </div>
-{% if rep.groups and tab in ("works", "parts", "losses") %}
-<div class="cab-groups"><span class="caption">{{ "По мастерам:" if tab == "works" else "Из них:" }}</span>
-  {% for name, val, sub in rep.groups %}<span class="cab-g"><b>{{ name }}</b> {{ val|money(0) }} ₴{% if sub %} <span class="caption">· {{ sub }}</span>{% endif %}</span>{% endfor %}
+{% endmacro %}
+
+{# ---------- По кварталам — только при периоде «Год» ---------- #}
+{% macro quarters_card() %}
+{% if qtable %}
+<div class="card compact cab-q">
+  <div class="card-h"><span class="headline">{{ qtable.title }} по кварталам · {{ p.d1.year }}</span></div>
+  <div class="tablewrap"><table class="table dense-table cab-q-t">
+    <thead><tr><th></th>{% for q in qlist %}<th class="num">{{ q.q }} квартал</th>{% endfor %}<th class="num">За год</th></tr></thead>
+    <tbody>
+    {% for label, kind, vals, year in qtable.rows %}
+    <tr class="{{ 'cab-sub' if kind == 'sub' }}{{ ' cab-dirs-sum' if kind == 'sum' }}"><td>{% if kind == 'sub' %}<span class="caption">в т. ч.</span> {% endif %}{{ label }}</td>
+      {% for v in vals %}<td class="num">{% if v is none %}<span class="footnote">—</span>{% elif kind == 'n' %}{{ v }}{% else %}<span class="{{ 'neg' if v < 0 }}">{{ v|money(0) }}</span>{% endif %}</td>{% endfor %}
+      <td class="num"><b class="{{ 'neg' if kind != 'n' and year < 0 }}">{{ year if kind == 'n' else year|money(0) }}</b></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="caption" style="margin:4px 0 0">Квартал ещё не начался — «—». Выберите другой год в панели дат сверху.</p>
 </div>
 {% endif %}
-<div class="cab-grid fill">
-  <div class="tablewrap">
-    <table class="table dense-table">
-      <thead><tr>{% for k, label, kind in rep.columns %}<th class="{{ 'num' if kind }}">{{ label }}</th>{% endfor %}</tr></thead>
-      <tbody>
-      {% for r in rep.rows %}
-      <tr {% if r.order_id %}onclick="location.href='/orders/{{ r.order_id }}'" style="cursor:pointer"{% endif %}>
-        {% for k, label, kind in rep.columns %}<td class="{{ 'num nowrap' if kind }}{{ ' nowrap' if k in ('date', 'order', 'code') }}">{% if kind == "money" %}{{ r[k]|money }}{% elif kind == "num" %}{{ r[k]|num or 0 }}{% else %}{{ r[k] }}{% endif %}</td>{% endfor %}
-      </tr>
-      {% else %}<tr><td colspan="{{ rep.columns|length }}" class="footnote">За период ничего нет</td></tr>{% endfor %}
-      </tbody>
-      {% if rep.rows %}<tfoot><tr>{% for k, label, kind in rep.columns %}<td class="{{ 'num nowrap' if kind }}">{% if loop.first %}Итого{% elif k in rep.totals and kind %}<b>{{ rep.totals[k]|money if kind == "money" else (rep.totals[k]|num or 0) }}</b>{% endif %}</td>{% endfor %}</tr></tfoot>{% endif %}
-    </table>
-  </div>
-</div>
-<p class="caption cab-hint">{{ {"works": "Работы, отмеченные «Выполнено» в выбранном периоде. Нажмите на строку — откроется наряд.",
-  "parts": "Запчасти из нарядов, полностью оплаченных в выбранном периоде (как «Оплачено по нарядам» в Обзоре).",
-  "razbor": "Продажи б/у деталей покупателям напрямую (Нова Пошта, самовывоз) — только где деньги уже получены. Заводятся и ведутся в «Разбор → Продажи и отправки» (резерв → отправлено → получено). Б/у, поставленные в наряды, — во вкладке СТО → «Проданные запчасти».",
-  "donors": "Все доноры за всё время: покупка + расходы против продаж (напрямую и через наряды). Период на этот отчёт не влияет."}[tab] }}</p>
-{% endif %}
+{% endmacro %}
 
 {% if tab == "overview" %}
-<div class="stats">
-  {{ kpi("Пришло денег", m.revenue|money(0) ~ " ₴", "оплаты + разбор") }}
-  {{ kpi("По нарядам", m.billed|money(0) ~ " ₴", "оплачено нарядов: " ~ m.orders_paid) }}
-  {{ kpi("Средний чек", m.avg_check|money(0) ~ " ₴") }}
-  {{ kpi("Нарядов", m.orders_created ~ " / " ~ m.orders_closed, "принято / выдано") }}
+{% set S = dirs.sto %}
+<div class="stats archive-stats cab-stats">
+  {{ kpi("Выручка СТО, ₴", S.revenue|money(0), "наряды + новые запчасти на сторону") }}
+  {{ kpi("Нарядов оплачено", m.orders_paid) }}
+  {{ kpi("Средний чек, ₴", m.avg_check|money(0)) }}
+  {{ kpi("Машин принято / выдано", m.orders_created ~ " / " ~ m.orders_closed) }}
   {% if fin %}
-  {{ kpi("Валовая прибыль", m.gross|money(0) ~ " ₴", "маржа " ~ m.margin_pct ~ " %", "tone-ok" if m.gross >= 0 else "tone-bad") }}
-  {{ kpi("Себестоимость запчастей", m.parts_cost|money(0) ~ " ₴") }}
-  {{ kpi("Зарплата начислена", m.payroll|money(0) ~ " ₴") }}
+  {{ kpi("Запчасти обошлись, ₴", (S.parts_cost + S.side_cost + S.used_in)|money(0), "закупка новых + б/у у разбора") }}
+  {{ kpi("Зарплата СТО, ₴", S.payroll|money(0)) }}
+  {{ kpi("Прибыль СТО, ₴", S.profit|money(0), "", "tone-ok" if S.profit >= 0 else "tone-bad") }}
   {% endif %}
 </div>
-<div class="rep-grid fill scroll">
-  <div class="card compact rep-chart">
-    <div class="card-h"><span class="headline">По месяцам · {{ p.d1.year }}</span>
-      <span class="legend"><i class="lg lg-revenue"></i>пришло денег{% if fin %} <i class="lg lg-gross"></i>валовая прибыль{% endif %}</span></div>
-    <svg viewBox="0 0 {{ ch.w }} {{ ch.h }}" class="chart" role="img" aria-label="Выручка по месяцам">
-      {% for tk in ch.ticks %}<line x1="{{ ch.left }}" x2="{{ ch.w }}" y1="{{ tk.y }}" y2="{{ tk.y }}" class="grid-l"/>
-      <text x="{{ ch.left - 6 }}" y="{{ tk.y + 4 }}" class="ax" text-anchor="end">{{ (tk.v / 1000)|round(0)|int }}{{ "к" if tk.v else "" }}</text>{% endfor %}
-      {% for b in ch.bars %}<rect x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="2" class="bar bar-{{ b.k }} {{ 'neg' if b.neg }}"><title>{{ b.label }}: {{ b.v|money(0) }} ₴</title></rect>{% endfor %}
-      {% for l in ch.labels %}<text x="{{ l.x }}" y="{{ ch.h - 6 }}" class="ax" text-anchor="middle">{{ l.t }}</text>{% endfor %}
-    </svg>
-  </div>
+<div class="rep-grid">
+  {{ month_chart("СТО") }}
   <div class="card compact">
-    <div class="card-h"><span class="headline">Касса по способам оплаты</span></div>
-    {% set mx = [m.by_method.values()|max, 1]|max %}
-    {% for k, v in PAY_METHODS.items() %}{% set val = m.by_method.get(k, 0) %}
-    <div class="hbar"><span>{{ v }}</span><span class="hbar-track"><span style="width:{{ (100 * val / mx)|round|int }}%"></span></span><b>{{ val|money(0) }} ₴</b></div>
-    {% endfor %}
-    {% if m.used_sales %}<p class="caption" style="margin:4px 0 0">из них разбор (б/у): {{ m.used_sales|money(0) }} ₴</p>{% endif %}
+    <div class="card-h"><span class="headline">Из чего выручка</span></div>
     <div class="kv"><span>Работы</span><b>{{ m.works|money(0) }} ₴</b></div>
-    <div class="kv"><span>Запчасти</span><b>{{ m.parts|money(0) }} ₴</b></div>
+    <div class="kv"><span>Запчасти в нарядах</span><b>{{ m.parts|money(0) }} ₴</b></div>
     {% if m.discount %}<div class="kv"><span>Скидки клиентам</span><b>−{{ m.discount|money(0) }} ₴</b></div>{% endif %}
+    {% if S.side %}<div class="kv"><span>Новые запчасти на сторону</span><b>{{ S.side|money(0) }} ₴</b></div>{% endif %}
+    <p class="caption" style="margin:6px 0 0">По нарядам, полностью оплаченным в выбранном периоде. Подробно — «Выполненные работы» и «Проданные запчасти».</p>
   </div>
   <div class="card compact">
     <div class="card-h"><span class="headline">Наряды сейчас на СТО</span>{% if ctx.can("orders.view_all", "orders.view_own") %}<a class="footnote" href="/orders">все →</a>{% endif %}</div>
@@ -117,93 +98,210 @@
     {% endfor %}
   </div>
   <div class="card compact">
-    <div class="card-h"><span class="headline">Мастера · {{ p.label }}</span><a class="footnote" href="?tab=staff&{{ qs }}">подробно →</a></div>
+    <div class="card-h"><span class="headline">Мастера · сумма работ</span><a class="footnote" href="?tab=staff&{{ qs }}">подробно →</a></div>
     {% for x in top %}
     <div class="hbar"><span>{{ x.u.short_name }}</span><span class="hbar-track"><span style="width:{{ x.pct }}%"></span></span><b>{{ x.sum|money(0) }} ₴</b></div>
-    {% else %}<p class="footnote" style="margin:0">Слесарей нет</p>{% endfor %}
+    {% else %}<p class="footnote" style="margin:0">Мастеров нет</p>{% endfor %}
+  </div>
+  {% if fin %}
+  <div class="card compact">
+    <div class="card-h"><span class="headline">Склад новых запчастей</span>{% if ctx.can("stock.view") %}<a class="footnote" href="/stock">склад →</a>{% endif %}</div>
+    <div class="kv"><span>Всего по закупке</span><b>{{ stock.new|money(0) }} ₴</b></div>
+    <div class="kv cab-sub"><span><span class="caption">в т. ч.</span> ТО</span><b class="cab-sv">{{ stock.by_section.to|money(0) }} ₴</b></div>
+    <div class="kv cab-sub"><span><span class="caption">в т. ч.</span> для ремонта</span><b class="cab-sv">{{ stock.by_section.repair|money(0) }} ₴</b></div>
+    <div class="kv cab-sub"><span><span class="caption">в т. ч.</span> химия</span><b class="cab-sv">{{ stock.by_section.chem|money(0) }} ₴</b></div>
+  </div>
+  {% endif %}
+</div>
+{{ quarters_card() }}
+
+{% elif tab == "rzoverview" %}
+{% set R = dirs.razbor %}
+<div class="stats archive-stats cab-stats">
+  {{ kpi("Выручка разбора, ₴", R.revenue|money(0), "покупателям + в наряды СТО") }}
+  {{ kpi("Продано покупателям, ₴", R.sales|money(0), "деталей: " ~ sales.totals.count) }}
+  {{ kpi("Б/у в наряды СТО, ₴", R.internal|money(0), "СТО «купило» у разбора") }}
+  {% if fin %}
+  {{ kpi("Вложено в машины, ₴", R.invested|money(0), "купленные в периоде") }}
+  {{ kpi("Зарплата разбора, ₴", R.payroll|money(0)) }}
+  {{ kpi("Прибыль разбора, ₴", R.profit|money(0), "", "tone-ok" if R.profit >= 0 else "tone-bad") }}
+  {% endif %}
+</div>
+<div class="rep-grid">
+  {{ month_chart("Разбор") }}
+  <div class="card compact">
+    <div class="card-h"><span class="headline">Продажи покупателям</span><a class="footnote" href="?tab=razbor&{{ qs }}">подробно →</a></div>
+    {% for name, val, _ in sales.groups %}<div class="kv"><span>{{ name }}</span><b>{{ val|money(0) }} ₴</b></div>
+    {% else %}<p class="footnote" style="margin:0">За период продаж нет</p>{% endfor %}
+    {% if ctx.can("razbor.view") %}<p class="caption" style="margin:6px 0 0">Продажи ведутся в <a href="/razbor/shipping">«Продажах разбора»</a>.</p>{% endif %}
   </div>
   <div class="card compact">
-    <div class="card-h"><span class="headline">Склад в деньгах</span>{% if ctx.can("stock.view") %}<a class="footnote" href="/stock">склад →</a>{% endif %}</div>
-    {% if fin %}
-    <div class="kv"><span>Новые запчасти (по закупке)</span><b>{{ stock.new|money(0) }} ₴</b></div>
-    <div class="kv"><span class="footnote">· ТО</span><span>{{ stock.by_section.to|money(0) }} ₴</span></div>
-    <div class="kv"><span class="footnote">· Для ремонта</span><span>{{ stock.by_section.repair|money(0) }} ₴</span></div>
-    {% endif %}
-    <div class="kv"><span>Разбор (по цене продажи)</span><b>{{ stock.used|money(0) }} ₴</b></div>
-    <div class="kv"><span>Позиций с остатком</span><b>{{ stock.positions }}</b></div>
+    <div class="card-h"><span class="headline">Машины-доноры · окупаемость</span><a class="footnote" href="?tab=donors&{{ qs }}">все {{ donors_n }} →</a></div>
+    {% for x in donors_top %}<div class="kv"><span>{{ x.car }} <span class="caption">· {{ x.code }}</span></span><b class="{{ 'neg' if x.profit < 0 }}">{{ x.profit|money(0) }} ₴</b></div>
+    {% else %}<p class="footnote" style="margin:0">Доноров нет</p>{% endfor %}
+    <p class="caption" style="margin:6px 0 0">Выручено минус вложено, за всё время. Минус — машина ещё не окупилась.</p>
+  </div>
+  <div class="card compact">
+    <div class="card-h"><span class="headline">Склад разбора</span>{% if ctx.can("razbor.view") %}<a class="footnote" href="/razbor">разбор →</a>{% endif %}</div>
+    <div class="kv"><span>Б/у на складе (по цене продажи)</span><b>{{ stock.used|money(0) }} ₴</b></div>
+    <p class="caption" style="margin:6px 0 0">Столько можно выручить, если продать всё, что лежит.</p>
   </div>
 </div>
-
-{% elif tab == "quarters" %}
-<div class="tablewrap fill scroll">
-  <table class="table dense-table">
-    <thead><tr><th>{{ year }}</th>{% for q in qlist %}<th class="num">{{ q.q }} кв.</th>{% endfor %}<th class="num">С начала года</th></tr></thead>
-    <tbody>
-    {% set rows = [("Пришло денег", "revenue"), ("Оплачено по нарядам", "billed"), ("· работы", "works"), ("· запчасти", "parts"),
-                   ("· скидки", "discount"), ("Разбор (б/у)", "used_sales"), ("Нарядов оплачено", "orders_paid"), ("Средний чек", "avg_check"),
-                   ("Принято машин", "orders_created"), ("Выдано машин", "orders_closed")] %}
-    {% if fin %}{% set rows = rows + [("Себестоимость запчастей", "parts_cost"), ("Зарплата начислена", "payroll"), ("Зарплата выплачена", "payroll_paid"),
-                   ("Закупки у поставщиков", "purchases"), ("Валовая прибыль", "gross"), ("Маржа, %", "margin_pct")] %}{% endif %}
-    {% for label, key in rows %}
-    <tr class="{{ 'rep-total' if key in ('revenue', 'gross') }}"><td>{{ label }}</td>
-      {% for q in qlist %}<td class="num">{% if q.future %}<span class="footnote">—</span>{% else %}{% set v = q.r[key] %}{{ v if key in ("orders_paid", "orders_created", "orders_closed", "margin_pct") else v|money(0) }}{% endif %}</td>{% endfor %}
-      {% set v = ytd[key] %}<td class="num"><b>{{ v if key in ("orders_paid", "orders_created", "orders_closed", "margin_pct") else v|money(0) }}</b></td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-</div>
-<p class="caption" style="margin:0 4px">«Пришло денег» — все оплаты за квартал. «Оплачено по нарядам» и прибыль — по нарядам, полностью оплаченным в этом квартале.</p>
-
-{% elif tab == "staff" %}
-<div class="tablewrap fill scroll">
-  <table class="table dense-table">
-    <thead><tr><th>Мастер</th><th class="num">Работ</th><th class="num">Нормо-часов</th><th class="num">Нарядов</th><th class="num">Сумма работ</th><th style="width:30%">Доля</th></tr></thead>
-    <tbody>
-    {% for x in load %}
-    <tr><td><b>{{ x.u.full_name }}</b></td><td class="num">{{ x.works }}</td><td class="num">{{ x.hours|num or 0 }}</td><td class="num">{{ x.orders }}</td>
-      <td class="num"><b>{{ x.sum|money(0) }} ₴</b></td><td><span class="hbar-track" style="display:block"><span style="width:{{ x.pct }}%"></span></span></td></tr>
-    {% else %}<tr><td colspan="6" class="footnote">Слесарей нет</td></tr>{% endfor %}
-    </tbody>
-    {% if load %}<tfoot><tr><td>Итого</td><td class="num">{{ load|sum(attribute="works") }}</td><td class="num">{{ load|sum(attribute="hours")|num or 0 }}</td>
-      <td class="num">{{ load|sum(attribute="orders") }}</td><td class="num"><b>{{ load|sum(attribute="sum")|money(0) }} ₴</b></td><td></td></tr></tfoot>{% endif %}
-  </table>
-</div>
-<p class="caption" style="margin:0 4px">Считаются работы, отмеченные «Выполнено» в выбранном периоде. Зарплата — в разделе <a href="/payroll">«Зарплата»</a>.</p>
+{{ quarters_card() }}
 
 {% elif tab == "accounting" %}
-<div class="stats">
-  {% for k, v in PAY_METHODS.items() %}{{ kpi(v, m.by_method.get(k, 0)|money(0) ~ " ₴") }}{% endfor %}
-  {{ kpi("Зарплата: начислено / выплачено", m.payroll|money(0) ~ " / " ~ m.payroll_paid|money(0)) }}
-  {{ kpi("Закупки", m.purchases|money(0) ~ " ₴") }}
+<div class="stats archive-stats cab-stats">
+  {% for k, v in PAY_METHODS.items() %}{{ kpi(v ~ ", ₴", m.by_method.get(k, 0)|money(0)) }}{% endfor %}
+  {{ kpi("Пришло всего, ₴", m.revenue|money(0), "обе кассы") }}
+  {% if fin %}
+  {{ kpi("Зарплата начислена, ₴", m.payroll|money(0)) }}
+  {{ kpi("Зарплата выдана, ₴", m.payroll_paid|money(0)) }}
+  {{ kpi("Закупки, ₴", m.purchases|money(0), "у поставщиков") }}
+  {% endif %}
 </div>
-<div class="rep-grid fill scroll">
-  <div class="card compact">
-    <div class="card-h"><span class="headline">Прибыль · {{ p.label }}</span></div>
-    <div class="kv"><span>Оплачено по нарядам</span><b>{{ m.billed|money }} ₴</b></div>
-    <div class="kv"><span>+ продажи разбора</span><span>{{ m.used_sales|money }} ₴</span></div>
-    <div class="kv"><span>− себестоимость запчастей</span><span>{{ m.parts_cost|money }} ₴</span></div>
-    <div class="kv"><span>− зарплата (начислено)</span><span>{{ m.payroll|money }} ₴</span></div>
-    {% if m.tool_charges %}<div class="kv"><span class="caption">в т. ч. удержано за инструмент{% if ctx.can("payroll.view_all") %} · <a href="/tools/charges">список</a>{% endif %}</span><span class="caption">− {{ m.tool_charges|money }} ₴</span></div>{% endif %}
-    <div class="kv rep-total"><span>Валовая прибыль</span><b>{{ m.gross|money }} ₴ · {{ m.margin_pct }} %</b></div>
-    <p class="caption" style="margin:4px 0 0">Аренда, коммуналка и прочие расходы СТО в CRM пока не ведутся — это прибыль до них.</p>
-  </div>
+<p class="caption cab-hint">Плитки сверху — сколько денег пришло за период по способам оплаты: оплаты нарядов (касса СТО) и продажи разбора (касса разбора).
+  {% if ctx.can("cash.sto", "cash.razbor", "cash.accept") %}Сдача кассы — в разделе <a href="/cash">«Касса»</a>.{% endif %}</p>
+{% include "reports/_directions.html" %}
+{% if fin %}
+<div class="rep-grid">
   <div class="card compact">
     <div class="card-h"><span class="headline">Ждут оплаты · {{ debts|length }}</span><span class="footnote">{{ debts|sum(attribute="t.due")|money(0) }} ₴</span></div>
+    <p class="caption" style="margin:0 0 6px">Машина готова, клиент ещё не заплатил всё.</p>
     {% for d in debts[:30] %}
     <a class="kv" href="/orders/{{ d.wo.id }}"><span>{{ d.wo.number[-6:] }} · {{ d.c.full_name if d.c else "" }}</span><b>{{ d.t.due|money(0) }} ₴</b></a>
     {% else %}<p class="footnote" style="margin:0">Долгов нет</p>{% endfor %}
   </div>
   <div class="card compact">
-    <div class="card-h"><span class="headline">Закупки по поставщикам</span></div>
+    <div class="card-h"><span class="headline">Закупки у поставщиков</span><span class="footnote">{{ m.purchases|money(0) }} ₴</span></div>
+    <p class="caption" style="margin:0 0 6px">Что заказали за период (черновики не считаются). Цифра — сколько накладных.</p>
     {% for s in suppliers %}<div class="kv"><span>{{ s.name }} <span class="caption">· {{ s.n }}</span></span><b>{{ s.sum|money(0) }} ₴</b></div>
     {% else %}<p class="footnote" style="margin:0">Закупок за период нет</p>{% endfor %}
   </div>
   <div class="card compact">
-    <div class="card-h"><span class="headline">Склад в деньгах</span></div>
-    <div class="kv"><span>Новые (по закупке)</span><b>{{ stock.new|money(0) }} ₴</b></div>
-    <div class="kv"><span class="footnote">· ТО / для ремонта</span><span>{{ stock.by_section.to|money(0) }} / {{ stock.by_section.repair|money(0) }} ₴</span></div>
-    <div class="kv"><span>Разбор (по цене продажи)</span><b>{{ stock.used|money(0) }} ₴</b></div>
+    <div class="card-h"><span class="headline">Склад в деньгах · сейчас</span></div>
+    <div class="kv"><span>Новые запчасти (по закупке)</span><b>{{ stock.new|money(0) }} ₴</b></div>
+    <div class="kv"><span>Б/у разбора (по цене продажи)</span><b>{{ stock.used|money(0) }} ₴</b></div>
+    <p class="caption" style="margin:6px 0 0">Деньги, которые сейчас лежат на полках.</p>
   </div>
 </div>
+{% endif %}
+{{ quarters_card() }}
+
+{% elif tab == "staff" %}
+<div class="tablewrap">
+  <table class="table dense-table">
+    <thead><tr><th>Мастер</th><th class="num">Работ</th><th class="num">Нормо-часов</th><th class="num">Нарядов</th><th class="num">Сумма работ</th><th style="width:30%">% от всех работ</th></tr></thead>
+    <tbody>
+    {% for x in load %}
+    <tr><td><b>{{ x.u.full_name }}</b></td><td class="num">{{ x.works }}</td><td class="num">{{ x.hours|num or 0 }}</td><td class="num">{{ x.orders }}</td>
+      <td class="num"><b>{{ x.sum|money(0) }} ₴</b></td>
+      <td><span class="cab-share"><span class="hbar-track"><span style="width:{{ x.share }}%"></span></span><b>{{ x.share }} %</b></span></td></tr>
+    {% else %}<tr><td colspan="6" class="footnote">Мастеров нет</td></tr>{% endfor %}
+    </tbody>
+    {% if load %}<tfoot><tr><td>Итого</td><td class="num">{{ load|sum(attribute="works") }}</td><td class="num">{{ load|sum(attribute="hours")|num or 0 }}</td>
+      <td class="num">{{ load|sum(attribute="orders") }}</td><td class="num"><b>{{ load|sum(attribute="sum")|money(0) }} ₴</b></td><td>100 %</td></tr></tfoot>{% endif %}
+  </table>
+</div>
+<p class="caption cab-hint">Работы, отмеченные «Выполнено» в выбранном периоде. «% от всех работ» — какая часть суммы всех работ СТО приходится на мастера. Зарплата — в разделе <a href="/payroll/weeks">«Зарплата сотрудников»</a>.</p>
+{% endif %}
+
+{% if tab in DOC_TABS %}
+<div class="stats archive-stats cab-stats">
+  {% if tab == "works" %}
+  {{ kpi("Работ выполнено", rep.totals.count) }}{{ kpi("Нормо-часов", rep.totals.hours|num or 0) }}{{ kpi("На сумму, ₴", rep.totals.sum|money(0)) }}
+  {{ kpi("Средняя работа, ₴", (rep.totals.sum / rep.totals.count if rep.totals.count else 0)|money(0)) }}
+  {% elif tab == "parts" %}
+  {{ kpi("Позиций продано", rep.totals.count) }}{{ kpi("Штук", rep.totals.qty|num or 0) }}{{ kpi("Продано на, ₴", rep.totals.sum|money(0)) }}
+  {% if fin %}{{ kpi("Закупка, ₴", rep.totals.cost|money(0)) }}{{ kpi("Наценка, ₴", rep.totals.margin|money(0), "", "tone-ok") }}{% endif %}
+  {% elif tab == "razbor" %}
+  {{ kpi("Продано деталей", rep.totals.count) }}{{ kpi("На сумму, ₴", rep.totals.sum|money(0)) }}
+  {% for name, val, _ in rep.groups %}{{ kpi(name ~ ", ₴", val|money(0)) }}{% endfor %}
+  {% if ctx.can("razbor.view") %}<a class="stat" style="--tc:var(--orange)" href="/razbor/shipping"><span class="footnote">Продажи разбора</span><b>Открыть →</b><span class="caption">резерв, отправки, возвраты</span></a>{% endif %}
+  {% elif tab in ("losses", "rzlosses") %}
+  {{ kpi("Списаний и недостач", rep.totals.count) }}{{ kpi("Штук", rep.totals.qty|num or 0) }}
+  {{ kpi("На сумму, ₴", rep.totals.sum|money(0), "", "tone-bad" if rep.totals.sum else "") }}{{ kpi("Удержано с сотрудников, ₴", rep.totals.charge|money(0)) }}
+  {% elif tab == "donors" %}
+  {{ kpi("Доноров", rep.totals.count) }}{{ kpi("Вложено, ₴", rep.totals.spent|money(0)) }}{{ kpi("Выручено, ₴", rep.totals.sold|money(0)) }}
+  {{ kpi("На складе на, ₴", rep.totals.left_sum|money(0)) }}{{ kpi("Итог, ₴", rep.totals.profit|money(0), "без учёта остатков", "tone-ok" if rep.totals.profit >= 0 else "tone-bad") }}
+  {% endif %}
+</div>
+{% if rep.groups and tab in ("works", "parts", "losses", "rzlosses") %}
+<div class="cab-groups"><span class="caption">{{ "По мастерам:" if tab == "works" else "Из них:" }}</span>
+  {% for name, val, sub in rep.groups %}<span class="cab-g"><b>{{ name }}</b> {{ val|money(0) }} ₴{% if sub %} <span class="caption">· {{ sub }}</span>{% endif %}</span>{% endfor %}
+</div>
+{% endif %}
+
+{% if tab in GROUP_TABS %}
+{# ---------- По дням / по нарядам: сворачивается, свежее сверху ---------- #}
+{% macro line(r) %}
+<div class="pay-wl"><span>{% if tab == "works" %}{{ r.name }} <span class="caption">· {{ r.mech }}{% if r.hours %} · {{ r.hours|num }} н/ч{% endif %}</span>
+  {%- else %}{{ r.name }}{% if r.article %} <span class="caption">· {{ r.article }}</span>{% endif %} <span class="caption">· {{ r.qty|num }} шт × {{ r.price|money(0) }} ₴{% if fin %} · закупка {{ r.cost|money(0) }} · наценка {{ r.margin|money(0) }}{% endif %}</span>{% endif %}</span>
+  <span class="nowrap">{{ r.sum|money(0) }} ₴</span></div>
+{% endmacro %}
+{% macro wo_head(o, right) %}
+<div class="pay-wo-h"><span>{% if o.order_id %}<a href="/orders/{{ o.order_id }}"><b>{{ (o.order or "")[-6:] }}</b></a>{% else %}<b>{{ o.order or "—" }}</b>{% endif %}{% if o.car %} · {{ o.car }}{% endif %}</span><b class="nowrap">{{ right }}</b></div>
+{% endmacro %}
+{% set what = "работ" if tab == "works" else "позиций" %}
+<div class="cab-gbar">
+  <nav class="segmented" aria-label="Как показать">
+    <a href="?tab={{ tab }}&g=day&{{ qs }}" aria-pressed="{{ (g == 'day')|lower }}">По дням</a>
+    <a href="?tab={{ tab }}&g=wo&{{ qs }}" aria-pressed="{{ (g == 'wo')|lower }}">По нарядам</a>
+  </nav>
+  {% if groups_view %}
+  <button type="button" class="btn btn-sm btn-gray" onclick="document.querySelectorAll('.cab-days details').forEach(d => d.open = true)">Развернуть все</button>
+  <button type="button" class="btn btn-sm btn-gray" onclick="document.querySelectorAll('.cab-days details').forEach(d => d.open = false)">Свернуть все</button>
+  {% endif %}
+</div>
+<div class="card compact pay-days cab-days">
+  {% for gr in groups_view %}
+  <details class="pay-day" {{ 'open' if loop.first }}>
+    <summary class="pay-day-sum">
+      {% if g == "day" %}
+      <span class="pay-day-d"><b>{{ WD[gr.day.weekday()] }}, {{ gr.day.strftime("%d.%m.%Y") }}</b>
+        <span class="caption">{{ what }}: {{ gr.count }} · нарядов: {{ gr.orders|length }}{% if tab == "works" and gr.hours %} · {{ gr.hours|num }} н/ч{% endif %}</span></span>
+      {% else %}
+      <span class="pay-day-d"><b>{{ (gr.order or "—")[-6:] }}{% if gr.car %} · {{ gr.car }}{% endif %}</b>
+        <span class="caption">{{ gr.d2.strftime("%d.%m.%Y") }}{% if gr.d1 != gr.d2 %} (с {{ gr.d1.strftime("%d.%m") }}){% endif %} · {{ what }}: {{ gr.count }}{% if tab == "works" and gr.hours %} · {{ gr.hours|num }} н/ч{% endif %}</span></span>
+      {% endif %}
+      <b class="nowrap">{{ gr.sum|money(0) }} ₴</b>
+      <span class="btn btn-sm btn-plain pay-day-open">Открыть</span>
+    </summary>
+    <div class="pay-day-body">
+      {% if g == "day" %}
+      {% for o in gr.orders %}
+      <div class="pay-wo">{{ wo_head(o, o.sum|money(0) ~ " ₴") }}{% for r in o.rows %}{{ line(r) }}{% endfor %}</div>
+      {% endfor %}
+      {% else %}
+      <div class="pay-wo">
+        {% if gr.order_id %}<div class="pay-wo-h"><span><a href="/orders/{{ gr.order_id }}">Открыть наряд →</a></span></div>{% endif %}
+        {% for r in gr.rows %}{% if gr.d1 != gr.d2 %}<div class="caption cab-ld">{{ r.date }}</div>{% endif %}{{ line(r) }}{% endfor %}
+      </div>
+      {% endif %}
+    </div>
+  </details>
+  {% else %}<p class="footnote" style="margin:8px 0">За период ничего нет</p>{% endfor %}
+  {% if groups_view %}<div class="pay-why total cab-total"><span>Итого за период</span><b class="nowrap">{{ rep.totals.sum|money(0) }} ₴</b></div>{% endif %}
+</div>
+{% else %}
+<div class="tablewrap">
+  <table class="table dense-table">
+    <thead><tr>{% for k, label, kind in rep.columns %}<th class="{{ 'num' if kind }}">{{ label }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for r in rep.rows %}
+    <tr {% if r.order_id %}onclick="location.href='/orders/{{ r.order_id }}'" style="cursor:pointer"{% endif %}>
+      {% for k, label, kind in rep.columns %}<td class="{{ 'num nowrap' if kind }}{{ ' nowrap' if k in ('date', 'order', 'code') }}">{% if kind == "money" %}{{ r[k]|money }}{% elif kind == "num" %}{{ r[k]|num or 0 }}{% else %}{{ r[k] }}{% endif %}</td>{% endfor %}
+    </tr>
+    {% else %}<tr><td colspan="{{ rep.columns|length }}" class="footnote">За период ничего нет</td></tr>{% endfor %}
+    </tbody>
+    {% if rep.rows %}<tfoot><tr>{% for k, label, kind in rep.columns %}<td class="{{ 'num nowrap' if kind }}">{% if loop.first %}Итого{% elif k in rep.totals and kind %}<b>{{ rep.totals[k]|money if kind == "money" else (rep.totals[k]|num or 0) }}</b>{% endif %}</td>{% endfor %}</tr></tfoot>{% endif %}
+  </table>
+</div>
+{% endif %}
+<p class="caption cab-hint">{{ {"works": "Работы, отмеченные «Выполнено» в выбранном периоде. Нажмите на день — откроются наряды и работы; номер наряда — открыть наряд.",
+  "parts": "Запчасти из нарядов, полностью оплаченных в выбранном периоде (день — дата оплаты). Б/у с разбора помечены «(б/у)».",
+  "razbor": "Продажи б/у деталей покупателям напрямую (Нова Пошта, самовывоз) — только где деньги уже получены. Ведутся в «Продажах разбора». Б/у, поставленные в наряды, — в разделе СТО → «Проданные запчасти».",
+  "donors": "Все доноры за всё время: покупка + расходы против продаж (напрямую и через наряды). Период на этот отчёт не влияет.",
+  "losses": "Утверждённые списания и недостачи новых запчастей склада.",
+  "rzlosses": "Утверждённые списания и недостачи б/у деталей разбора (по цене продажи)."}.get(tab, "") }}</p>
 {% endif %}
 {% endblock %}

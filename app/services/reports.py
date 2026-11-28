@@ -212,6 +212,38 @@ def directions(db: Session, bid, d1: date, d2: date) -> dict:
     return {"sto": sto, "razbor": rz, "all": allv}
 
 
+def dir_months(db: Session, bid, year: int) -> list[dict]:
+    """28.11.2026 (брат): по месяцам года — отдельно СТО и разбор (выручка, прибыль, нарядов)."""
+    today = date.today()
+    out = []
+    for m in range(1, 13):
+        d1 = date(year, m, 1)
+        row = {"m": MONTHS[m - 1], "n": m, "future": d1 > today}
+        if row["future"]:
+            row.update(sto=D0, sto_profit=D0, rz=D0, rz_profit=D0, all=D0, all_profit=D0, orders=0)
+        else:
+            d = directions(db, bid, d1, _month_end(year, m))
+            row.update(sto=d["sto"]["revenue"], sto_profit=d["sto"]["profit"], rz=d["razbor"]["revenue"],
+                       rz_profit=d["razbor"]["profit"], all=d["all"]["revenue"], all_profit=d["all"]["profit"],
+                       orders=d["sto"]["n_orders"])
+        out.append(row)
+    return out
+
+
+def dir_quarters(db: Session, bid, year: int) -> list[dict]:
+    """28.11.2026 (брат): в «Годе» — те же цифры по кварталам (вкладку «Кварталы» убрали)."""
+    today = date.today()
+    out = []
+    for q in range(1, 5):
+        d1 = date(year, 3 * q - 2, 1)
+        if d1 > today:
+            out.append({"q": q, "future": True})
+            continue
+        d2 = _month_end(year, 3 * q)
+        out.append({"q": q, "future": False, "d": directions(db, bid, d1, d2), "m": money_for(db, bid, d1, d2, light=True)})
+    return out
+
+
 # ---------- График по месяцам года ----------
 def by_months(db: Session, bid, year: int) -> list[dict]:
     today = date.today()
@@ -288,8 +320,10 @@ def mechanics_load(db: Session, bid, d1: date, d2: date) -> list[dict]:
         r = rows.get(u.id, {"works": 0, "hours": D0, "sum": D0, "orders": set()})
         out.append({"u": u, "works": r["works"], "hours": r["hours"], "sum": money(r["sum"]), "orders": len(r["orders"])})
     best = max([x["sum"] for x in out] + [D0])
+    total = sum((x["sum"] for x in out), D0)
     for x in out:
-        x["pct"] = round(100 * x["sum"] / best) if best else 0
+        x["pct"] = round(100 * x["sum"] / best) if best else 0      # полоска относительно лучшего
+        x["share"] = round(100 * x["sum"] / total) if total else 0   # 28.11.2026: «% от всех работ»
     return out
 
 

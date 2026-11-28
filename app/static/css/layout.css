@@ -3347,3 +3347,30 @@ details.vh:first-of-type { border-top: 0; }
 .cab-dirs-t td:first-child { white-space: normal; }
 .cab-dirs-t .cab-dirs-sum td { border-top: 1px solid var(--separator); }
 .cab-dirs-t .neg { color: var(--red); }
+
+/* 28.11.2026 (брат): Кабинет — крупный переключатель «СТО / Разбор / Бухгалтерия», тонкие плитки, по дням / по нарядам */
+.sn-switch.cab-switch { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 1100px; margin: 4px 0 10px; }
+.cab-switch a { min-height: 60px; padding: 10px 14px; }
+.cab-tabs { margin-bottom: 4px; }
+.cab-stats { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+.cab-stats .stat .caption { overflow-wrap: anywhere; }
+.cab-sub td:first-child, .kv.cab-sub > span:first-child { padding-left: 14px; }
+.cab-q { margin-top: 12px; max-width: 1100px; }
+.cab-q-t td, .cab-q-t th { white-space: nowrap; }
+.cab-q-t .cab-dirs-sum td { border-top: 1px solid var(--separator); font-weight: 600; }
+.cab-q-t .neg, .rep-grid .neg { color: var(--red); }
+.cab-share { display: flex; align-items: center; gap: 10px; }
+.cab-share .hbar-track { flex: 1 1 auto; display: block; }
+.cab-share b { min-width: 44px; text-align: right; white-space: nowrap; }
+.cab-gbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.cab-days { margin-top: 0; }
+.cab-days .pay-day:first-child { border-top: 0; }
+.cab-days .pay-wo { display: grid; gap: 2px; }
+.cab-ld { padding: 4px 0 0 12px; }
+.cab-total { margin-top: 0; padding-top: 10px; }
+@media (max-width: 600px) { .sn-switch.cab-switch { grid-template-columns: 1fr; } .cab-switch a { min-height: 48px; } .cab-switch .sn-sw-t span { display: none; }
+  .cab-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.kv b.cab-sv { font-weight: 400; color: var(--text-2); }
+.cab-q-t th.num, .cab-q-t td.num { min-width: 96px; } .cab-q .tablewrap { box-shadow: none; padding: 0; }
+.cab-q-t th.num { text-align: right; }
+.cab-dirs { min-width: 0; overflow: hidden; } .cab-dirs .card-h { flex-wrap: wrap; } .cab-dirs .card-h .caption { white-space: normal; } .cab-dirs .tbl-wrap { overflow-x: auto; max-width: 100%; }

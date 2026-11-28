@@ -49,7 +49,7 @@ def works(db: Session, bid, d1, d2, fin: bool) -> Report:
         m = people.get(w.mechanic_id)
         hours = Decimal(w.hours or 0) * Decimal(w.qty or 1) if w.hours else D0
         total = money(Decimal(w.price or 0))
-        r.rows.append({"date": _local(w.done_at).strftime("%d.%m.%Y"), "order": o.number if o else "",
+        r.rows.append({"date": _local(w.done_at).strftime("%d.%m.%Y"), "day": _local(w.done_at).date(), "order": o.number if o else "",
                        "order_id": str(o.id) if o else "",
                        "car": f"{v.make} {v.model} {osvc.fmt_plate(v.plate)}".strip() if v else "",
                        "name": w.name, "mech": m.full_name if m else "—", "hours": hours, "sum": total})
@@ -73,6 +73,7 @@ def parts(db: Session, bid, d1, d2, fin: bool) -> Report:
     ps = db.scalars(select(WoPart).where(WoPart.work_order_id.in_(list(orders)), WoPart.status.notin_(PART_OFF))
                     .order_by(WoPart.created_at)).all() if orders else []
     cats = {c.id: c for c in db.scalars(select(PartCatalog).where(PartCatalog.id.in_({p.catalog_id for p in ps if p.catalog_id})))}
+    vehicles = {v.id: v for v in db.scalars(select(Vehicle).where(Vehicle.id.in_({o.vehicle_id for o in orders.values()})))} if orders else {}
     cols = [("date", "Дата оплаты", ""), ("order", "Наряд", ""), ("name", "Запчасть", ""), ("article", "Артикул / бренд", ""),
             ("qty", "Кол-во", "num")]
     if fin:
@@ -93,7 +94,10 @@ def parts(db: Session, bid, d1, d2, fin: bool) -> Report:
             used_sum += total
         else:
             new_sum += total
-        r.rows.append({"date": _local(o.paid_at).strftime("%d.%m.%Y"), "order": o.number, "order_id": str(o.id),
+        v = vehicles.get(o.vehicle_id)
+        r.rows.append({"date": _local(o.paid_at).strftime("%d.%m.%Y"), "day": _local(o.paid_at).date(), "order": o.number,
+                       "order_id": str(o.id), "used": used,
+                       "car": f"{v.make} {v.model} {osvc.fmt_plate(v.plate)}".strip() if v else "",
                        "name": p.name + (" (б/у)" if used else ""),
                        "article": " ".join(x for x in ((c.article if c else ""), (c.brand if c else "")) if x),
                        "qty": qty, "cost": cost, "price": money(Decimal(p.price or 0)), "sum": total, "margin": total - cost})
@@ -166,8 +170,9 @@ def donors(db: Session, bid, d1, d2, fin: bool) -> Report:
     return r
 
 
-def losses(db: Session, bid, d1, d2, fin: bool) -> Report:
-    """28.11.2026 (брат): утверждённые списания и недостачи за период (по дню решения директора)."""
+def losses(db: Session, bid, d1, d2, fin: bool, side: str = "") -> Report:
+    """28.11.2026 (брат): утверждённые списания и недостачи за период (по дню решения директора).
+    side: «sto» — только новые запчасти склада, «razbor» — только б/у, пусто — всё."""
     from ..models import StockLoss
     from .losses import KINDS
     s, e = day_range(d1, d2)
@@ -186,6 +191,8 @@ def losses(db: Session, bid, d1, d2, fin: bool) -> Report:
         i = items.get(x.stock_item_id)
         c = cats.get(i.catalog_id) if i else None
         used = bool(c and c.kind == "used")
+        if (side == "sto" and used) or (side == "razbor" and not used):
+            continue
         a, d = people.get(x.created_by), people.get(x.decided_by)
         ch = people.get(x.charge_user_id)
         total = money(x.amount)
@@ -204,4 +211,40 @@ def losses(db: Session, bid, d1, d2, fin: bool) -> Report:
     return r
 
 
-BUILDERS = {"works": works, "parts": parts, "razbor": razbor_sales, "donors": donors, "losses": losses}
+def grouped(rows: list, by: str = "day") -> list:
+    """28.11.2026 (брат): строки отчёта — по дням (день → наряд → строки) или по нарядам (наряд → строки).
+    Свежее сверху. У строки нужны day, order, order_id, car, sum; hours — если есть."""
+    def add(g, x):
+        g["rows"].append(x)
+        g["sum"] += x["sum"]
+        g["hours"] += x.get("hours") or D0
+        g["count"] += 1
+
+    if by == "wo":
+        orders: dict = {}
+        for x in rows:
+            g = orders.setdefault(x.get("order_id") or x.get("order"), {"order": x.get("order"), "order_id": x.get("order_id"),
+                                  "car": x.get("car", ""), "rows": [], "sum": D0, "hours": D0, "count": 0, "days": set()})
+            g["days"].add(x["day"])
+            add(g, x)
+        out = sorted(orders.values(), key=lambda g: (max(g["days"]), g["order"] or ""), reverse=True)
+        for g in out:
+            g["d1"], g["d2"] = min(g["days"]), max(g["days"])
+            g["rows"].sort(key=lambda x: x["day"], reverse=True)
+        return out
+    days: dict = {}
+    for x in rows:
+        dg = days.setdefault(x["day"], {"day": x["day"], "orders": {}, "rows": [], "sum": D0, "hours": D0, "count": 0})
+        add(dg, x)
+        og = dg["orders"].setdefault(x.get("order_id") or x.get("order"), {"order": x.get("order"), "order_id": x.get("order_id"),
+                                     "car": x.get("car", ""), "rows": [], "sum": D0, "hours": D0, "count": 0})
+        add(og, x)
+    out = sorted(days.values(), key=lambda g: g["day"], reverse=True)
+    for g in out:
+        g["orders"] = sorted(g["orders"].values(), key=lambda o: o["order"] or "", reverse=True)
+    return out
+
+
+BUILDERS = {"works": works, "parts": parts, "razbor": razbor_sales, "donors": donors,
+            "losses": lambda db, bid, d1, d2, fin: losses(db, bid, d1, d2, fin, side="sto"),
+            "rzlosses": lambda db, bid, d1, d2, fin: losses(db, bid, d1, d2, fin, side="razbor")}

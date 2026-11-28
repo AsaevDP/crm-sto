@@ -114,9 +114,11 @@ def test_two_desks_handover_and_shortage(client):
         dd = reports.directions(db, bid, date.today(), date.today())
     assert dd["sto"]["side"] >= 800 and dd["razbor"]["sales"] >= 800
     assert dd["all"]["revenue"] == dd["sto"]["revenue"] + dd["razbor"]["sales"]
-    page = client.get("/reports?tab=overview&p=day").text
+    page = client.get("/reports?tab=accounting&p=day").text   # 28.11.2026: общая таблица — в «Бухгалтерии»
     assert "СТО и разбор" in page and "Прибыль" in page
-    _as(client, "deputy")   # без прибыли
-    page = client.get("/reports?tab=overview&p=day").text
+    assert 'id="dirs"' not in client.get("/reports?tab=overview&p=day").text
+    _as(client, "deputy")   # без прибыли: третий раздел — «Итоги»
+    page = client.get("/reports?tab=accounting&p=day").text
+    assert "Итоги" in page
     assert "СТО и разбор" in page and "Прибыль" not in page.split('id="dirs"')[1].split("</section>")[0]
     client.post("/logout")

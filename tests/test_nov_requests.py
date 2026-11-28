@@ -165,8 +165,11 @@ def test_director_and_deputy_cabinets(client):
     for tab in ("overview", "quarters", "staff", "accounting"):
         r = client.get(f"/reports?tab={tab}")
         assert r.status_code == 200, tab
-    assert "Валовая прибыль" in client.get("/reports").text
-    assert client.get("/reports?period=year").status_code == 200
+    assert "Прибыль СТО" in client.get("/reports").text
+    year = client.get("/reports?period=year").text   # 28.11.2026: вкладки «Кварталы» нет — кварталы в «Годе»
+    assert "СТО по кварталам" in year and "4 квартал" in year
+    assert "СТО и разбор по кварталам" in client.get("/reports?tab=accounting&p=year").text
+    assert "Разбор по кварталам" in client.get("/reports?tab=rzoverview&p=year").text
     assert client.get("/reports?period=quarter&n=4").status_code == 200
     assert "ОТЧЁТ" in client.get("/reports/print?tab=quarters").text
     assert client.get("/reports/export.csv?tab=quarters").status_code == 200

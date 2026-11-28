@@ -113,7 +113,8 @@ def test_writeoff_and_inventory_need_director(client):
     assert _bal(it.id)["on_hand"] == 1
 
     # отчёт «Кабинет → Списания» и Excel
-    page = client.get("/reports?tab=losses&p=month").text
+    page = client.get("/reports?tab=rzlosses&p=month").text   # 28.11.2026: б/у — в разделе «Разбор»
     assert "Стеклоподъёмник (списание)" in page and "Треснул корпус" in page
-    assert client.get("/reports/export.xlsx?tab=losses&p=month").status_code == 200
+    assert "Стеклоподъёмник" not in client.get("/reports?tab=losses&p=month").text.split('class="cab-groups"')[-1]
+    assert client.get("/reports/export.xlsx?tab=rzlosses&p=month").status_code == 200
     client.post("/logout")

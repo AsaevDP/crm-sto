@@ -14,13 +14,19 @@ from ..web import Ctx, get_ctx
 
 router = APIRouter()
 # Кабинет (10.11.2026): два раздела — СТО и Разбор; у СТО отдельно «Выполненные работы» и «Проданные запчасти»
-SECTIONS = {"sto": "СТО", "razbor": "Разбор"}
+# 28.11.2026 (брат): крупный переключатель «СТО / Разбор / Бухгалтерия» — у каждого раздела свои вкладки и свои цифры;
+# общая таблица «СТО и разбор» и кассы — только в «Бухгалтерии». Вкладку «Кварталы» убрали: при периоде «Год»
+# кварталы видны в «Обзоре» и «Бухгалтерии».
+SECTIONS = {"sto": "СТО", "razbor": "Разбор", "acc": "Бухгалтерия"}
+SEC_INFO = {"sto": ("🔧", "наряды, работы, запчасти, мастера"), "razbor": ("🚗", "продажи б/у, доноры, списания"),
+            "acc": ("📒", "кассы, СТО и разбор вместе, долги")}
 TABS = {"overview": "Обзор", "works": "Выполненные работы", "parts": "Проданные запчасти", "staff": "Мастера",
-        "quarters": "Кварталы", "accounting": "Бухгалтерия", "losses": "Списания", "razbor": "Продажи б/у",
-        "donors": "Доноры"}
-TAB_SECTION = {"razbor": "razbor", "donors": "razbor"}
-# 28.11.2026 (брат): «Списания» — утверждённые списания и недостачи (склад и разбор) за период
-DOC_TABS = ("works", "parts", "razbor", "donors", "losses")   # отчёты-документы: печать с правкой и Excel
+        "losses": "Списания", "rzoverview": "Обзор", "razbor": "Продажи б/у", "donors": "Доноры",
+        "rzlosses": "Списания", "accounting": "Бухгалтерия"}
+TAB_SECTION = {"rzoverview": "razbor", "razbor": "razbor", "donors": "razbor", "rzlosses": "razbor", "accounting": "acc"}
+SEC_FIRST = {"sto": "overview", "razbor": "rzoverview", "acc": "accounting"}
+DOC_TABS = ("works", "parts", "razbor", "donors", "losses", "rzlosses")   # отчёты-документы: печать с правкой и Excel
+GROUP_TABS = ("works", "parts")   # 28.11.2026: «По дням | По нарядам», сворачиваются
 
 
 PERIOD_KINDS = ("week", "month", "quarter", "year", "custom")
@@ -42,31 +48,82 @@ def _data(ctx: Ctx, tab: str, p) -> dict:
     db, bid = ctx.db, ctx.branch.id
     fin = ctx.can("reports.finance")
     out = {"fin": fin}
-    if tab in ("overview", "accounting", "razbor", "donors"):   # 28.11.2026 (брат): итоги по направлениям СТО | Разбор | Всего
+    if tab in ("overview", "rzoverview", "accounting"):   # 28.11.2026 (брат): итоги по направлениям СТО | Разбор | Всего
         out["dirs"] = svc.directions(db, bid, p.d1, p.d2)
+    if tab in ("overview", "rzoverview", "accounting"):
+        months = svc.dir_months(db, bid, p.d1.year)
+        key = {"overview": "sto", "rzoverview": "rz", "accounting": "all"}[tab]
+        out.update(months=months, ch=svc.chart(months, (key, key + "_profit") if fin else (key,)), mkey=key)
+        if p.kind == "year":
+            out["qlist"] = svc.dir_quarters(db, bid, p.d1.year)
     if tab == "overview":
-        cur = svc.money_for(db, bid, p.d1, p.d2)
-        months = svc.by_months(db, bid, p.d1.year)
-        out.update(m=cur, months=months, funnel=svc.orders_funnel(db, bid),
-                   ch=svc.chart(months, ("revenue", "gross") if fin else ("revenue",)),
+        out.update(m=svc.money_for(db, bid, p.d1, p.d2), funnel=svc.orders_funnel(db, bid),
                    stock=svc.stock_value(db, bid), top=svc.mechanics_load(db, bid, p.d1, p.d2)[:5])
-    elif tab == "quarters":
-        out.update(qlist=svc.quarters(db, bid, p.d1.year), year=p.d1.year,
-                   ytd=svc.money_for(db, bid, date(p.d1.year, 1, 1), min(date(p.d1.year, 12, 31), date.today())))
+    elif tab == "rzoverview":
+        from ..services import cabinet as cab
+        rows = cab.donors(db, bid, p.d1, p.d2, fin).rows
+        out.update(stock=svc.stock_value(db, bid), sales=cab.razbor_sales(db, bid, p.d1, p.d2, fin),
+                   donors_top=sorted(rows, key=lambda x: -x["profit"])[:6], donors_n=len(rows))
     elif tab == "staff":
         out.update(load=svc.mechanics_load(db, bid, p.d1, p.d2))
     elif tab == "accounting":
-        out.update(m=svc.money_for(db, bid, p.d1, p.d2), debts=svc.debts(db, bid),
-                   suppliers=svc.purchases_by_supplier(db, bid, p.d1, p.d2), stock=svc.stock_value(db, bid))
+        out.update(m=svc.money_for(db, bid, p.d1, p.d2), stock=svc.stock_value(db, bid))
+        if fin:
+            out.update(debts=svc.debts(db, bid), suppliers=svc.purchases_by_supplier(db, bid, p.d1, p.d2))
     elif tab in DOC_TABS:
         from ..services import cabinet as cab
         out.update(rep=cab.BUILDERS[tab](db, bid, p.d1, p.d2, fin))
+    out["qtable"] = _qtable(tab, out)
     return out
 
 
+# Строки таблицы «по кварталам»: (подпись, вид, откуда взять). Вид: sum — итоговая строка, sub — «в т. ч.», n — штуки.
+Q_ROWS = {
+    "overview": ("СТО", [("Выручка СТО", "sum", "sto.revenue", False), ("работы", "sub", "m.works", False),
+                         ("запчасти", "sub", "m.parts", False), ("Нарядов оплачено", "n", "sto.n_orders", False),
+                         ("Зарплата СТО", "", "sto.payroll", True), ("Прибыль СТО", "sum", "sto.profit", True)]),
+    "rzoverview": ("Разбор", [("Выручка разбора", "sum", "razbor.revenue", False), ("покупателям", "sub", "razbor.sales", False),
+                              ("в наряды СТО", "sub", "razbor.internal", False), ("Вложено в машины", "", "razbor.invested", True),
+                              ("Зарплата разбора", "", "razbor.payroll", True), ("Прибыль разбора", "sum", "razbor.profit", True)]),
+    "accounting": ("СТО и разбор", [("Выручка СТО", "", "sto.revenue", False), ("Выручка разбора", "", "razbor.revenue", False),
+                                    ("Выручка всего", "sum", "all.revenue", False), ("Прибыль СТО", "", "sto.profit", True),
+                                    ("Прибыль разбора", "", "razbor.profit", True), ("Прибыль всего", "sum", "all.profit", True)]),
+}
+
+
+def _qtable(tab: str, out: dict) -> dict | None:
+    if not out.get("qlist") or tab not in Q_ROWS:
+        return None
+    title, rows = Q_ROWS[tab]
+
+    def get(d, m, path):
+        a, b = path.split(".")
+        return getattr(m, b) if a == "m" else d[a][b]
+    year_m = out.get("m")
+    res = []
+    for label, kind, path, fin_only in rows:
+        if fin_only and not out["fin"]:
+            continue
+        vals = [None if q["future"] else get(q["d"], q["m"], path) for q in out["qlist"]]
+        res.append((label, kind, vals, get(out["dirs"], year_m, path) if (year_m or not path.startswith("m.")) else sum(v for v in vals if v is not None)))
+    return {"title": title, "rows": res}
+
+
 def _tabs(ctx: Ctx, sec: str) -> dict:
-    return {k: v for k, v in TABS.items() if TAB_SECTION.get(k, "sto") == sec
-            and (k != "accounting" or ctx.can("reports.finance"))}
+    return {k: v for k, v in TABS.items() if TAB_SECTION.get(k, "sto") == sec}
+
+
+def _sections(ctx: Ctx) -> list:
+    """Крупный переключатель: (ключ, значок, название, подпись, первая вкладка). Без права «Прибыль и бухгалтерия» —
+    третий раздел называется «Итоги» (кассы и выручка СТО и разбора, без прибыли и долгов)."""
+    fin = ctx.can("reports.finance")
+    out = []
+    for k, name in SECTIONS.items():
+        ic, sub = SEC_INFO[k]
+        if k == "acc" and not fin:
+            name, sub = "Итоги", "кассы, выручка СТО и разбора вместе"
+        out.append((k, ic, name, sub, SEC_FIRST[k]))
+    return out
 
 
 def _qs(p) -> str:
@@ -75,16 +132,24 @@ def _qs(p) -> str:
 
 @router.get("/reports")
 def reports(ctx: Ctx = Depends(get_ctx), tab: str = "", sec: str = "", period: str = "month", y: int = 0, n: int = 0,
-            f: str = "", t: str = "", p: str = "", d: str = ""):
+            f: str = "", t: str = "", p: str = "", d: str = "", g: str = ""):
     ctx.need("reports.view", "reports.finance")
-    if tab not in TABS or (tab == "accounting" and not ctx.can("reports.finance")):
-        tab = "razbor" if sec == "razbor" else "overview"
+    if tab == "quarters":   # старые ссылки: вкладки «Кварталы» больше нет — кварталы в «Обзоре» за год
+        tab, p = "overview", p or "year"
+    if tab not in TABS:
+        tab = SEC_FIRST.get(sec, "overview")
     sec = TAB_SECTION.get(tab, "sto")
+    g = "wo" if g == "wo" else "day"
     p = _p(period, y, n, f, t, p, d)
     from ..services.periods import Bar
-    return ctx.render("reports/index.html", title="Кабинет", tab=tab, sec=sec, sections=SECTIONS, tabs=_tabs(ctx, sec),
-                      p=p, qs=_qs(p), bar=Bar(p, "/reports", {"tab": tab}), PAY_METHODS=PAY_METHODS, fmt_plate=osvc.fmt_plate, MONTHS=svc.MONTHS,
-                      DOC_TABS=DOC_TABS, **_data(ctx, tab, p))
+    data = _data(ctx, tab, p)
+    if tab in GROUP_TABS:
+        from ..services import cabinet as cab
+        data["groups_view"] = cab.grouped(data["rep"].rows, g)
+    return ctx.render("reports/index.html", title="Кабинет", tab=tab, sec=sec, sections=_sections(ctx), tabs=_tabs(ctx, sec),
+                      p=p, qs=_qs(p), bar=Bar(p, "/reports", {"tab": tab, **({"g": g} if tab in GROUP_TABS else {})}),
+                      PAY_METHODS=PAY_METHODS, fmt_plate=osvc.fmt_plate, MONTHS=svc.MONTHS,
+                      DOC_TABS=DOC_TABS, GROUP_TABS=GROUP_TABS, g=g, **data)
 
 
 @router.get("/reports/doc")
