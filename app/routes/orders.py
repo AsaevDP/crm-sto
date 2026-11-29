@@ -520,7 +520,7 @@ def order_view(order_id: str, ctx: Ctx = Depends(get_ctx)):
             brd = wash_svc.board(db, ctx.branch.id)
             c = next((c for c in brd["queue"] + brd["doing"] if c.o.id == wo.id), None)
             on_wash = {"pos": c.pos if c and c.stage == "queue" else 0,
-                       "who": ", ".join(u.short_name for u in c.who) if c and c.stage == "doing" else ""}
+                       "who": ", ".join(u.short_name for u in (c.working or c.who)) if c and c.stage == "doing" else ""}
     # 22.11.2026: новая проблема во время ремонта (мастера продолжают согласованное) и что ещё не заказано у поставщика
     ap_round = svc.approve_round(db, wo)
     ap_fresh = [p for p in parts if p.status not in PART_OFF and (

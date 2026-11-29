@@ -104,6 +104,9 @@ class Car:
     asked: object = None             # запрос мойщика «Изменить очередь», ждёт менеджера
     kinds: dict = field(default_factory=dict)    # id работы → "wash" / "detail" (по услуге прайса), 20.11.2026
     owner_role: str = ""             # должность того, кто взял машину (o.mechanic_id)
+    working: list = field(default_factory=list)  # 29.11.2026: кто сейчас моет (услуга начата / на паузе)
+    done_by: list = field(default_factory=list)  # 29.11.2026: что уже сделано: [(услуга, человек)]
+    todo_by: list = field(default_factory=list)  # 29.11.2026: что ещё не сделано: [(услуга, кому назначено / None)]
 
 
 # 20.11.2026 (брат): мойщик и детейлер — разные рабочие места. Услуга без исполнителя достаётся тому, чей это вид:
@@ -139,16 +142,23 @@ def free_works(c: "Car", user) -> list:
 def _stage(o: WorkOrder, works) -> str:
     if o.status in ("ready", "paid") or (works and all(w.status == "done" for w in works)):
         return "done"
-    if any(w.status in ("doing", "paused", "done") for w in works):
+    # 29.11.2026 (брат, наряд 118): «Моют» — только когда кто-то сейчас с машиной работает (услуга начата или на
+    # паузе). Часть сделана (химчистка), а следующую услугу (мойку) ещё никто не начал — машина снова в очереди
+    # (раньше висела в «Моют», будто её моют другие, хотя с ней никто не работал)
+    if any(w.status in ("doing", "paused") for w in works):
         return "doing"
     return "queue"
 
 
 def _sort_key(c: "Car"):
     """Порядок очереди: как расставил менеджер (queue_rank); остальные — сначала те, что можно мыть, по времени
-    ожидания; машины, которые мыть пока нельзя, — в конце."""
+    ожидания; машины, которые мыть пока нельзя, — в конце. 29.11.2026: начатая (часть услуг сделана) — первой среди
+    тех, что можно мыть: машина уже на мойке, осталось доделать."""
     o = c.o
-    return (o.queue_rank if o.queue_rank is not None else 10 ** 9, 1 if c.blocked else 0, c.since or o.created_at)
+    # начатая и не серая, место менеджер ещё не ставил — впереди всех (менеджер может сдвинуть, тогда у неё свой номер)
+    started = bool(c.done_by) and not c.blocked
+    rank = o.queue_rank if o.queue_rank is not None else (-1 if started else 10 ** 9)
+    return (rank, 1 if c.blocked else 0, 0 if started else 1, c.since or o.created_at)
 
 
 # Почему машину с ремонта мыть пока нельзя (19.11.2026, брат: серая в очереди, мойщик её не берёт)
@@ -241,9 +251,14 @@ def board(db: Session, branch_id) -> dict:
                 kinds={w.id: svc_kind.get(w.wash_service_id, "")
                        or ROLE_KIND.get(_role(people.get(w.mechanic_id)) if w.mechanic_id in people else "", "") for w in ws},
                 owner_role=_role(people.get(o.mechanic_id)) if o.mechanic_id in people else "")
+        # 29.11.2026: кто моет сейчас и что уже сделано (подпись карточки: «моет …», «✓ Химчистка салона — Захарченко»)
+        doer = lambda w: people.get(w.mechanic_id or o.mechanic_id)
+        c.working = list(dict.fromkeys(u for w in ws if w.status in ("doing", "paused") for u in [doer(w)] if u))
+        c.done_by = [(w.name, doer(w)) for w in ws if w.status == "done"]
+        c.todo_by = [(w.name, doer(w)) for w in ws if w.status == "todo"]
         if rep:
             oth = others.get(o.id, [])
-            c.blocked = _blocked(db, o, ws, oth) if stage == "queue" else ""
+            c.blocked = _blocked(db, o, [w for w in ws if w.status != "done"], oth) if stage == "queue" else ""
             c.since = max([w.done_at for w in oth if w.done_at] + [min(w.created_at for w in ws)])
         else:
             c.since = o.created_at
@@ -291,7 +306,8 @@ def board(db: Session, branch_id) -> dict:
         if c.blocked:
             continue   # мыть пока нельзя — время не считаем, дорожку не занимает
         starts, ends = [], []
-        for k, m in sorted(parts_of(c, False).items(), key=lambda kv: kv[0] != "wash"):   # сначала мойка, потом детейлинг
+        # сначала мойка, потом детейлинг; 29.11.2026: начатая машина — только оставшиеся услуги
+        for k, m in sorted(parts_of(c, True).items(), key=lambda kv: kv[0] != "wash"):
             s, e = book(k, max(ends) if ends else t, m)
             starts.append(s)
             ends.append(e)

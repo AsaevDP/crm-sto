@@ -204,8 +204,14 @@ def test_detailer_next_on_car_already_washing(client):
         db.add(WoWork(work_order_id=wo.id, name="Полировка кузова", mechanic_id=detail.id, pricing="fixed", rate=4000,
                       qty=1, price=4000, branch_id=wo.branch_id))
         db.commit()
-        c = next(c for c in wsvc.board(db, wo.branch_id)["doing"] if c.o.id == wo.id)
-        assert not wsvc.busy_with(c, detail)
+        # 29.11.2026 (брат, наряд 118): с машиной сейчас никто не работает — она в очереди (не в «Моют»), первой
+        # среди тех, что можно мыть, с пометкой, что мойка уже сделана
+        brd = wsvc.board(db, wo.branch_id)
+        assert all(c.o.id != wo.id for c in brd["doing"])
+        c = next(c for c in brd["queue"] if c.o.id == wo.id)
+        assert not wsvc.busy_with(c, detail) and c.done_by and not c.working
+        ok = [x for x in brd["queue"] if not x.blocked and x.o.queue_rank is None]
+        assert ok and ok[0].done_by, "начатая машина — первой среди тех, что можно мыть"
     login(client, "detail", "detail123")
     with SessionLocal() as db:
         nxt = wsvc.next_for(db, wo.branch_id, _user("detail"))
