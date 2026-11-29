@@ -64,7 +64,12 @@ def test_tool_after_close(client):
     b = _tools_badges(client)
     assert _late(b, "red") == before_red - 1
     assert any(x["c"] == "orange" and "сдаёте" in x["t"] for x in b)          # 🟠 до «Принял»
-    assert "ret-wait-late" in client.get(f"/tools/staff/{me.id}").text
+    page = client.get(f"/tools/staff/{me.id}").text
+    assert "ret-wait-late" in page
+    # 30.11.2026 (брат): «Сдаю» нажата — карточка оранжевая «Сдаёте — ждёт кладовщика», не красная «сдайте»
+    assert "Сдаёте инструмент — ждёт кладовщика" in page and "rim rim-orange tl-late-note" in page
+    if before_red == 1:
+        assert "Наряд закрыт — сдайте инструмент" not in page
     client.post("/logout")
 
     # менеджер наряда и директор видят «не сдали»; блок в «Инструменте»

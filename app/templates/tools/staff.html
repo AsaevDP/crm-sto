@@ -13,12 +13,21 @@
   </div>
 </header>
 {# 24.11.2026 (брат): наряд закрыт, а общий инструмент не сдан — только уведомление; у такого инструмента «Сдаю» красная #}
-{% set n_late = temp|selectattr("id", "in", late_ids)|list|length %}
+{# 30.11.2026 (брат): «Сдаю» уже нажата — это не «сдайте», а «сдаёте — ждёт кладовщика» (оранжевая, как кружок) #}
+{% set late_all = temp|selectattr("id", "in", late_ids)|list %}
+{% set n_late = late_all|rejectattr("id", "in", returning)|list|length %}
+{% set n_ret = late_all|length - n_late %}
 {% if n_late %}
 <div class="card compact rim rim-red tl-late-note" id="late">
   <div class="headline">🔧 Наряд закрыт — сдайте инструмент</div>
   <p class="subhead" style="margin:4px 0 0">{{ "Инструмент нужно сдать" if is_me else "Нужно сдать" }} кладовщику в чистом и исправном виде.
     Не сдано: {{ n_late }} шт{% if is_me %} — нажмите красную «Сдаю» и отнесите к окошку{% endif %}.</p>
+</div>
+{% endif %}
+{% if n_ret %}
+<div class="card compact rim rim-orange tl-late-note"{% if not n_late %} id="late"{% endif %}>
+  <div class="headline">🔧 Сдаёте инструмент — ждёт кладовщика</div>
+  <p class="subhead" style="margin:4px 0 0">«Сдаю» нажата: {{ n_ret }} шт. Кладовщик примет у окошка и нажмёт «Принял».</p>
 </div>
 {% endif %}
 <div class="cl-grid fill tools-grid">

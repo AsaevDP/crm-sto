@@ -54,6 +54,15 @@ def test_queue_switch_has_badge_slots(client):
         assert 'data-qsw="orders"' in html and 'data-qsw="queue"' in html and html.count('class="mq-sw-n"') == 2
 
 
+def test_boss_partsman_drafts_lead_to_todo(client):
+    """30.11.2026 (брат): «черновики запчастиста» у директора — в «Заказы запчастистов → Заказать», плитка = кружок."""
+    _as(client, "director")
+    page = client.get("/purchases/by-partsman?st=todo").text
+    assert "Заказать" in page and 'class="ptile' in page
+    assert "/my-orders/wo/" not in page   # руководство только смотрит — «Открыть заказ» запчастиста не показываем
+    assert "Ждём" in client.get("/purchases/by-partsman").text   # раздел открывается, как раньше, на «Ждём»
+
+
 def _diag_badge(c):
     return [x for x in c.get("/api/notify").json()["badges"].get("/orders", []) if "диагностика" in x["t"]]
 

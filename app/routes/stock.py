@@ -709,6 +709,8 @@ def _board_render(ctx: Ctx, template_mode: str, ps: list, st: str, d: str, draft
         st = "todo" if drafts and any(p.status == "draft" for p in ps) else "wait"
     day = _date(d)
     groups, counts, tabs = _wo_board(ctx, ps, st, day, drafts)
+    if extra.get("todo_n") is not None and "todo" in counts:   # 30.11.2026: руководству «Заказать» — машин, как кружок
+        counts["todo"] = extra["todo_n"]
     locations = ctx.db.scalars(select(Location).where(Location.branch_id == ctx.branch.id)
                                .order_by(Location.rack, Location.shelf, Location.place)).all()
     back = str(ctx.request.url.path) + (f"?{ctx.request.url.query}" if ctx.request.url.query else "")
@@ -716,7 +718,8 @@ def _board_render(ctx: Ctx, template_mode: str, ps: list, st: str, d: str, draft
     sup_list = sorted({s.name.strip().lower(): s for s in reversed(sups)}.values(), key=lambda s: s.name.lower())
     return ctx.render("stock/by_partsman.html", st=st, TABS=tabs, counts=counts, groups=groups, locations=locations,
                       back=back, day=day, today=_d.today(), mode=template_mode, suppliers=sup_list,
-                      can_recv=ctx.can("stock.receive") and template_mode == "all", can_order=ctx.can("purchases.manage"),
+                      can_recv=ctx.can("stock.receive") and template_mode == "all",
+                      can_order=ctx.can("purchases.manage") and template_mode == "mine",   # 30.11: руководство «Заказать» только смотрит
                       loc_label=svc.location_label, fmt_plate=osvc.fmt_plate, cost_ok=ctx.can("prices.view_purchase"), **extra)
 
 
@@ -765,8 +768,25 @@ def orders_by_partsman(ctx: Ctx = Depends(get_ctx), u: str = "", st: str = "", d
         raise Forbidden()
     ps = [p for p in allp if not who or p.created_by == who.id]
     all_n = _wo_board(ctx, allp, "__count__")[1][st_]
-    return _board_render(ctx, "all", ps, st, d, False, title="Заказы запчастистов", who=who, u=u, tiles=tiles, me_tile=me_tile,
-                         all_n=all_n, st_word=BP_TABS[st_][0].lower())
+    # 30.11.2026 (брат): директору, заму, админу — ещё вкладка «Заказать»: черновики запчастистов под наряды (только
+    # посмотреть). Туда ведёт их кружок «для сведения» «черновики под наряды»; число на плитке — машин, как у кружка.
+    boss = ctx.user.role.code in ("admin", "director", "deputy")
+    if boss:
+        st = st or "wait"   # открыть раздел — как раньше, «Ждём»; «Заказать» — по плитке / кружку
+        drafts_ = db.scalars(select(Purchase).where(Purchase.branch_id == ctx.branch.id, Purchase.status == "draft",
+                                                    Purchase.kind != "chem", Purchase.work_order_id.is_not(None))
+                             .order_by(Purchase.created_at)).all()
+        ps += [p for p in drafts_ if not who or p.created_by == who.id]
+        if st in ("todo", "draft"):
+            st_word = MY_TABS["todo"][0].lower()
+            all_n = len(svc.draft_waits(db, ctx.branch.id))
+            tiles = [{"u": t["u"], "n": len(svc.draft_waits(db, ctx.branch.id, t["u"].id))} for t in tiles]
+            return _board_render(ctx, "all", ps, st, d, True, title="Заказы запчастистов", who=who, u=u, tiles=tiles,
+                                 me_tile=None, all_n=all_n, st_word=st_word,
+                                 todo_n=len(svc.draft_waits(db, ctx.branch.id, who.id if who else None)))
+    return _board_render(ctx, "all", ps, st, d, boss, title="Заказы запчастистов", who=who, u=u, tiles=tiles, me_tile=me_tile,
+                         all_n=all_n, st_word=BP_TABS[st_][0].lower(),
+                         todo_n=len(svc.draft_waits(db, ctx.branch.id, who.id if who else None)) if boss else None)
 
 
 @router.post("/purchases/new")

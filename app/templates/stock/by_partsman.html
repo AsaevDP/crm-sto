@@ -67,10 +67,11 @@
         {% if g.v %}<span class="ov-plate">{{ fmt_plate(g.v.plate) }}</span>{% endif %}
         <span class="caption">· наряд {{ g.wo.number }}{% if g.manager %} · менеджер {{ g.manager.short_name }}{% endif %}</span>
       {% else %}На склад <span class="caption">· без наряда</span>{% endif %}
+      {% if g.buyers and mode == "all" %}<span class="caption">· заказывает {{ g.buyers|join(", ") }}</span>{% endif %}
       {% if g.nosup %}<span class="caption" style="color:var(--orange)">· без поставщика: {{ g.nosup }}</span>{% endif %}</span>
     <span class="ov-actions">
       <span class="caption nowrap" title="Когда менеджер согласовал">согласовано {{ g.when.astimezone().strftime("%d.%m %H:%M") }}</span>
-      {% if g.wo %}<a class="btn btn-sm btn-gray" href="/my-orders/wo/{{ g.wo.id }}">Открыть заказ</a>{% endif %}
+      {% if g.wo and mode == "mine" %}<a class="btn btn-sm btn-gray" href="/my-orders/wo/{{ g.wo.id }}">Открыть заказ</a>{% endif %}
       {% if g.wo and can_order and not g.nosup %}
       <form method="post" action="/my-orders/wo/{{ g.wo.id }}/ordered" style="margin:0"><input type="hidden" name="back" value="{{ back }}">
         <button class="btn btn-sm">✓ Заказал всё · {{ g.n }}</button></form>{% endif %}

@@ -232,6 +232,11 @@ def _add_watch(ctx, out: "_Out", items: list[dict]) -> None:
             link, tile = href, []   # экран сотрудника закрыт — ведём в пункт меню, его плиток там нет
         if href in _CLOSED_FOR and not ctx.can(*_CLOSED_FOR[href]):
             continue   # сам раздел у руководителя закрыт («Зарплата сотрудников» без доступа) — кружок некуда вести
+        # 30.11.2026 (брат): черновики запчастиста — руководителю в его экран с этими черновиками (раньше — в свои
+        # «Мои заказы» / просто пункт меню, где плитка 0 или её нет)
+        if a["t"].startswith("черновики под наряды") and href != "/my-orders":
+            link, tile = {"/purchases/by-partsman": ("/purchases/by-partsman?st=todo", ["Заказать"]),
+                          "/purchases": ("/purchases?tab=draft", ["Черновики"])}.get(href, (link, tile))
         wo = a["wo_set"]
         blk = a["blk"]
         if len(wo) == 1 and blk:
@@ -800,8 +805,11 @@ def _compute(ctx, out: "_Out") -> "_Out":
         rows = ssvc.partsman_lines(db, bid, me.id, days=1)
         _add(out, "/my-orders", "red", sum(1 for r in rows if r["late"]), "опаздывают", "/my-orders?st=late", tile=['Опаздывают'])
         # 12.11.2026: черновик под наряд не отправлен поставщику — в наряде это «в черновике», кладовщик ждёт
-        _add(out, "/my-orders", "orange", len(ssvc.draft_waits(db, bid, me.id)), "черновики под наряды — нажмите «✓ Заказал»",
-             "/my-orders?st=todo", tile=['Заказать'])   # 22.11.2026: вкладка «Заказать» = st=todo (st=draft такой вкладки нет)
+        # 30.11.2026 (брат): wo — машины с черновиками: руководству кружок «для сведения» = число машин у всех
+        # запчастистов, как плитка «Заказать» в «Заказах запчастистов»
+        dw = ssvc.draft_waits(db, bid, me.id)
+        _add(out, "/my-orders", "orange", len(dw), "черновики под наряды — нажмите «✓ Заказал»",
+             "/my-orders?st=todo", tile=['Заказать'], wo=[d["wo"].id for d in dw])   # 22.11.2026: вкладка «Заказать» = st=todo
         # 18.11.2026 (брат): «приняты на склад сегодня» — только для сведения, цифру убрали
 
     # ---------- Разбор: выдача и отправка ----------
