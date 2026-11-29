@@ -18,6 +18,10 @@
 {# 19.11.2026 (брат): менеджер расставляет очередь (↑ ↓ «Первой» «В конец»), машины с ремонта — в той же очереди;
    мойщик просит поставить машину первой → красная плитка «Изменить очередь», «Согласен» / «Отказать». #}
 {% macro mgr_acts(c, n) %}
+  {# 29.11.2026 (брат): место в очереди ставит менеджер, который ведёт наряд (директор, зам, админ — любую) #}
+  {% if not can_place(c.o) %}<span class="caption">место ставит {{ mgr_name(c.o) or "менеджер наряда" }}</span>
+  {% elif c.pending %}<a class="btn btn-sm" href="/wash?tab=place#q{{ c.o.id }}">Поставить в очередь</a>
+  {% else %}
   {% if c.asked %}
   <form method="post" action="/wash/asks/{{ c.asked.id }}" class="one-shot"><input type="hidden" name="ok" value="1"><input type="hidden" name="back" value="/wash?tab={{ tab }}#q{{ c.o.id }}"><button class="btn btn-sm">✓ Согласен — первой</button></form>
   <form method="post" action="/wash/asks/{{ c.asked.id }}" class="ask-no"><input type="hidden" name="answer"><input type="hidden" name="back" value="/wash?tab={{ tab }}#q{{ c.o.id }}"><button class="btn btn-sm btn-gray">Отказать</button></form>
@@ -34,11 +38,39 @@
   {% if c.repair and (c.o.wash_now or c.blocked.startswith("идёт ремонт")) %}
   <form method="post" action="/wash/{{ c.o.id }}/wash-now" class="one-shot"><button class="btn btn-sm btn-gray" title="{{ 'Ждать, пока слесари закончат' if c.o.wash_now else 'Мыть, не дожидаясь слесарей' }}">{{ "Мыть после ремонта" if c.o.wash_now else "Можно мыть сейчас" }}</button></form>
   {% endif %}
+  {% endif %}
 {% endmacro %}
+
+{# 29.11.2026 (брат): «Поставить в очередь» — после смежных работ место решает менеджер наряда #}
+{% macro place_acts(c) %}
+  {% if can_place(c.o) %}
+  <form method="post" action="/wash/{{ c.o.id }}/move" class="one-shot"><input type="hidden" name="where" value="last"><input type="hidden" name="back" value="place"><button class="btn btn-sm">В конец очереди</button></form>
+  <form method="post" action="/wash/{{ c.o.id }}/move" class="one-shot"><input type="hidden" name="where" value="first"><input type="hidden" name="back" value="place"><button class="btn btn-sm btn-gray">Первой</button></form>
+  {% if ready_q %}
+  <form method="post" action="/wash/{{ c.o.id }}/move" class="wq-after"><input type="hidden" name="back" value="place">
+    <select name="where" class="field field-sm" aria-label="Выбрать место">
+      {% for x in ready_q %}<option value="after:{{ x.o.id }}">после №{{ loop.index }} · {{ x.v.make if x.v else "" }} {{ x.v.model if x.v else "" }}{% if mgr_name(x.o) %} · {{ mgr_name(x.o) }}{% endif %}</option>{% endfor %}
+    </select><button class="btn btn-sm btn-gray">Поставить</button></form>
+  {% endif %}
+  {% else %}<span class="caption">решает {{ mgr_name(c.o) or "менеджер наряда" }}</span>{% endif %}
+{% endmacro %}
+
+{% if warn %}
+<div class="card compact rim rim-orange wq-warn" id="cf">
+  <b>Вы ставите {{ warn.car }} перед чужими машинами:</b>
+  {% for j in warn.jump %}<div class="kv"><span>{{ j.car }}</span><b class="caption">ведёт {{ j.mgr.full_name if j.mgr else "—" }}</b></div>{% endfor %}
+  <p class="caption" style="margin:4px 0 8px">Договоритесь с менеджером устно. Поставите — ему придёт сообщение, что его машину обогнали.</p>
+  <div class="wq-acts">
+    <form method="post" action="/wash/{{ warn.wo.id }}/move" class="one-shot"><input type="hidden" name="where" value="{{ warn.where }}"><input type="hidden" name="confirm" value="1"><input type="hidden" name="back" value="{{ tab }}"><button class="btn btn-sm">Да, поставить перед {{ "ней" if warn.jump|length == 1 else "ними" }}</button></form>
+    <form method="post" action="/wash/{{ warn.wo.id }}/move" class="one-shot"><input type="hidden" name="where" value="after:{{ warn.jump[0].o.id }}"><input type="hidden" name="confirm" value="1"><input type="hidden" name="back" value="{{ tab }}"><button class="btn btn-sm btn-gray">Нет — сразу после {{ warn.jump[0].car }}</button></form>
+  </div>
+</div>
+{% endif %}
 
 {% set T = [] %}
 {% if q_ok %}
 {% set _ = T.append({"t": "Очередь", "n": brd.queue|length, "c": "blue", "s": "моют: " ~ brd.doing|length ~ " · готовы: " ~ brd.done|length, "href": "/wash?tab=now", "on": tab == "now"}) %}
+{% set _ = T.append({"t": "Поставить в очередь", "n": mine_pend|length, "c": "red" if mine_pend else "gray", "s": "после смежных работ" if mine_pend else ("ждут других менеджеров: " ~ pend|length if pend else "решать нечего"), "href": "/wash?tab=place", "on": tab == "place", "zero": not mine_pend}) %}
 {% set _ = T.append({"t": "Изменить очередь", "n": qasks|length, "c": "red" if qasks else "gray", "s": "просит мойщик", "href": "/wash?tab=asksq", "on": tab == "asksq", "zero": not qasks}) %}
 {% endif %}
 {% set _ = T.append({"t": "Химия", "n": items|length, "c": "purple", "s": "позиций на складе", "href": "/wash?tab=chem", "on": tab == "chem"}) %}
@@ -83,6 +115,17 @@
   {% endfor %}
 </div>
 {% endif %}
+{% elif tab == "place" %}
+{# 29.11.2026 (брат): машина после смежных работ (ремонт закончен, детейлинг → мойка, мойка → полировка) сама в очередь
+   не встаёт — менеджер, который ведёт наряд, ставит её: в конец, первой или после выбранной машины #}
+<div class="group-title">Поставить в очередь · {{ pend|length }}</div>
+<p class="footnote wq-hint">Пока место не выбрано, машина в очереди серая — мойщик её не берёт. Ставьте честно: кто дольше ждёт — раньше.
+  Обгоняете машину другого менеджера — договоритесь с ним, ему придёт сообщение.</p>
+<div class="wq-list wq-narrow">
+  {% for c in pend %}
+  {% call qcard(c, "queue") %}<span class="caption wq-pend-why">{{ c.o.wash_pending_why or "Готова к мойке" }} · ждёт решения с {{ c.o.wash_pending_at.astimezone().strftime("%H:%M") }}{% if mgr_name(c.o) %} · ведёт {{ mgr_name(c.o) }}{% endif %}</span>{{ place_acts(c) }}{% endcall %}
+  {% else %}<div class="card compact"><p class="footnote" style="margin:0">Решать нечего — все машины в очереди на своих местах. <a href="/wash?tab=now">К очереди →</a></p></div>{% endfor %}
+</div>
 {% elif tab == "asksq" %}
 {# 19.11.2026: мойщик просит поставить машину первой — «Согласен» / «Отказать» (с причиной) #}
 <div class="group-title">Мойщик просит изменить очередь · {{ qasks|length }}</div>

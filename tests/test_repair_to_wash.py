@@ -31,7 +31,26 @@ def test_repair_done_goes_to_wash(client):
         o = db.get(WorkOrder, wo.id)
         assert o.status == "work" and o.lift_id is None                       # пост свободен
         kinds = {(n.user_id, n.kind) for n in db.scalars(select(Notification).where(Notification.work_order_id == wo.id))}
-        assert (irina.id, "to_wash") in kinds and (moyka.id, "wash_go") in kinds
+        pending = o.wash_pending_at is not None
+    # 29.11.2026 (брат): в очереди есть кого мыть — место ставит менеджер наряда (🔴 «поставьте в очередь»), мойщику пока
+    # ничего; очередь пустая — машина встаёт сама, менеджеру — для сведения
+    if pending:
+        assert (irina.id, "wash_place") in kinds and (moyka.id, "wash_go") not in kinds
+        with SessionLocal() as db:
+            c = next(c for c in wsvc.board(db, wo.branch_id)["queue"] if c.o.id == wo.id)
+            assert c.blocked == wsvc.PENDING_WHY and c.pending                # серая — мойщик не берёт
+        client.post("/logout")
+        login(client, "irina", "irina123")
+        assert "машина готова к мойке — поставьте в очередь" in str(client.get("/api/notify").json()["badges"].get("/wash", []))
+        assert "Поставить в очередь" in client.get("/wash?tab=place").text
+        client.post(f"/wash/{wo.id}/move", data={"where": "last", "back": "place"})
+        client.post("/logout")
+        login(client, "andrey", "andrey123")
+    with SessionLocal() as db:
+        o = db.get(WorkOrder, wo.id)
+        assert o.wash_pending_at is None
+        kinds = {(n.user_id, n.kind) for n in db.scalars(select(Notification).where(Notification.work_order_id == wo.id))}
+        assert (moyka.id, "wash_go") in kinds
         q = [c.o.id for c in wsvc.board(db, o.branch_id)["queue"]]
         assert q.index(wo.id) < q.index(grey.id)                              # перед серой
     page = client.get("/orders?tab=mydone").text

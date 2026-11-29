@@ -19,7 +19,7 @@ GROUPS = {
     "people": ("Передачи и доступы", {"handover", "access_req", "access_ok", "access_no", "client_req", "client_ok",
                                       "client_no", "reopen_req", "reopen_no", "self_decided", "payroll_req", "payroll_ok",
                                       "payroll_no", "wash_queue", "wash_queue_ok", "wash_queue_no", "to_wash", "wash_go",
-                                      "arrived"}),
+                                      "arrived", "wash_place", "wash_jump", "wash_placed"}),
 }
 CLOSED = ("closed", "cancel", "cancelled")
 
@@ -109,6 +109,8 @@ def is_done(db: Session, n: Notification, user) -> bool:
     if k in ("to_wash", "wash_go"):   # 20.11.2026: машина с ремонта ждёт мойки — пока мойку не сделали
         from ..models import WoWork
         return wo is None or not _count(db, select(WoWork.id).where(WoWork.work_order_id == wid, WoWork.status != "done"))
+    if k == "wash_place":   # 29.11.2026: машина готова к мойке — пока ведущий менеджер не поставил её в очередь
+        return wo is None or wo.wash_pending_at is None
     if k == "wash_queue":
         from ..models import WashQueueRequest
         return not _count(db, select(WashQueueRequest.id).where(WashQueueRequest.work_order_id == wid,

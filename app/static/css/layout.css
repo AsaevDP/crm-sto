@@ -3416,3 +3416,4 @@ details.vh:first-of-type { border-top: 0; }
 .cab-doc th { white-space: nowrap; font-size: 11px; }
 .cab-doc td, .cab-doc th { padding-left: 8px; padding-right: 8px; }
 .cab-doc td.num { white-space: nowrap; }
+.wq-pend-why { flex: 1 1 100%; } .wq-after { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 0; } .wq-after .field { max-width: 100%; } .wq-warn { margin: 0 0 12px; max-width: 760px; }

@@ -66,6 +66,11 @@ def test_repair_cars_in_one_queue_blocked_until_ready(client):
     login(client, "irina", "irina123")
     assert "Можно мыть сейчас" in client.get("/wash?tab=now").text
     client.post(f"/wash/{wo.id}/wash-now")
+    # 29.11.2026 (брат): в очереди есть кого мыть — сначала менеджер выбирает место («Поставить в очередь»)
+    with SessionLocal() as db:
+        pend = db.get(WorkOrder, wo.id).wash_pending_at is not None
+    if pend:
+        client.post(f"/wash/{wo.id}/move", data={"where": "last", "back": "place", "confirm": "1"})
     with SessionLocal() as db:
         c = next(c for c in _queue(db, wo.branch_id) if c.o.id == wo.id)
         assert c.blocked == "" and c.eta_start
@@ -92,10 +97,12 @@ def test_manager_orders_queue_and_washer_takes_only_first(client):
         q = [c.o.id for c in _queue(db, a.branch_id)]
         assert q[0] == f.id and q.index(a.id) < q.index(b.id)
     # «В конец», «↓», «Первой»
-    client.post(f"/wash/{f.id}/move", data={"where": "last"})
-    client.post(f"/wash/{b.id}/move", data={"where": "first"})
+    # confirm=1: в общей базе могут стоять машины другого менеджера — обгон чужой подтверждаем (29.11.2026)
+    client.post(f"/wash/{f.id}/move", data={"where": "last", "confirm": "1"})
+    client.post(f"/wash/{b.id}/move", data={"where": "first", "confirm": "1"})
     with SessionLocal() as db:
-        q = [c.o.id for c in _queue(db, a.branch_id)]
+        # 29.11.2026: «В конец» — в конец тех, кого можно мыть; серые (мыть пока нельзя) остаются после
+        q = [c.o.id for c in _queue(db, a.branch_id) if not c.blocked]
         assert q[0] == b.id and q[-1] == f.id
     client.post(f"/wash/{b.id}/move", data={"where": "down"})
     with SessionLocal() as db:

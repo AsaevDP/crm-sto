@@ -169,6 +169,11 @@ class WorkOrder(Entity):
     # 19.11.2026 (брат): одна очередь мойки — и быстрая мойка, и машины с ремонта. Машина с ремонта ждёт, пока слесари
     # закончат; менеджер может разрешить мыть раньше («Можно мыть сейчас») — wash_now.
     wash_now: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # 29.11.2026 (брат): после смежных работ (ремонт закончен; детейлинг → мойка; мойка → полировка) машина сама в очередь
+    # мойки не встаёт — место решает менеджер, который ведёт наряд. wash_pending_at — с какого времени ждёт его решения
+    # (пусто — решено / не нужно); wash_pending_why — что закончили («Ремонт закончен», «Химчистка салона — Захарченко»).
+    wash_pending_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    wash_pending_why: Mapped[str | None] = mapped_column(String(200), default="", server_default="", nullable=True)
     # Ячейка ключей (18.11.2026): номер крючка 1…N в шкафу у каждого рабочего места; 0 — «Без ячейки» (все были заняты),
     # пусто — наряд из времени до ячеек. Вручную не меняется (services/keys.py)
     key_slot: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)

@@ -75,7 +75,7 @@ def queue_ok(ctx: Ctx) -> bool:
 
 
 @router.get("/wash")
-def wash(ctx: Ctx = Depends(get_ctx), tab: str = ""):
+def wash(ctx: Ctx = Depends(get_ctx), tab: str = "", cf: str = "", w: str = ""):
     ctx.need("wash.view")
     db, bid = ctx.db, ctx.branch.id
     q_ok, buy_ok = queue_ok(ctx), ctx.can("wash.buy")
@@ -87,7 +87,24 @@ def wash(ctx: Ctx = Depends(get_ctx), tab: str = ""):
     asks = csvc.requests(db, bid, "new")
     chem_p = db.scalars(select(Purchase).where(Purchase.branch_id == bid, Purchase.kind == "chem")
                         .order_by(Purchase.created_at.desc()).limit(100)).all()
-    tabs = (("now", "asksq") if q_ok else ()) + ("chem", "asks") + (("buy",) if buy_ok else ())
+    tabs = (("now", "place", "asksq") if q_ok else ()) + ("chem", "asks") + (("buy",) if buy_ok else ())
+    # 29.11.2026 (брат): «Поставить в очередь» — машины после смежных работ ждут решения менеджера наряда
+    # (свои — сверху; чужие видны, решает их менеджер; директор / зам / админ — любые)
+    pend = sorted([c for c in brd["queue"] if c.pending],
+                  key=lambda c: (0 if wsvc.can_place(ctx.user, c.o) else 1, c.o.wash_pending_at))
+    mine_pend = [c for c in pend if c.o.manager_id == ctx.user.id or ctx.user.role.code in wsvc.BOSSES]
+    if tab == "" and mine_pend and q_ok:
+        tab = "place"
+    # предупреждение «обгоняете чужую машину» (после нажатия «Первой» / «↑» / «Поставить после …»)
+    warn = None
+    if cf and w and q_ok:
+        cwo = db.get(WorkOrder, _uuid_or_none(cf)) if _uuid_or_none(cf) else None
+        if cwo and cwo.branch_id == bid and wsvc.can_place(ctx.user, cwo):
+            jump = wsvc.overtaken(db, bid, cwo, w)
+            if jump:
+                people_ = {u.id: u for u in db.scalars(select(User).where(User.branch_id == bid))}
+                warn = {"wo": cwo, "where": w, "car": wsvc._car_text(db, cwo),
+                        "jump": [{"o": o, "car": wsvc._car_text(db, o), "mgr": people_.get(o.manager_id)} for o in jump]}
     if tab not in tabs:
         tab = tabs[0]
     # 25.11.2026 (брат): «Заканчивается» — по норме «Всегда в наличии» (ниже нормы и не заказано); без нормы — ≤ 2
@@ -96,6 +113,9 @@ def wash(ctx: Ctx = Depends(get_ctx), tab: str = ""):
     low = [x for x in items if x["low"]]
     data = dict(tab=tab, q_ok=q_ok, buy_ok=buy_ok, cars=cars, items=items, asks=asks, low=low, WASH_ST=WASH_ST, fmt_plate=osvc.fmt_plate,
                 brd=brd, fmt_min=wsvc.fmt_min, CLASSES=wsvc.CLASSES, now=now(), qasks=wsvc.open_asks(db, bid, brd),
+                pend=pend, mine_pend=mine_pend, warn=warn, can_place=lambda o: wsvc.can_place(ctx.user, o),
+                ready_q=[c for c in brd["queue"] if not c.blocked],
+                mgr_name=lambda o: (db.get(User, o.manager_id).short_name if o.manager_id and db.get(User, o.manager_id) else ""),
                 n_open=sum(1 for p in chem_p if p.status != "arrived"),
                 supplier_list=db.scalars(select(Supplier).where(Supplier.branch_id == bid).order_by(Supplier.name)).all())
     if tab == "chem":
@@ -374,20 +394,33 @@ def _queue_order(ctx: Ctx, order_id: str) -> WorkOrder:
 
 
 @router.post("/wash/{order_id}/move")
-def wash_move(order_id: str, ctx: Ctx = Depends(get_ctx), where: str = Form("up")):
-    """Менеджер двигает машину в очереди мойки (19.11.2026, брат): ↑ / ↓ / «Первой» / «В конец»."""
+def wash_move(order_id: str, ctx: Ctx = Depends(get_ctx), where: str = Form("up"), confirm: str = Form(""),
+              back: str = Form("now")):
+    """Менеджер двигает машину в очереди мойки (19.11.2026, брат): ↑ / ↓ / «Первой» / «В конец».
+    29.11.2026 (брат): и ставит машину после смежных работ (where = first / last / after:<наряд>). Двигать и ставить —
+    только менеджер, который ведёт наряд (директор, зам, админ — любую). Обогнать чужую машину — с предупреждением,
+    её менеджеру — сообщение."""
     ctx.need("orders.approve")
     wo = _queue_order(ctx, order_id)
-    if wsvc.move(ctx.db, ctx.branch.id, wo, where):
-        osvc.event(ctx.db, wo, "status", f"Мойка: машину поставили {wsvc.MOVES[where]} в очереди")
+    tab = back if back in ("now", "place", "asksq") else "now"
+    if not wsvc.can_place(ctx.user, wo):
+        mgr = ctx.db.get(User, wo.manager_id) if wo.manager_id else None
+        flash(ctx.request, f"Место в очереди ставит менеджер, который ведёт наряд{' — ' + mgr.full_name if mgr else ''}", "error")
+        return _to(f"/wash?tab={tab}#q{wo.id}")
+    boss = ctx.user.role.code in wsvc.BOSSES
+    jump = wsvc.overtaken(ctx.db, ctx.branch.id, wo, where)
+    if jump and not boss and confirm != "1":
+        return _to(f"/wash?tab={tab}&cf={wo.id}&w={where}#cf")
+    if wsvc.target_order(ctx.db, ctx.branch.id, wo, where):
+        wsvc.place(ctx.db, ctx.branch.id, wo, where, ctx.user)
         ctx.db.commit()
-    return _to(f"/wash?tab=now#q{wo.id}")
+    return _to(f"/wash?tab={'now' if tab == 'place' else tab}#q{wo.id}")
 
 
 @router.post("/wash/{order_id}/up")
 def wash_up(order_id: str, ctx: Ctx = Depends(get_ctx)):
     """«↑» — поднять машину в очереди (менеджер). Старый адрес — то же, что «move?where=up»."""
-    return wash_move(order_id, ctx, "up")
+    return wash_move(order_id, ctx, "up", "", "now")
 
 
 @router.post("/wash/{order_id}/wash-now")
@@ -398,14 +431,22 @@ def wash_now(order_id: str, ctx: Ctx = Depends(get_ctx)):
     wo = _queue_order(ctx, order_id)
     if wsvc.is_wash_order(wo):
         raise Forbidden()
+    if not wsvc.can_place(ctx.user, wo):
+        flash(ctx.request, "Решает менеджер, который ведёт наряд", "error")
+        return _to(f"/wash?tab=now#q{wo.id}")
     wo.wash_now = not wo.wash_now
-    if wo.wash_now:
-        ctx.db.flush()
-        wsvc.place_after_ready(ctx.db, ctx.branch.id, wo)
     osvc.event(ctx.db, wo, "status", "Мойка: " + ("менеджер разрешил мыть, не дожидаясь слесарей" if wo.wash_now
                                                   else "мыть — после слесарей"))
+    pending = False
+    if wo.wash_now:   # 29.11.2026 (брат): сразу выбрать место в очереди (очередь пустая — встаёт сам)
+        pending = wsvc.mark_pending(ctx.db, wo, "Можно мыть сейчас", by=ctx.user.id, notify=False)
+    else:
+        wo.wash_pending_at, wo.wash_pending_why = None, ""
     ctx.db.commit()
-    flash(ctx.request, "Можно мыть — машина в очереди наравне со всеми" if wo.wash_now else "Мыть — после слесарей")
+    if pending:
+        flash(ctx.request, "Можно мыть — выберите место машины в очереди")
+        return _to(f"/wash?tab=place#q{wo.id}")
+    flash(ctx.request, "Можно мыть — машина в очереди" if wo.wash_now else "Мыть — после слесарей")
     return _to(f"/wash?tab=now#q{wo.id}")
 
 

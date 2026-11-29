@@ -107,6 +107,7 @@ class Car:
     working: list = field(default_factory=list)  # 29.11.2026: кто сейчас моет (услуга начата / на паузе)
     done_by: list = field(default_factory=list)  # 29.11.2026: что уже сделано: [(услуга, человек)]
     todo_by: list = field(default_factory=list)  # 29.11.2026: что ещё не сделано: [(услуга, кому назначено / None)]
+    pending: bool = False            # 29.11.2026: ждёт решения менеджера — место в очереди (после смежных работ)
 
 
 # 20.11.2026 (брат): мойщик и детейлер — разные рабочие места. Услуга без исполнителя достаётся тому, чей это вид:
@@ -152,14 +153,15 @@ def _stage(o: WorkOrder, works) -> str:
 
 def _sort_key(c: "Car"):
     """Порядок очереди: как расставил менеджер (queue_rank); остальные — сначала те, что можно мыть, по времени
-    ожидания; машины, которые мыть пока нельзя, — в конце. 29.11.2026: начатая (часть услуг сделана) — первой среди
-    тех, что можно мыть: машина уже на мойке, осталось доделать."""
+    ожидания; машины, которые мыть пока нельзя, — в конце. 29.11.2026 (брат): начатую машину вперёд сама CRM не ставит —
+    после смежных работ место решает менеджер (wash_pending_at); пока не решил — она серая, в конце."""
     o = c.o
-    # начатая и не серая, место менеджер ещё не ставил — впереди всех (менеджер может сдвинуть, тогда у неё свой номер)
-    started = bool(c.done_by) and not c.blocked
-    rank = o.queue_rank if o.queue_rank is not None else (-1 if started else 10 ** 9)
-    return (rank, 1 if c.blocked else 0, 0 if started else 1, c.since or o.created_at)
+    return (o.queue_rank if o.queue_rank is not None and not c.pending else 10 ** 9, 1 if c.blocked else 0,
+            c.since or o.created_at)
 
+
+PENDING_WHY = "ждёт решения менеджера — место в очереди"
+BOSSES = ("director", "deputy", "admin")   # переставляют любые машины в очереди мойки
 
 # Почему машину с ремонта мыть пока нельзя (19.11.2026, брат: серая в очереди, мойщик её не берёт)
 BLOCK_STATUS = {"created": "ещё не начали — приёмка", "diag": "идёт диагностика", "approve": "не согласовано с клиентом",
@@ -262,6 +264,11 @@ def board(db: Session, branch_id) -> dict:
             c.since = max([w.done_at for w in oth if w.done_at] + [min(w.created_at for w in ws)])
         else:
             c.since = o.created_at
+        if stage == "queue" and o.wash_pending_at and not c.blocked:
+            # 29.11.2026 (брат): после смежных работ место в очереди ставит менеджер наряда — пока не поставил, мыть нельзя
+            c.pending = True
+            c.blocked = PENDING_WHY
+            c.since = o.wash_pending_at
         cars.append(c)
     queue = sorted([c for c in cars if c.stage == "queue"], key=_sort_key)
     # 18.11.2026: «Моют» и «Готовы» — свежие сверху (последнее действие); очередь — по приезду (дата приёмки)
@@ -354,6 +361,125 @@ def place_after_ready(db: Session, branch_id, wo: WorkOrder) -> None:
     order.insert(first_grey, wo)
     for n, o in enumerate(order, 1):
         o.queue_rank = n
+
+
+# ---------- 29.11.2026 (брат): место в очереди после смежных работ решает менеджер наряда ----------
+def can_place(user: User, wo: WorkOrder) -> bool:
+    """Ставить / двигать машину в очереди мойки: менеджер, который ведёт наряд; директор, зам, админ — любую."""
+    return bool(user) and (_role(user) in BOSSES or wo.manager_id == user.id)
+
+
+def _car_text(db: Session, wo: WorkOrder) -> str:
+    v = db.get(Vehicle, wo.vehicle_id)
+    from .orders import fmt_plate
+    return f"{v.make} {v.model} · {fmt_plate(v.plate)}" if v else wo.number
+
+
+def mark_pending(db: Session, wo: WorkOrder, why: str, by=None, notify: bool = True) -> bool:
+    """Машина готова к мойке после смежных работ (ремонт закончен; детейлинг → мойка; мойка → полировка).
+    В очереди есть машины, которые можно мыть, — ждёт решения менеджера наряда (🔴 «Поставьте в очередь»). Мыть
+    некого — встаёт сразу (нечестности нет), менеджеру — для сведения. True — ждёт решения."""
+    from . import notify as nsvc
+    from .orders import event
+    db.flush()
+    q = [c for c in board(db, wo.branch_id)["queue"] if c.o.id != wo.id and not c.blocked]
+    car = _car_text(db, wo)
+    if not q:
+        wo.wash_pending_at, wo.wash_pending_why = None, ""
+        db.flush()
+        place_after_ready(db, wo.branch_id, wo)
+        event(db, wo, "status", f"Мойка: {why} — в очереди мойки никого, машина встала сразу")
+        if notify:
+            nsvc.send(db, [wo.manager_id], "wash_placed", "Машина встала в очередь мойки сразу",
+                      f"{car} · {why} · очередь была пустая", "/wash?tab=now", wo, skip=by)
+            _wash_go(db, wo, car, by)
+        return False
+    wo.wash_pending_at, wo.wash_pending_why, wo.queue_rank = now(), why[:200], None
+    event(db, wo, "status", f"Мойка: {why} — ждёт решения менеджера о месте в очереди")
+    if notify:
+        nsvc.send(db, [wo.manager_id], "wash_place", "Машина готова к мойке — поставьте в очередь",
+                  f"{car} · наряд {wo.number} · {why}", f"/wash?tab=place#q{wo.id}", wo, skip=by)
+    return True
+
+
+def _wash_go(db: Session, wo: WorkOrder, car: str, by=None):
+    """Мойщику / детейлеру несделанных услуг — «можно мыть» (машина в очереди)."""
+    from . import notify as nsvc
+    left = [w for w in db.scalars(select(WoWork).where(WoWork.work_order_id == wo.id)) if w.status != "done"]
+    pos = next((c.pos for c in board(db, wo.branch_id)["queue"] if c.o.id == wo.id), None)
+    nsvc.send(db, list(dict.fromkeys(w.mechanic_id for w in left if w.mechanic_id)), "wash_go",
+              "Машина в очереди мойки — можно мыть", f"{car}" + (f" · №{pos}" if pos else ""), "/wash/queue#queue", wo, skip=by)
+
+
+def target_order(db: Session, branch_id, wo: WorkOrder, where: str) -> tuple[list, int] | None:
+    """Очередь тех, кого можно мыть (без wo), и место, куда встанет wo: first / last / up / down / after:<id>."""
+    q = board(db, branch_id)["queue"]
+    ok = [c.o for c in q if not c.blocked and c.o.id != wo.id]
+    cur = next((i for i, c in enumerate([c for c in q if not c.blocked]) if c.o.id == wo.id), None)
+    if where == "first":
+        return ok, 0
+    if where == "last":
+        return ok, len(ok)
+    if where in ("up", "down"):
+        if cur is None:
+            return None
+        j = cur - 1 if where == "up" else cur + 1
+        return (ok, j) if 0 <= j <= len(ok) else None
+    if where.startswith("after:"):
+        k = next((i for i, o in enumerate(ok) if str(o.id) == where[6:]), None)
+        return (ok, k + 1) if k is not None else None
+    return None
+
+
+def overtaken(db: Session, branch_id, wo: WorkOrder, where: str) -> list[WorkOrder]:
+    """Чужие машины (их ведёт другой менеджер), которые wo обгонит, если встанет сюда."""
+    t = target_order(db, branch_id, wo, where)
+    if not t:
+        return []
+    ok, j = t
+    q = [c.o for c in board(db, branch_id)["queue"] if not c.blocked]
+    cur = next((i for i, o in enumerate(q) if o.id == wo.id), None)
+    behind = ok[j:]
+    if cur is not None:   # уже стоит в очереди — обгоняет только тех, кто был впереди
+        ahead_before = {o.id for o in q[:cur]}
+        behind = [o for o in behind if o.id in ahead_before]
+    return [o for o in behind if o.manager_id and o.manager_id != wo.manager_id]
+
+
+def place(db: Session, branch_id, wo: WorkOrder, where: str, user: User) -> list[WorkOrder]:
+    """Поставить машину на место (решение менеджера) или передвинуть. Возвращает обогнанные чужие машины —
+    их менеджерам ушло сообщение. Серые (мыть пока нельзя) остаются в конце, как были."""
+    from . import notify as nsvc
+    from .orders import event
+    jumped = overtaken(db, branch_id, wo, where)
+    t = target_order(db, branch_id, wo, where)
+    if not t:
+        return []
+    ok, j = t
+    was_pending = wo.wash_pending_at is not None
+    grey = [c.o for c in board(db, branch_id)["queue"] if c.blocked and c.o.id != wo.id]
+    order = ok[:j] + [wo] + ok[j:] + grey
+    for n, o in enumerate(order, 1):
+        o.queue_rank = n
+    wo.wash_pending_at, wo.wash_pending_why = None, ""
+    words = {"first": "первой", "last": "в конец очереди", "up": "выше", "down": "ниже"}
+    if where.startswith("after:"):
+        prev = ok[j - 1] if j else None
+        txt = f"после {_car_text(db, prev)}" if prev else "первой"
+    else:
+        txt = words.get(where, where)
+    event(db, wo, "status", f"Мойка: {user.short_name} поставил(а) машину {txt} (№{j + 1})")
+    car = _car_text(db, wo)
+    boss = _role(user) in BOSSES
+    for o in jumped:
+        who = (("Директор" if _role(user) == "director" else "Руководство") + f" ({user.short_name})") if boss else user.full_name
+        nsvc.send(db, [o.manager_id], "wash_jump", f"{who} поставил(а) машину перед вашей",
+                  f"{car} — перед {_car_text(db, o)} в очереди мойки", f"/wash?tab=now#q{o.id}", o, skip=user.id)
+        event(db, o, "status", f"Мойка: перед этой машиной поставили {car} ({user.short_name})")
+    if was_pending:
+        db.flush()
+        _wash_go(db, wo, car, user.id)
+    return jumped
 
 
 def raise_up(db: Session, branch_id, wo: WorkOrder) -> bool:
@@ -546,20 +672,28 @@ def repair_done(db: Session, wo: WorkOrder, by=None) -> bool:
     left = [w for w in works if w.status != "done"]
     if not left or any((w.mechanic_id or wo.mechanic_id) not in wids for w in left):
         return False   # ещё есть работы слесарей — или мыть нечего
-    from . import notify as nsvc
-    from .orders import event, fmt_plate
-    db.flush()
-    place_after_ready(db, wo.branch_id, wo)
-    db.flush()
-    pos = next((c.pos for c in board(db, wo.branch_id)["queue"] if c.o.id == wo.id), None)
+    from .orders import event
     if wo.lift_id:
         wo.lift_id = None
         event(db, wo, "status", "Ремонт закончен — машина на мойку, пост свободен")
-    v = db.get(Vehicle, wo.vehicle_id)
-    car = f"{v.make} {v.model} · {fmt_plate(v.plate)}" if v else ""
-    where = f"в очереди мойки №{pos}" if pos else "на мойке"
-    nsvc.send(db, [wo.manager_id], "to_wash", "Мастера закончили — машина ждёт мойки",
-              f"{car} · наряд {wo.number} · {where}", f"/orders/{wo.id}", wo, skip=by)
-    nsvc.send(db, list(dict.fromkeys(w.mechanic_id for w in left if w.mechanic_id)), "wash_go",
-              "Машина с ремонта — можно мыть", f"{car} · {where}", "/wash/queue#queue", wo, skip=by)
+    # 29.11.2026 (брат): место в очереди мойки решает менеджер наряда (очередь пустая — встаёт сразу)
+    mark_pending(db, wo, "Ремонт закончен", by=by)
     return True
+
+
+def service_done(db: Session, wo: WorkOrder, by: User) -> bool:
+    """29.11.2026 (брат): мойщик / детейлер закрыл свою услугу, а следующую делает другой (детейлинг → мойка,
+    мойка → полировка) и её ещё никто не начал — место в очереди решает менеджер наряда. True — ждёт решения."""
+    wids = washer_ids(db, wo.branch_id)
+    works = db.scalars(select(WoWork).where(WoWork.work_order_id == wo.id)).all()
+    wash_w = [w for w in works if (w.mechanic_id or wo.mechanic_id) in wids or is_wash_order(wo)]
+    left = [w for w in wash_w if w.status != "done"]
+    if not left or any(w.status in ("doing", "paused") for w in left):
+        return False   # мыть больше нечего — или кто-то уже работает
+    if all(w.mechanic_id == by.id for w in left if w.mechanic_id) and any(w.mechanic_id == by.id for w in left):
+        return False   # следующая услуга его же — продолжает сам
+    if not is_wash_order(wo) and any(w.status != "done" for w in works if w not in wash_w) and not wo.wash_now:
+        return False   # ещё идёт ремонт — машина вернётся к слесарям, в очередь мойки встанет после них
+    done = [w for w in wash_w if w.status == "done" and w.done_by == by.id]
+    what = done[-1].name if done else "услуга"
+    return mark_pending(db, wo, f"{what} — {by.short_name}", by=by.id)

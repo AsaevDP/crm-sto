@@ -1282,11 +1282,18 @@ def wash_ready(login, o, day, hh):
     err = wash_err(login, o)
     if not err:
         return True
+    # 29.11.2026 (брат): ставит и двигает машину в очереди только менеджер, который ведёт наряд
+    lead = one(M.User, M.User.id == o.wo().manager_id)
+    mgr = lead.login if lead else o.mgr
     with at(day, hh):
         if "идёт ремонт" in err:
-            post(o.mgr, f"/wash/{o.id}/wash-now", what="Мойка: можно мыть сейчас")
+            post(mgr, f"/wash/{o.id}/wash-now", what="Мойка: можно мыть сейчас")
+        if o.wo().wash_pending_at:   # после смежных работ — менеджер выбирает место (чаще — в конец, честно)
+            where = "last" if rnd.random() < 0.7 else "first"
+            post(mgr, f"/wash/{o.id}/move", {"where": where, "back": "place", "confirm": "1"},
+                 what="Мойка: поставить в очередь (" + ("в конец" if where == "last" else "первой") + ")")
         if wash_err(login, o):
-            post(o.mgr, f"/wash/{o.id}/move", {"where": "first"}, what="Мойка: поставить машину первой")
+            post(mgr, f"/wash/{o.id}/move", {"where": "first", "confirm": "1"}, what="Мойка: поставить машину первой")
     err = wash_err(login, o)
     R.check(not err, "мойщик может начать машину, когда она первая для него", f"{o.wo().number}: {err}")
     return not err
@@ -3164,10 +3171,11 @@ def cover_extras(day):
         from app.services import wash as wsvc
         with SessionLocal() as db:
             qq = wsvc.board(db, db.scalar(select(M.Branch.id)))["queue"]
-            ids = [c.o.id for c in qq]
-        if len(ids) >= 3:
-            post("irina", f"/wash/{ids[2]}/move", {"where": "up"}, what="Очередь мойки: выше")
-            post("irina", f"/wash/{ids[1]}/up", what="Очередь мойки: ↑")
+            # 29.11.2026: двигает только свои машины (наряд ведёт она), не серые и не с первого места
+            ids = [c.o.id for i, c in enumerate([c for c in qq if not c.blocked]) if i > 0 and c.o.manager_id == uid("irina")]
+        if len(ids) >= 2:
+            post("irina", f"/wash/{ids[1]}/move", {"where": "up", "confirm": "1"}, what="Очередь мойки: выше")
+            post("irina", f"/wash/{ids[0]}/up", what="Очередь мойки: ↑")
     # ---- передача наряда, «открыть заново», гарантия, мастер просит деталь со склада
     with at(day, "12:35"):
         appr = [o for o in ACTIVE if o.wo() is not None and o.wo().status == "approve" and o.mgr == "irina"]

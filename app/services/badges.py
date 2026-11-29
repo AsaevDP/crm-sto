@@ -697,6 +697,14 @@ def _compute(ctx, out: "_Out") -> "_Out":
                 from . import wash as wash_svc
                 _add(out, "/wash", "red", len(wash_svc.open_asks(db, bid)), "мойщик просит изменить очередь",
                      "/wash?tab=asksq", tile=['Изменить очередь'])
+            # 🔴 29.11.2026 (брат): машина после смежных работ ждёт, куда её поставить в очередь мойки, — решает менеджер,
+            # который ведёт наряд (директор / зам видят «для сведения» через дела сотрудников)
+            pend_ids = db.scalars(select(WorkOrder.id).where(
+                WorkOrder.branch_id == bid, WorkOrder.wash_pending_at.is_not(None), WorkOrder.manager_id == me.id,
+                WorkOrder.status.notin_(("closed", "cancel", "cancelled")))).all()
+            _add(out, "/wash", "red", len(pend_ids), "машина готова к мойке — поставьте в очередь", "/wash?tab=place",
+                 tile=['Поставить в очередь'], btn="blue",
+                 sel=[("/wash?tab=place", ".wq-card:has(.wq-acts form)"), ("/wash?tab=place", ".wq-card .wq-acts button")])
     # 20.11.2026 (брат): красной «в очереди — никто не взял» у мойщика больше нет — очередь машин входит в его
     # оранжевую «ждут мойки — ваши»; красная у мойщика — только «вам передали наряд»
 
