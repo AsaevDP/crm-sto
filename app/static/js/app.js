@@ -455,7 +455,11 @@
     // 22.11.2026 (брат): обводим только сами окошки и строки — блок / раздел вокруг них (якорь #…, блок наряда) не
     // обводим, если внутри уже есть обведённое
     const els = [...want.keys()];
-    els.forEach(el => { if (els.some(o => o !== el && el.contains(o))) want.delete(el); });
+    // 29.11.2026 (брат): кнопка внутри окошка блок не «съедает» — окошко с кнопкой дела мигает полоской слева, кнопка — переливом
+    const isBtn = o => o.matches('.btn, button, summary.btn');
+    els.forEach(el => { if (els.some(o => o !== el && el.contains(o) && !(isBtn(o) && el.matches('.rim, .wq-card, .lo-card, tr')))) want.delete(el); });
+    // кнопка дела в цветном окошке (.rim) — окошко мигает тоже, даже если его не назвали отдельно
+    [...want.keys()].filter(isBtn).forEach(b => { const box = b.closest('.rim'); if (box && !want.has(box)) want.set(box, want.get(b)); });
     const EDGE = '.part, .work, .wq-card, .lo-card, .rc-group, tr';   // + «Склад»: приход, лишнее, «Всегда в наличии»   // строки и окошки с полоской сбоку — мигает только край
     const CLS = ['need', 'need-rel', 'need-edge', 'need-edge-add', 'need-btn', 'need-top', 'need-bar', ...ORDER.map(c => 'need-' + c)];
     document.querySelectorAll('.need').forEach(el => { if (!want.has(el)) { el.classList.remove(...CLS); el.style.removeProperty('--edge-c'); } });
@@ -466,7 +470,8 @@
       // окошко со своей цветной полоской слева (мойка, срочная деталь) или строка — мигает край, без рамки вокруг
       const bl = parseFloat(getComputedStyle(el).borderLeftWidth) || 0;
       // 23.11.2026 (брат): кнопка, которую надо нажать («Согласовал с клиентом», «Подбор завершён»…) — синий перелив
-      if (el.matches('.btn, button, summary.btn')) { el.classList.add('need-btn'); el.style.setProperty('--need-btn-c', btnColor.get(el) || 'var(--need-c)'); return; }
+      // 29.11.2026 (брат): красной (цвет дела) обводки у кнопки нет — без своего цвета перелив синий; цвет дела — у полоски окошка
+      if (el.matches('.btn, button, summary.btn')) { el.classList.add('need-btn'); el.style.setProperty('--need-btn-c', btnColor.get(el) || 'var(--blue)'); return; }
       // 23.11.2026 (брат): цветная плитка — мигает её верхняя полоска, рамки вокруг нет
       if (el.matches('.ptile')) { el.classList.add('need-top'); return; }
       if (bl >= 3 || el.matches(EDGE)) {
