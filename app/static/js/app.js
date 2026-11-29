@@ -440,8 +440,12 @@
       (x.wo || []).forEach(id => {
         if (here === '/orders/' + id) {
           // 23.11.2026 (брат): есть кнопка / строка дела — обводим её, весь блок нет (квадратная рамка блока раздражает)
-          const rowEls = (x.rows || []).flatMap(s => [...main.querySelectorAll(s)]).filter(el => el.offsetParent !== null || el.tagName === 'SUMMARY');
-          if (rowEls.length) rowEls.forEach(el => add(el));
+          const allRows = (x.rows || []).flatMap(s => [...main.querySelectorAll(s)]);
+          // 29.11.2026 (брат): строка / кнопка дела в СВЁРНУТОМ блоке не видна — мигает верхняя полоска этого блока
+          // (раньше мигал соседний блок, а «✓ Получил» в свёрнутом «Инструменте» никто не замечал)
+          const folded = allRows.map(el => el.closest('.card.folded')).filter(Boolean);
+          const rowEls = allRows.filter(el => !el.closest('.card.folded') && (el.offsetParent !== null || el.tagName === 'SUMMARY'));
+          if (rowEls.length || folded.length) { rowEls.forEach(el => add(el)); [...new Set(folded)].forEach(el => add(el)); }
           // 23.11.2026 (брат): «для сведения» весь блок не обводит — только свои строки (или ничего)
           else if (x.blk && !x.info) add(document.querySelector(x.blk));
         } else if ((here === '/orders' && menu === '/orders') || onTarget) {

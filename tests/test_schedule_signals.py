@@ -91,6 +91,9 @@ def test_wait_today_and_arrived_until_start(client):
         assert wo.status in WO_ACTIVE
         a = db.scalar(select(Appointment).where(Appointment.client_name == "Сигнал Мойка"))
         db.query(WoWorkSession).filter(WoWorkSession.work_order_id == wo.id, WoWorkSession.mechanic_id == det).delete()
+        # 29.11.2026: детейлер — мастер этого наряда (иначе запись уходит к ведущему, «Приехали» не его)
+        from app.models import OrderMaster
+        db.add(OrderMaster(work_order_id=wo.id, user_id=det))
         a.status, a.work_order_id = "arrived", wo.id
         db.commit()
         wid = wo.id

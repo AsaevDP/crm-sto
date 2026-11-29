@@ -330,6 +330,13 @@ def _compute(ctx, out: "_Out") -> "_Out":
             ids_lead = db.scalars(select(WorkOrder.id).where(
                 WorkOrder.branch_id == bid, WorkOrder.mechanic_id == me.id,
                 or_(WorkOrder.status == "created", (WorkOrder.status == "diag") & WorkOrder.lead_diag_at.is_(None)))).all()
+            # 29.11.2026 (брат): наряд передали мастеру, а он уже начал работы — диагностика позади, «Добавить проблему»
+            # не мигает (у всех мастеров). Проблему записать можно, но это уже не дело-сигнал.
+            from ..models import WoWorkSession
+            began = set(db.scalars(select(WoWorkSession.work_order_id).where(
+                WoWorkSession.mechanic_id == me.id, WoWorkSession.work_order_id.in_([*ids_lead, *ids_extra]))))
+            ids_lead = [i for i in ids_lead if i not in began]
+            ids_extra = [i for i in ids_extra if i not in began]
             _add(out, "/orders", "red", len(ids_lead) + len(ids_extra), "диагностика — записать проблемы", "/orders?tab=intake",
                  wo=[*ids_lead, *ids_extra], blk="#problems", rows=["#btn-diag-done", "#btn-diag-mgr", "#btn-add-finding"],
                  tile=['Приём и диагностика'], btn="blue")
@@ -341,6 +348,7 @@ def _compute(ctx, out: "_Out") -> "_Out":
             from . import chem as _chem
             washer_ = role in ("washer", "detailer")
             rc_wo = [] if washer_ else [wo.id for _, wo in _rc.for_master(db, bid, me.id)]
+            rc_parts = bool(rc_wo)   # 29.11.2026: только инструмент — ведём в блок «Инструмент под наряд», не в «Запчасти»
             rc_wo += [r.work_order_id for r in _rc.tools_for_master(db, bid, me.id) if r.work_order_id]
             rc_wo += [r.work_order_id for r in _chem.unreceived_for(db, bid, me.id) if r.work_order_id]
             rc_wo = list(dict.fromkeys(rc_wo))
@@ -353,7 +361,8 @@ def _compute(ctx, out: "_Out") -> "_Out":
                      "/wash/queue", sel=[("/wash/queue", ".wq-card.rcv")])
             else:
                 _add(out, "/orders", "red", len(rc_wo), "Подтвердить получение — выдали запчасти или инструмент",
-                     "/orders?tab=active", wo=rc_wo, blk="#parts", rows=[".btn-recv"], tile=['На СТО'], btn="blue")
+                     "/orders?tab=active", wo=rc_wo, blk="#parts" if rc_parts else "#tools", rows=[".btn-recv"],
+                     tile=['На СТО'], btn="blue")
         if ctx.can("orders.approve"):
             # 🔴 23.11.2026 (брат): шаг «Проблемы» — дело менеджера: после приёмки (записать со слов клиента или отправить
             # на диагностику) и когда мастер закончил диагностику, а проблемы «впишет менеджер»

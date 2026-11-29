@@ -540,6 +540,18 @@ def setup():
         # 20.11.2026 (брат): «Зарплату сотрудников» директору открывает админ (галочка в правах сотрудника)
         post("admin", f"/settings/users/{uid('director')}/perm", {"perm": "payroll.view_all", "mode": "allow"},
              what="Директору: «Зарплата сотрудников»", fetch=True)
+    # 29.11.2026 (брат): дата приёма — до начала истории. Без неё CRM берёт дату, когда сотрудника завели в базу, а
+    # основных сотрудников (seed) база заводит «сегодня» по-настоящему — табель не проверял у них ни одного прошлого дня
+    # (у моториста не горели опоздания и «не отметил уход»).
+    # Админ вписывает дату приёма в карточке сотрудника (та же форма «Настройки → сотрудник»).
+    with at(d0, "09:20"):
+        for u in q(M.User, M.User.hired_on.is_(None)):
+            if u.login == "admin":
+                continue
+            post("admin", f"/settings/users/{u.id}", {"full_name": u.full_name, "login": u.login, "role_id": str(u.role_id),
+                                                      "phone": u.phone or "", "hired_on": str(START - timedelta(days=30)),
+                                                      "works_with_id": str(u.works_with_id or ""), "direction": u.direction or ""},
+                 what="Сотрудник: дата приёма")
     with at(d0, "09:30"):
         # Карты для табеля — каждому
         for i, u in enumerate(q(M.User, M.User.login != "admin")):

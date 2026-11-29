@@ -55,6 +55,42 @@ def _touch_orders(session: Session):
                 wo.activity_at, wo.activity_by = t, uid
 
 
+def _sync_appointments(session: Session):
+    """29.11.2026 (брат, Tucson АХ3354КО): запись клиента идёт за ведущим мастером наряда. Записали к мотористу, а при
+    приёмке (или передачей) мастером наряда стал другой — запись переходит к нему (у него 🟣 «Новые записи»), иначе у
+    моториста висело «Приехали — начните работу» с «Открыть наряд» → «Нет доступа». Где бы мастера ни меняли."""
+    from .models import Appointment, WorkOrder
+    pairs = []   # (наряд, мастер) — сменился мастер наряда или запись привязали к наряду
+    for obj in [*session.new, *session.dirty]:
+        if isinstance(obj, WorkOrder) and obj not in session.new and inspect(obj).attrs.mechanic_id.history.has_changes():
+            pairs.append((obj.id, obj.mechanic_id))
+        elif isinstance(obj, Appointment) and obj.work_order_id and inspect(obj).attrs.work_order_id.history.has_changes():
+            with session.no_autoflush:
+                wo = session.get(WorkOrder, obj.work_order_id)
+            if wo is not None:
+                pairs.append((wo.id, wo.mechanic_id))
+    if not pairs:
+        return
+    from sqlalchemy import select
+    from .models import OrderMaster, WoWork
+    with session.no_autoflush:
+        for wid, mid in pairs:
+            if not mid:
+                continue   # мастер ещё не назначен — запись оставляем как была
+            extra = set(session.scalars(select(OrderMaster.user_id).where(OrderMaster.work_order_id == wid,
+                                                                          OrderMaster.active.is_(True))))
+            extra |= {o.user_id for o in session.new if isinstance(o, OrderMaster) and o.work_order_id == wid
+                      and o.active is not False}   # новая строка: active ещё None (значение по умолчанию — при записи)
+            extra |= set(session.scalars(select(WoWork.mechanic_id).where(WoWork.work_order_id == wid,
+                                                                          WoWork.mechanic_id.is_not(None))))
+            appts = [*session.scalars(select(Appointment).where(Appointment.work_order_id == wid)),
+                     *(a for a in session.new if isinstance(a, Appointment) and a.work_order_id == wid)]
+            for a in appts:
+                # мастер записи остался в наряде (добавленный мастер — детейлер, электрик) — запись его
+                if a.mechanic_id != mid and a.mechanic_id not in extra:
+                    a.mechanic_id = mid
+
+
 def _val(v):
     if isinstance(v, (uuid.UUID, Decimal)):
         return str(v)
@@ -85,6 +121,7 @@ def _before_flush(session: Session, flush_context, instances):
     bid = current_branch_id.get()
     logs = []
     _touch_orders(session)
+    _sync_appointments(session)
     if session.new or session.dirty or session.deleted:
         # 27.11.2026: что-то изменилось — дела сотрудников у руководства пересчитать (кэш кружков)
         from .services import badges as _bd

@@ -321,8 +321,10 @@ def checks():
             if i == 0:
                 data[f"c_{l.id}"] = "Сломана ручка трещотки — по вине"
         post("pavel", f"/tools/checks/{c.id}", data, what="Завершить проверку (одно — по вине)")
-        post("admin", f"/tools/checks/{c.id}/approve", {"approve": [str(lines[0].id)]} if lines else {},
-             what="Админ утвердил удержание")
+        c2 = one(M.ToolCheck, M.ToolCheck.id == c.id)
+        if c2 and c2.status == "done":   # 29.11.2026: без суммы удержания проверка закрывается сама — утверждать нечего
+            post("admin", f"/tools/checks/{c.id}/approve", {"approve": [str(lines[0].id)]} if lines else {},
+                 what="Админ утвердил удержание")
         # сломанное личное — выдаём запасной набор взамен
         sp = one(M.Tool, M.Tool.category == "spare", M.Tool.holder_id.is_(None))
         if sp:

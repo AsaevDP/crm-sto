@@ -215,6 +215,19 @@ def mark_seen(a: Appointment):
     a.seen_key, a.seen_at = seen_key(a), now()
 
 
+def in_order(db: Session, wo, user_id) -> bool:
+    """Мастер есть в наряде: ведущий, добавленный мастер или исполнитель работы (29.11.2026 — «Приехали» только ему)."""
+    from ..models import OrderMaster, WoWork
+    if wo is None:
+        return False
+    if wo.mechanic_id == user_id:
+        return True
+    if db.scalar(select(OrderMaster.id).where(OrderMaster.work_order_id == wo.id, OrderMaster.user_id == user_id,
+                                              OrderMaster.active.is_(True)).limit(1)) is not None:
+        return True
+    return db.scalar(select(WoWork.id).where(WoWork.work_order_id == wo.id, WoWork.mechanic_id == user_id).limit(1)) is not None
+
+
 def master_signals(db: Session, branch_id, user_id) -> dict:
     from ..models import WorkOrder, WoWorkSession
     from ..models.orders import WO_ACTIVE
@@ -236,6 +249,8 @@ def master_signals(db: Session, branch_id, user_id) -> dict:
         elif a.status == "arrived" and a.work_order_id:
             wo = db.get(WorkOrder, a.work_order_id)
             if not wo or wo.status not in WO_ACTIVE or wo.intake_pending:   # 25.11: приёмку ещё оформляют
+                continue
+            if not in_order(db, wo, user_id):   # 29.11.2026: мастера в наряде сменили — «Приехали» не его дело
                 continue
             began = db.scalar(select(WoWorkSession.id).where(WoWorkSession.work_order_id == wo.id,
                                                              WoWorkSession.mechanic_id == user_id).limit(1))
