@@ -800,8 +800,11 @@ def _handed(ctx: Ctx, wo: WorkOrder):
     rows = hsvc.pending(ctx.db, wo, ctx.user.id)
     if rows:
         h = rows[-1]
+        # 29.11.2026 (брат): новому ведущему мастеру — что передаётся вместе с машиной (запчасти, инструмент)
+        items = (hsvc.handed_items(ctx.db, wo, ctx.user.id)
+                 if any(r.kind == "mechanic" for r in rows) and wo.mechanic_id == ctx.user.id else None)
         return {"from": ctx.db.get(User, h.from_id) if h.from_id else None, "at": h.created_at,
-                "role": HANDOVER_KIND.get(h.kind, "")}
+                "role": HANDOVER_KIND.get(h.kind, ""), "carry": items if items and items["n"] else None}
     if wo.handover_pending and wo.manager_id == ctx.user.id:   # старые передачи (до 13.11.2026)
         return {"from": ctx.db.get(User, wo.handover_from) if wo.handover_from else None, "at": wo.handover_at,
                 "role": "менеджер"}

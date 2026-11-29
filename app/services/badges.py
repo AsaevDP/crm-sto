@@ -352,6 +352,11 @@ def _compute(ctx, out: "_Out") -> "_Out":
             rc_wo += [r.work_order_id for r in _rc.tools_for_master(db, bid, me.id) if r.work_order_id]
             rc_wo += [r.work_order_id for r in _chem.unreceived_for(db, bid, me.id) if r.work_order_id]
             rc_wo = list(dict.fromkeys(rc_wo))
+            # 29.11.2026 (брат): наряд передали, а мастер ещё не нажал «✓ Принял» — запчасти и инструмент он примет той же
+            # кнопкой (дело одно — 🔴 «вам передали наряд»), отдельного «Подтвердить получение» нет
+            from .handover import pending_orders as _po
+            _ho = set(_po(db, bid, me.id))
+            rc_wo = [w for w in rc_wo if w not in _ho]
             if washer_:
                 # 29.11.2026 (брат): машина уже уехала (наряд закрыт) — в очереди мойки её нет, кнопки «Получил» там не найти.
                 # Такие выдачи — у «Моих запросов» (ниже), как выданное без машины; у «Нарядов» — только машины в очереди

@@ -183,7 +183,17 @@
 {% endif %}
 {% if handed %}
 <div class="wo-now" id="ho-accept" style="--sc:var(--red)">
-  <div class="grow"><b>Вам передали этот наряд{% if handed.role %} — вы {{ handed.role }}{% endif %}</b><span class="wo-now-t">{% if handed.from %}Передал(а) {{ handed.from.full_name }}{% endif %}{% if handed.at %} · {{ handed.at.astimezone().strftime("%d.%m %H:%M") }}{% endif %}. Посмотрите и нажмите «Принял».</span></div>
+  <div class="grow"><b>Вам передали этот наряд{% if handed.role %} — вы {{ handed.role }}{% endif %}</b><span class="wo-now-t">{% if handed.from %}Передал(а) {{ handed.from.full_name }}{% endif %}{% if handed.at %} · {{ handed.at.astimezone().strftime("%d.%m %H:%M") }}{% endif %}. Посмотрите и нажмите «Принял».</span>
+  {# 29.11.2026 (брат): вместе с машиной — уже выданные запчасти и инструмент под наряд; «Принял» — принимает и их #}
+  {% if handed.carry %}{% set it = handed.carry %}
+  <details class="ho-items">
+    <summary>Вместе с машиной передают: {% if it.parts %}запчасти · {{ it.parts|length }}{% endif %}{% if it.parts and it.tools %}, {% endif %}{% if it.tools %}инструмент · {{ it.tools|length }}{% endif %}</summary>
+    {% if it.parts %}<div class="ho-it-h">Запчасти (уже выданы со склада)</div>
+    <ul>{% for p in it.parts %}<li>{{ p.name }}{% if p.brand %} <span class="caption">{{ p.brand }}</span>{% endif %} — {{ p.qty|num }} шт</li>{% endfor %}</ul>{% endif %}
+    {% if it.tools %}<div class="ho-it-h">Инструмент под наряд</div>
+    <ul>{% for t in it.tools %}<li>{{ t.name }}{% if t.inv_no %} <span class="caption">№ {{ t.inv_no }}</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+    <p class="caption">Заберите у прежнего мастера и проверьте. «✓ Принял» — вы приняли наряд и всё это: запчасти и инструмент числятся на вас.</p>
+  </details>{% endif %}</div>
   <form class="wo-now-acts one-shot" method="post" action="/orders/{{ wo.id }}/handover-ack"><button class="btn btn-sm">✓ Принял</button></form>
 </div>
 {% endif %}

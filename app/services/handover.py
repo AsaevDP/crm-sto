@@ -103,11 +103,82 @@ def pending(db: Session, wo: WorkOrder, uid) -> list[OrderHandover]:
                                                        OrderHandover.accepted_at.is_(None))))
 
 
+def handed_items(db: Session, wo: WorkOrder, uid) -> dict:
+    """29.11.2026 (брат): что передаётся вместе с машиной новому ведущему мастеру uid.
+    parts — запчасти, уже выданные со склада и ещё не поставленные (status «issued»), к работам нового мастера или без
+    работы; tools — общий инструмент под этот наряд на руках у того, кто с машиной больше не работает (прежний мастер).
+    Детали и инструмент других мастеров наряда (электрик, мойщик…) не трогаем — они у них."""
+    from ..models import Tool, WoPart
+    keep = {uid, *extra_ids(db, wo)}
+    works = {w.id: w for w in db.scalars(select(WoWork).where(WoWork.work_order_id == wo.id))}
+    parts = []
+    for p in db.scalars(select(WoPart).where(WoPart.work_order_id == wo.id, WoPart.status == "issued")
+                        .order_by(WoPart.created_at)):
+        w = works.get(p.wo_work_id) if p.wo_work_id else None
+        if w is None or w.mechanic_id in (None, uid):
+            parts.append(p)
+    tools = [t for t in db.scalars(select(Tool).where(Tool.work_order_id == wo.id, Tool.holder_id.is_not(None))
+                                   .order_by(Tool.inv_no)) if t.holder_id not in keep]
+    return {"parts": parts, "tools": tools, "n": len(parts) + len(tools)}
+
+
+def take_items(db: Session, wo: WorkOrder, user: User) -> dict:
+    """«✓ Принял» нового ведущего мастера: запчасти и инструмент перешли к нему одной кнопкой.
+    Неподтверждённые выдачи этих деталей — «получено» им; инструмент — на нём под этот наряд (история в ToolMove),
+    запрос выдачи — на нём и подтверждён (потом «Сдаю» жмёт он)."""
+    from ..models import IssueRequest, IssueRequestLine, Tool, ToolRequest
+    from . import receipt
+    from . import tools as tsvc
+    items = handed_items(db, wo, user.id)
+    pids = {p.id for p in items["parts"]}
+    if pids:
+        for r in db.scalars(select(IssueRequest).where(IssueRequest.work_order_id == wo.id, IssueRequest.status == "issued",
+                                                       IssueRequest.received_at.is_(None))):
+            lines = set(db.scalars(select(IssueRequestLine.wo_part_id).where(IssueRequestLine.request_id == r.id)))
+            if lines & pids:
+                receipt.receive(db, r, user)
+    for t in items["tools"]:
+        old = t.holder_id
+        prev = db.get(User, old) if old else None
+        tsvc.move(db, t, user, f"Передан вместе с нарядом {wo.number}" + (f" от {prev.full_name}" if prev else ""),
+                  wo=wo, work=db.get(WoWork, t.wo_work_id) if t.wo_work_id else None)
+        for r in db.scalars(select(ToolRequest).where(ToolRequest.tool_id == t.id, ToolRequest.user_id == old,
+                                                      ToolRequest.kind == "issue", ToolRequest.status == "done",
+                                                      ToolRequest.work_order_id == wo.id)):
+            r.user_id = user.id
+            if not r.received_at:
+                r.received_at, r.received_by = now(), user.id
+        # открытый «Сдаю» прежнего мастера по этому инструменту больше не нужен — инструмент у нового
+        for r in db.scalars(select(ToolRequest).where(ToolRequest.tool_id == t.id, ToolRequest.user_id == old,
+                                                      ToolRequest.kind == "return", ToolRequest.status.in_(("new", "ready")))):
+            r.status = "cancel"
+    # просьбы прежнего мастера выдать инструмент под этот наряд, которые кладовщик ещё не выдал, — теперь от нового
+    # (иначе кладовщик выдаст тому, кто с машиной уже не работает)
+    keep = {user.id, *extra_ids(db, wo)}
+    for r in db.scalars(select(ToolRequest).where(ToolRequest.work_order_id == wo.id, ToolRequest.kind == "issue",
+                                                  ToolRequest.status.in_(tsvc.OPEN))):
+        if r.user_id not in keep:
+            r.user_id = user.id
+    if items["n"]:
+        from .orders import event
+        txt = []
+        if items["parts"]:
+            txt.append("запчасти: " + ", ".join(p.name for p in items["parts"]))
+        if items["tools"]:
+            txt.append("инструмент: " + ", ".join(t.name for t in items["tools"]))
+        event(db, wo, "status", f"Вместе с нарядом принял {user.full_name} — " + "; ".join(txt))
+    return items
+
+
 def accept(db: Session, wo: WorkOrder, uid) -> int:
     n = 0
     for h in pending(db, wo, uid):
         h.accepted_at = now()
         n += 1
+        if h.kind == "mechanic" and uid == wo.mechanic_id:   # 29.11.2026: запчасти и инструмент — тем же «Принял»
+            u = db.get(User, uid)
+            if u:
+                take_items(db, wo, u)
     if wo.manager_id == uid:
         wo.handover_pending = False
     return n

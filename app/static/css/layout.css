@@ -3230,6 +3230,13 @@ details.vh:first-of-type { border-top: 0; }
   background: color-mix(in srgb, var(--green) 12%, var(--surface, #fff)); }
 .sn-switch.mq-switch a.on b { color: var(--green); }
 .mq-switch .sn-sw-ic { font-size: 18px; }
+/* 29.11.2026 (брат): «Вам передали этот наряд» — что передают вместе с машиной (раскрывается) */
+.ho-items { margin-top: 6px; font-size: 14px; }
+.ho-items > summary { cursor: pointer; font-weight: 600; color: var(--label, inherit); list-style-position: inside; }
+.ho-items ul { margin: 4px 0 6px; padding-left: 20px; }
+.ho-items li { margin: 2px 0; }
+.ho-it-h { margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--label-2, #6e6e73); text-transform: uppercase; letter-spacing: .02em; }
+.ho-items .caption { margin: 4px 0 0; }
 /* 29.11.2026 (брат): кружки дел справа на плашке — как у «Напомнить о записи» (.rm-n) */
 .mq-sw-n { margin-left: auto; display: inline-flex; gap: 4px; flex: none; }
 .mq-sw-n:empty { display: none; }
