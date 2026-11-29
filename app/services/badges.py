@@ -16,6 +16,15 @@ from ..models import IssueRequest, Purchase, PurchaseLine, UsedSale, WoPart, Wor
 from ..permissions import MASTERS
 
 ALL_ROLES = ("admin", "director", "deputy")
+GONE = ("closed", "cancel", "cancelled")   # машина уехала / наряд отменён
+
+
+def _gone_orders(db, ids) -> set:
+    """Из нарядов ids — закрытые или отменённые (машины уже нет на СТО)."""
+    ids = [i for i in ids if i]
+    if not ids:
+        return set()
+    return set(db.scalars(select(WorkOrder.id).where(WorkOrder.id.in_(ids), WorkOrder.status.in_(GONE))))
 
 
 def _add(out: dict, href: str, color: str, n: int, title: str, link: str = "", alone: bool = False, info: bool = False,
@@ -336,6 +345,10 @@ def _compute(ctx, out: "_Out") -> "_Out":
             rc_wo += [r.work_order_id for r in _chem.unreceived_for(db, bid, me.id) if r.work_order_id]
             rc_wo = list(dict.fromkeys(rc_wo))
             if washer_:
+                # 29.11.2026 (брат): машина уже уехала (наряд закрыт) — в очереди мойки её нет, кнопки «Получил» там не найти.
+                # Такие выдачи — у «Моих запросов» (ниже), как выданное без машины; у «Нарядов» — только машины в очереди
+                rc_wo = [w for w in rc_wo if w not in _gone_orders(db, rc_wo)]
+            if washer_:
                 _add(out, "/orders", "red", len(rc_wo), "Подтвердить получение — выдали химию или инструмент для машины",
                      "/wash/queue", sel=[("/wash/queue", ".wq-card.rcv")])
             else:
@@ -573,6 +586,12 @@ def _compute(ctx, out: "_Out") -> "_Out":
         from . import chem as _chem
         t_free = [r for r in rsvc.tools_for_master(db, bid, me.id) if not r.work_order_id]
         c_free = [r for r in _chem.unreceived_for(db, bid, me.id) if not r.work_order_id]
+        if role in ("washer", "detailer"):   # 29.11.2026 (брат): выдано под машину, а она уже уехала — подтверждать здесь
+            t_all = [r for r in rsvc.tools_for_master(db, bid, me.id) if r.work_order_id]
+            c_all = [r for r in _chem.unreceived_for(db, bid, me.id) if r.work_order_id]
+            gone = _gone_orders(db, [r.work_order_id for r in t_all + c_all])
+            t_free += [r for r in t_all if r.work_order_id in gone]
+            c_free += [r for r in c_all if r.work_order_id in gone]
         _add(out, "/my-requests", "red", len(t_free), "Подтвердить получение — выдали инструмент", "/my-requests?tab=tools",
              tile=['Инструмент'], sel=[("/my-requests", "#col-tools .btn-recv")])
         _add(out, "/my-requests", "red", len(c_free), "Подтвердить получение — выдали химию", "/my-requests?tab=chem",

@@ -42,6 +42,45 @@ def test_chem_issued_in_stock_needs_receipt(client):
     assert _red(client, "/my-requests", "выдали химию") == before - 1
 
 
+def test_chem_for_gone_car_goes_to_my_requests(client):
+    """29.11.2026 (брат): химию выдали под машину, машина уехала (наряд закрыт), «Получил» не нажат — кружок не у
+    «Нарядов» (в очереди мойки машины уже нет), а у «Моих запросов», и там карточка с кнопкой — даже если выдача старая."""
+    from datetime import timedelta
+    from app.db import now
+    from app.models import WorkOrder
+    from .test_step6 import _order_to_work
+    _order_to_work(client, "AA2911XX", "0672911291", "Мойка после ремонта (уехала)")
+    client.post("/logout")
+    cat = _chem_in_stock(client, "Чернитель шин (уехала)", 3)
+    with SessionLocal() as db:
+        wo = db.scalar(select(WorkOrder).order_by(WorkOrder.created_at.desc()).limit(1))
+        moyka = db.scalar(select(User).where(User.login == "moyka"))
+        wo_id, old_status = wo.id, wo.status
+        wo.status = "closed"
+        req = ChemRequest(catalog_id=cat.id, qty=1, status="new", work_order_id=wo_id, created_by=moyka.id,
+                          branch_id=moyka.branch_id)
+        db.add(req)
+        db.commit()
+        rid = req.id
+    login(client, "pavel", "pavel123")
+    client.post(f"/chem/{rid}/issue", data={})
+    client.post("/logout")
+    with SessionLocal() as db:   # выдача старая — 20 дней назад
+        r = db.get(ChemRequest, rid)
+        r.created_at = now() - timedelta(days=20)
+        db.commit()
+    login(client, "moyka", "moyka123")
+    links = [g["href"] for x in client.get("/api/notify").json()["badges"].get("/my-requests", []) if x["c"] == "red"
+             for g in x.get("go", []) if "выдали химию" in g["t"]]
+    assert links, "кружок «Подтвердить получение» — у «Моих запросов»"
+    assert f"/chem/{rid}/received" in client.get("/my-requests?tab=chem").text
+    client.post(f"/chem/{rid}/received", data={"back": "/my-requests"})
+    with SessionLocal() as db:
+        assert db.get(ChemRequest, rid).received_at is not None
+        db.get(WorkOrder, wo_id).status = old_status
+        db.commit()
+
+
 def test_tool_from_card_needs_receipt(client):
     tool = _new_shared_tool(client, "Полировальная машинка (получил)")
     with SessionLocal() as db:   # личный инструмент мойщика — выдаётся без наряда

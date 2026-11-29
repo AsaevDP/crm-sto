@@ -1452,6 +1452,11 @@ def chem_desk(day):
                 else:
                     post("pavel", f"/chem/{r.id}/issue", {"qty": str(r.qty)}, what="Выдать химию сразу")
                 R.check(free_qty(r.catalog_id) == before - r.qty, "выданная химия уменьшила остаток", str(r.catalog_id))
+                # 29.11.2026 (брат): мойщик / детейлер забрал — «✓ Получил» (раньше не жал: у детейлера копились
+                # неподтверждённые выдачи по уехавшим машинам)
+                who = one(M.User, M.User.id == r.created_by)
+                if who and one(M.ChemRequest, M.ChemRequest.id == r.id).status == "issued":
+                    post(who.login, f"/chem/{r.id}/received", {"back": "/my-requests?tab=chem"}, what="Химия: ✓ Получил")
 
 
 def tool_flow(login, o):

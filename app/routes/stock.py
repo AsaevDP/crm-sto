@@ -2238,6 +2238,10 @@ def my_requests_data(ctx: Ctx) -> dict:
     if ctx.can("chem.ask"):
         from ..services import chem as csvc
         out["chem"] = csvc.requests(db, ctx.branch.id, who=me, days=14)
+        # 29.11.2026 (брат): выдано, а «Получил» не нажат — показываем, сколько бы времени ни прошло (кружок есть — кнопка есть)
+        seen = {x["r"].id for x in out["chem"]}
+        out["chem"] += [x for x in csvc.requests(db, ctx.branch.id, "issued", who=me, days=0)
+                        if not x["r"].received_at and x["r"].id not in seen]
     # 20.11.2026 (брат): выдано, но не подтверждено — «✓ Получил» (сверху списка)
     from ..services import receipt as rsvc
     out["recv_ok"] = {x["r"].id for x in out["parts"] if rsvc.can_receive(db, ctx.user, x["wo"], x["r"])}
