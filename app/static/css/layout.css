@@ -3230,6 +3230,9 @@ details.vh:first-of-type { border-top: 0; }
   background: color-mix(in srgb, var(--green) 12%, var(--surface, #fff)); }
 .sn-switch.mq-switch a.on b { color: var(--green); }
 .mq-switch .sn-sw-ic { font-size: 18px; }
+/* 29.11.2026 (брат): кружки дел справа на плашке — как у «Напомнить о записи» (.rm-n) */
+.mq-sw-n { margin-left: auto; display: inline-flex; gap: 4px; flex: none; }
+.mq-sw-n:empty { display: none; }
 .mq-switch .sn-sw-t { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .mq-switch .sn-sw-t b { font-size: 15px; white-space: nowrap; }
 .mq-switch .sn-sw-t span { font-size: 12px; white-space: nowrap; }

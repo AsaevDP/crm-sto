@@ -46,6 +46,14 @@ def test_tool_receipt_leads_to_tools_block(client, monkeypatch):
     client.post(f"/tools/{tool.id}/returned")
 
 
+def test_queue_switch_has_badge_slots(client):
+    """29.11.2026 (брат): плашки «Наряды | Очередь мастеров» — места для кружков (рисует app.js по /api/notify)."""
+    _as(client, "irina")
+    for page in ("/orders", "/orders/queue"):
+        html = client.get(page).text
+        assert 'data-qsw="orders"' in html and 'data-qsw="queue"' in html and html.count('class="mq-sw-n"') == 2
+
+
 def _diag_badge(c):
     return [x for x in c.get("/api/notify").json()["badges"].get("/orders", []) if "диагностика" in x["t"]]
 

@@ -448,6 +448,9 @@
           if (rowEls.length || folded.length) { rowEls.forEach(el => add(el)); [...new Set(folded)].forEach(el => add(el)); }
           // 23.11.2026 (брат): «для сведения» весь блок не обводит — только свои строки (или ничего)
           else if (x.blk && !x.info) add(document.querySelector(x.blk));
+        } else if (here === '/orders/queue') {
+          // 29.11.2026 (брат): в «Очереди мастеров» наряды дел «Нарядов» не подсвечиваем (склеенный кружок
+          // подсвечивал весь столбик мастера); там мигает только просьба мастера и её машина (sel из кружка)
         } else if ((here === '/orders' && menu === '/orders') || onTarget) {
           main.querySelectorAll(`a[href="/orders/${id}"], a[href^="/orders/${id}#"], a[href^="/orders/${id}?"]`)
             .forEach(a => add(a.matches('.ocard') ? a : (a.closest(BOX) || a)));
@@ -494,8 +497,28 @@
       }
     });
   }
+  // 29.11.2026 (брат): плашки «Наряды | Очередь мастеров» — справа кружки дел, как у «Напомнить о записи»;
+  // «Очередь мастеров» — дела со ссылкой на /orders/queue (мастер просит первой), «Наряды» — остальные дела «Нарядов».
+  // Есть дело — плашка переливается цветом самого срочного (как кнопка «Напомнить о записи»).
+  function qsw(map) {
+    const nav = document.querySelector('.mq-switch'); if (!nav) return;
+    const cnt = { orders: {}, queue: {} };
+    (map['/orders'] || []).forEach(x => (x.go && x.go.length ? x.go : [x]).forEach(g => {
+      const k = (g.href || '').startsWith('/orders/queue') ? 'queue' : 'orders';
+      cnt[k][x.c] = (cnt[k][x.c] || 0) + (g.n || 0);
+    }));
+    nav.querySelectorAll('a[data-qsw]').forEach(a => {
+      const c = cnt[a.dataset.qsw], box = a.querySelector('.mq-sw-n');
+      const cols = ORDER.filter(o => c[o] > 0);
+      if (box) box.innerHTML = cols.map(o => `<span class="rm-n" style="--c:var(--${o})">${c[o]}</span>`).join('');
+      // перелив — на той плашке, где ждут дела, кроме открытой (на ней дела мигают сами)
+      const on = cols.length && !a.classList.contains('on');
+      a.classList.toggle('need-btn', !!on);
+      if (on) a.style.setProperty('--need-btn-c', 'var(--' + cols[0] + ')'); else a.style.removeProperty('--need-btn-c');
+    });
+  }
   let last = null;
-  window.crmNeed = map => { last = map; apply(map); };
+  window.crmNeed = map => { last = map; apply(map); qsw(map); };
   window.crmNeedAgain = () => { if (last) apply(last); };   // 25.11.2026: свернули / развернули блок — пересчитать
 })();
 

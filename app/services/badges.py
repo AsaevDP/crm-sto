@@ -502,8 +502,9 @@ def _compute(ctx, out: "_Out") -> "_Out":
         asks_ = _mq.open_asks(db, bid)
         if role == "manager":
             asks_ = [r for r in asks_ if (db.get(WorkOrder, r.work_order_id).manager_id in (me.id, None))]
+        # 29.11.2026 (брат): мигает просьба и её машина в столбике мастера (не весь столбик)
         _add(out, "/orders", "red", len(asks_), "мастер просит взять машину первой — решите", "/orders/queue#asks",
-             sel=[("/orders/queue", ".mq-ask")])
+             sel=[("/orders/queue", ".mq-ask")] + [("/orders/queue", f'#m-{r.mechanic_id} .mq-card[data-wo="{r.work_order_id}"]') for r in asks_])
 
     # 🔴 менеджер просит доступ ко всем нарядам — админу / директору / заму
     if ctx.can("orders.grant_access"):
