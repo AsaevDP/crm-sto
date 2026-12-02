@@ -49,6 +49,14 @@ SECTIONS: dict[str, dict] = {
         "summary": "tools_summary",
         "check": "у каждого инструмента тот же владелец, место и вся история передач",
     },
+    # 02.12.2026, шаг 5. Сами детали б/у и их движения — в разделе «Склад» (общая таблица позиций).
+    "razbor": {
+        "title": "Разбор и сайт", "folder": "Разбор и сайт",
+        "tables": ["razbor_makes", "razbor_models", "razbor_categories", "donors", "donor_photos", "razbor_prices",
+                   "carriers", "used_sales", "site_new", "site_new_photos", "site_orders", "site_order_lines"],
+        "summary": "razbor_summary",
+        "check": "окупаемость каждого донора и все продажи",
+    },
 }
 
 
@@ -75,6 +83,17 @@ HEAD = {
     "to_user": "Кому", "wo_work_id": "Работа", "approved_by": "Утвердил", "approved_at": "Утверждено — когда",
     "charge_approved": "Удержание утверждено", "result_note": "Что с инструментом", "done_by": "Закрыл",
     "done_at": "Закрыто — когда",
+    "make_id": "Марка", "years": "Годы", "engine": "Двигатель", "gearbox": "КПП", "body": "Кузов",
+    "bought_on": "Куплен", "purchase_price": "Покупка", "expenses": "Расходы", "expenses_note": "На что расходы",
+    "old_price": "Была цена", "repeat": "Повторно", "final_price": "Утверждённая цена", "buyer_name": "Покупатель",
+    "buyer_phone": "Телефон покупателя", "delivery": "Доставка", "ttn": "ТТН", "pay_method": "Оплата",
+    "sold_at": "Продано — когда", "np_address": "Адрес Новой Почты", "cod": "Наложенный платёж", "paid": "Оплачено",
+    "sent_at": "Отправлено — когда", "closed_at": "Закрыто — когда", "channel": "Откуда", "carrier_id": "Служба доставки",
+    "packed_at": "Упаковано — когда", "packed_by": "Упаковал", "site_new_id": "Новая деталь с сайта",
+    "state": "Цена", "source": "Откуда", "leftover_id": "Лишнее после отказа", "publish": "Показывать",
+    "posted_at": "Выложено — когда", "posted_by": "Выложил", "last_name": "Фамилия", "first_name": "Имя",
+    "city": "Город", "np_branch": "Отделение", "address": "Адрес", "pay": "Оплата", "site_order_id": "Заявка",
+    "sale_id": "Продажа", "active": "Работает",
 }
 VALUES = {
     "type": {"in": "приход", "return": "возврат", "issue": "выдача", "writeoff": "списание", "sale": "продажа",
@@ -84,10 +103,18 @@ VALUES = {
                "pending": "ждёт решения", "approved": "утверждено", "declined": "отказано", "done": "сделано",
                "rejected": "отказано", "wait": "ждём", "stock": "на складе", "sold": "продано",
                "ok": "исправен", "worn": "износ", "broken": "сломан", "lost": "утерян", "written_off": "списан",
-               "cancel": "отменён"},
+               "cancel": "отменён", "accepted": "принята", "reserved": "в резерве", "sent": "отправлено",
+               "returned": "возврат", "on": "на продаже", "off": "снята", "dismantling": "на разборке",
+               "scrapped": "утилизирован"},
+    "state": {"pending": "ждёт утверждения", "approved": "утверждена", "declined": "отказано"},
     "kind": {"new": "новые", "used": "б/у", "chem": "химия", "writeoff": "списание", "shortage": "недостача",
              "issue": "выдача", "return": "сдача", "lost": "утерян", "planned": "плановая",
-             "hire": "при приёме на работу", "dismissal": "при увольнении"},
+             "hire": "при приёме на работу", "dismissal": "при увольнении", "change": "изменение цены",
+             "post": "служба доставки (ТТН)", "courier": "курьер"},
+    "delivery": {"pickup": "самовывоз", "np": "Нова Пошта", "other": "другая доставка", "courier": "курьер"},
+    "pay_method": {"cash": "наличные", "card": "карта", "terminal": "терминал", "transfer": "перевод", "cod": "наложка"},
+    "channel": {"phone": "звонок", "site": "сайт", "olx": "OLX", "social": "соцсети", "walkin": "пришёл сам",
+                "other": "другое"},
     "result": {"ok": "исправен", "worn": "естественный износ", "fault": "сломан по вине", "lost": "утерян",
                "broken": "сломан"},
     "zone": {"new": "запчасти", "razbor": "б/у · разбор"},
@@ -339,6 +366,37 @@ def tools_summary(db: Session, branch_id, data: dict, labels: dict):
              [r[1:] for r in hist])]
 
 
+def razbor_summary(db: Session, branch_id, data: dict, labels: dict):
+    """Листы «Доноры» (вложено, продано, в наряды, на полке, окупаемость — как в CRM) и «Продажи»."""
+    from ..models import Donor
+    from ..models.razbor import DELIVERY, DONOR_STATUS, SALE_STATUS
+    from . import razbor as rz
+    T = data["tables"]
+    donors = []
+    for d in sorted(db.scalars(select(Donor).where(Donor.branch_id == branch_id)), key=lambda d: d.code or ""):
+        e = rz.economy(db, branch_id, d)
+        donors.append([d.code or "", f"{d.make} {d.model}".strip(), d.year or "", d.vin or "",
+                       d.bought_on.strftime("%d.%m.%Y") if d.bought_on else "", DONOR_STATUS.get(d.status, d.status),
+                       float(d.purchase_price or 0), float(d.expenses or 0), float(e.invested), float(e.sold),
+                       float(e.used_in_orders), float(e.on_shelf), float(e.profit), e.pct, e.parts_total, e.parts_left])
+    carriers = {r["id"]: r["name"] for r in T.get("carriers", [])}
+    sales = []
+    for s in sorted(T.get("used_sales", []), key=lambda r: r.get("created_at") or ""):
+        sales.append([_cell(Base.metadata.tables["used_sales"].c.created_at, s.get("created_at"), labels),
+                      labels.get(s["stock_item_id"], ""), float(Decimal(str(s.get("qty") or 0))),
+                      float(Decimal(str(s.get("price") or 0))), s.get("buyer_name") or "", s.get("buyer_phone") or "",
+                      DELIVERY.get(s.get("delivery"), s.get("delivery") or ""),
+                      carriers.get(s.get("carrier_id"), "") if s.get("carrier_id") else "", s.get("ttn") or "",
+                      SALE_STATUS.get(s.get("status"), s.get("status") or ""),
+                      _cell(Base.metadata.tables["used_sales"].c.sold_at, s.get("sold_at"), labels),
+                      "новая с сайта" if s.get("site_new_id") else "б/у"])
+    return [("Доноры", ["Код", "Машина", "Год", "VIN", "Куплен", "Статус", "Покупка, ₴", "Расходы, ₴", "Вложено, ₴",
+                        "Продано, ₴", "В наряды СТО, ₴", "На полке, ₴", "Прибыль, ₴", "Окупаемость, %", "Деталей",
+                        "Осталось деталей"], donors),
+            ("Продажи", ["Когда", "Деталь", "Кол-во", "Сумма, ₴", "Покупатель", "Телефон", "Доставка", "Служба",
+                         "ТТН", "Статус", "Продано", "Что"], sales)]
+
+
 def write_xlsx(db: Session, branch_id, key: str, data: dict, path: Path):
     from openpyxl import Workbook
     from openpyxl.cell import WriteOnlyCell
@@ -349,7 +407,8 @@ def write_xlsx(db: Session, branch_id, key: str, data: dict, path: Path):
     bold = Font(bold=True)
 
     def sheet(title, head, rows, note=""):
-        ws = wb.create_sheet(title[:31])
+        import re
+        ws = wb.create_sheet(re.sub(r"[\[\]:*?/\\]", "-", title)[:31])   # Excel не пускает эти знаки в названия листов
         if note:
             ws.append([WriteOnlyCell(ws, value=note)])
         cells = []
@@ -533,13 +592,23 @@ def restore(db: Session, doc: dict, branch_id, user_id, dry: bool = False, base:
 # Справочники, которые CRM заводит сама, когда они пустые (бренды, категории склада). После переустановки они уже
 # есть с новыми номерами — а из архива приходят те же с прежними. Двойник = строка не из архива с тем же
 # названием (у категорий — тот же раздел и тот же путь «родитель › имя»), на которую никто не ссылается.
-SEEDED = {"brands": ("name",), "stock_categories": ("section", "name")}
+# keys — что сравниваем; parent_id — путь «родитель › имя»; owner — строка-хозяин в другой таблице (модель → марка).
+# Порядок важен: модели раньше марок (иначе марку держит её модель-двойник).
+SEEDED = {
+    "brands": {"keys": ("name",)},
+    "stock_categories": {"keys": ("section", "name")},
+    "razbor_categories": {"keys": ("name",)},
+    "carriers": {"keys": ("name",)},
+    "razbor_models": {"keys": ("name",), "owner": ("make_id", "razbor_makes")},
+    "razbor_makes": {"keys": ("name",)},
+}
 
 
 def _drop_seeded_dupes(db: Session, doc: dict, branch_id) -> int:
     from sqlalchemy import delete
     n = 0
-    for tname, keys in SEEDED.items():
+    for tname, conf in SEEDED.items():
+        keys, owner = conf["keys"], conf.get("owner")
         arch = doc["tables"].get(tname) or []
         if not arch:
             continue
@@ -547,20 +616,34 @@ def _drop_seeded_dupes(db: Session, doc: dict, branch_id) -> int:
         rows = [dict(r._mapping) for r in db.execute(select(t).where(t.c.branch_id == branch_id))]
         by_id = {str(r["id"]): r for r in rows}
         a_ids = {r["id"] for r in arch}
+        own_db, own_arch = {}, {}
+        if owner:
+            ot = Base.metadata.tables[owner[1]]
+            own_db = {str(r.id): str(r.name or "").strip().lower() for r in db.execute(select(ot.c.id, ot.c.name))}
+            own_arch = {r["id"]: str(r.get("name") or "").strip().lower() for r in doc["tables"].get(owner[1], [])}
 
-        def path(r, src):
+        def path(r, src, owners):
+            """(хозяин,) + путь «родитель › … › имя» в нижнем регистре."""
+            head = (owners.get(str(r.get(owner[0])), "?"),) if owner else ()
             parts, seen = [], set()
             while r is not None and str(r["id"]) not in seen:
                 seen.add(str(r["id"]))
                 parts.append(tuple(str(r.get(k) or "").strip().lower() for k in keys))
                 p = r.get("parent_id")
                 r = src.get(str(p)) if p else None
-            return tuple(reversed(parts))
+            return head + tuple(reversed(parts))
 
         arch_src = {r["id"]: r for r in arch}
-        arch_keys = {path(r, arch_src) for r in arch}
+
+        def key_db(r):
+            return path(r, by_id, own_db)
+
+        def key_arch(r):
+            return path(r, arch_src, {**own_db, **own_arch})
+
+        arch_keys = {key_arch(r) for r in arch}
         a_hex = {i.replace("-", "") for i in a_ids}
-        cand = [r for r in rows if r["id"].hex not in a_hex and path(r, by_id) in arch_keys]
+        cand = [r for r in rows if r["id"].hex not in a_hex and key_db(r) in arch_keys]
         # на строку ссылается кто-то, кроме таких же двойников? — не трогаем
         refs = [(c, tt) for tt in Base.metadata.sorted_tables for c in tt.columns
                 if c.foreign_keys and next(iter(c.foreign_keys)).column.table is t]
@@ -578,7 +661,7 @@ def _drop_seeded_dupes(db: Session, doc: dict, branch_id) -> int:
             if not used:
                 safe.append(r)
         # детей — раньше родителей
-        depth = {str(r["id"]): len(path(r, by_id)) for r in safe}
+        depth = {str(r["id"]): len(key_db(r)) for r in safe}
         for r in sorted(safe, key=lambda r: -depth[str(r["id"])]):
             db.execute(delete(t).where(t.c.id == r["id"]))
             n += 1

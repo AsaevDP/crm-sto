@@ -50,6 +50,9 @@ TABLE_NAMES = {
     "stock_keep": "Всегда в наличии", "stock_losses": "Списание и недостача", "chem_requests": "Запрос химии",
     "part_leftovers": "Лишнее после отказов",
     "tool_cabinets": "Шкаф инструмента", "tool_shelves": "Полка шкафа", "tool_requests": "Запрос инструмента",
+    "razbor_makes": "Марка (разбор)", "razbor_models": "Модель (разбор)", "razbor_categories": "Категория разбора",
+    "razbor_prices": "Цена разбора", "carriers": "Служба доставки", "site_new": "Новая деталь на сайт",
+    "site_new_photos": "Фото для сайта", "site_orders": "Заявка с сайта", "site_order_lines": "Строка заявки",
 }
 
 FIELD_NAMES = {
