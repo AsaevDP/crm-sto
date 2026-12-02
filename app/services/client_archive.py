@@ -443,6 +443,8 @@ def restore(db: Session, docs: list[dict], branch_id, user_id, dry: bool = False
             return True
         return False
 
+    from . import data_archive as da   # 02.12.2026: «тот же логин — другой номер» после переустановки (места, люди)
+    ids = da.load_ids(db, branch_id)
     for m in MODELS:
         table = m.__table__
         cols = {c.key: c for c in table.columns}
@@ -459,7 +461,7 @@ def restore(db: Session, docs: list[dict], branch_id, user_id, dry: bool = False
             u = uuid.UUID(rid)
             if u in present:
                 continue
-            vals = {k: _py(cols[k], v) for k, v in r.items() if k in cols}
+            vals = {k: da.map_value(cols[k], _py(cols[k], v), ids) for k, v in r.items() if k in cols}
             vals["branch_id"] = branch_id
             ok = True
             for col in table.columns:

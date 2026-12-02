@@ -55,7 +55,7 @@ TABLE_NAMES = {
     "site_new_photos": "Фото для сайта", "site_orders": "Заявка с сайта", "site_order_lines": "Строка заявки",
     "attendance_acks": "Табель — принято к сведению", "attendance_decisions": "Табель — решение",
     "attendance_leaves": "Отпросился", "pay_weeks": "Неделя зарплаты", "pay_week_people": "Зарплата — сотрудник недели",
-    "payroll_access": "Доступ к зарплате",
+    "payroll_access": "Доступ к зарплате", "wash_services": "Услуга мойки", "wash_boxes": "Бокс мойки",
 }
 
 FIELD_NAMES = {

@@ -72,7 +72,18 @@ SECTIONS: dict[str, dict] = {
         "note": "Пароли и PIN в архив не попадают. После восстановления сотрудник без пароля войти не сможет — "
                 "задайте пароль в «Настройки → Сотрудники». Тот же логин — тот же человек: двойников не будет.",
     },
+    # 02.12.2026, шаг 7. Справочник прав (permissions) — из программы, не архивируется.
+    "settings": {
+        "title": "Настройки и справочники", "folder": "Настройки",
+        "tables": ["branches", "settings", "order_counters", "lifts", "wash_boxes", "wash_services"],
+        "summary": "settings_summary",
+        "check": "название и код СТО, нумерация нарядов, рабочие места, прайс мойки, все настройки",
+        "note": "Восстанавливать первым. Название и код СТО переносятся на эту установку; счётчик номеров нарядов — "
+                "большее из двух; настройки, уже изменённые здесь, не трогаются.",
+    },
 }
+# Строки настроек, которые относятся к этой установке, а не к данным СТО
+SKIP_SETTINGS = {"archive_ids"}
 
 
 # Заголовки и значения в Excel — по-русски (то, чего нет в audit_view.FIELD_NAMES)
@@ -122,6 +133,7 @@ HEAD = {
     "fine_id": "Штраф", "bonus_id": "Премия", "base_amount": "От суммы", "scheme_line_id": "Строка схемы",
     "tool_line_id": "Строка проверки инструмента", "until": "До", "pay_account": "Реквизиты", "pay_bank": "Банк",
     "works_with_id": "Работает в паре с", "checked_by": "Проверил", "checked_at": "Проверено — когда",
+    "price_car": "Легковая", "price_suv": "Кроссовер", "price_bus": "Бус", "minutes": "Минут", "city": "Город",
 }
 VALUES = {
     "type": {"in": "приход", "return": "возврат", "issue": "выдача", "writeoff": "списание", "sale": "продажа",
@@ -186,6 +198,10 @@ def collect(db: Session, branch_id, key: str) -> dict:
         q = select(t)
         if "branch_id" in t.c:
             q = q.where(t.c.branch_id == branch_id)
+        elif t.name == "branches":
+            q = q.where(t.c.id == branch_id)
+        if t.name == "settings":
+            q = q.where(t.c.key.not_in(list(SKIP_SETTINGS)))
         if "created_at" in t.c:
             q = q.order_by(t.c.created_at, t.c.id)
         skip = EXCLUDE.get(t.name, ())
@@ -508,6 +524,47 @@ def people_summary(db: Session, branch_id, data: dict, labels: dict):
                        "Принял", "Недостача", "Причина"], cash)]
 
 
+SETTING_NAMES = {
+    "branding": "Оформление и название", "order_number": "Номер наряда", "schedule": "Запись и рабочие часы",
+    "attendance": "Табель", "payroll": "Зарплата", "pricing": "Цены и наценки", "cash": "Касса", "keys": "Ячейки ключей",
+    "labels": "Наклейки и принтер", "photos": "Фото", "client_archive": "Архив", "master_queue": "Очередь мастеров",
+    "report_doc": "Шаблон документов", "session": "Вход и выход", "razbor_catalog": "Справочник разбора",
+    "grants_once": "Однократные обновления CRM",
+}
+
+
+def settings_summary(db: Session, branch_id, data: dict, labels: dict):
+    """Лист «Настройки»: СТО, нумерация, каждая настройка строкой «раздел · параметр = значение»; рабочие места; мойка."""
+    from ..models.org import PLACE_KINDS
+    T = data["tables"]
+    rows = []
+    for b in T.get("branches", []):
+        rows += [["СТО", "Название", b.get("name") or ""], ["СТО", "Город", b.get("city") or ""],
+                 ["СТО", "Код (в номере наряда)", b.get("code") or ""]]
+    for c in T.get("order_counters", []):
+        rows.append(["Номер наряда", f"Последний номер за {c['year']}", c.get("last") or 0])
+    for s in sorted(T.get("settings", []), key=lambda r: SETTING_NAMES.get(r["key"], r["key"])):
+        val = s.get("value") or {}
+        for k, v in (val.items() if isinstance(val, dict) else [("", val)]):
+            if isinstance(v, (dict, list)):
+                v = json.dumps(v, ensure_ascii=False)[:300]
+            elif isinstance(v, bool):
+                v = "да" if v else "нет"
+            rows.append([SETTING_NAMES.get(s["key"], s["key"]), k, v if v not in (None,) else ""])
+    places = []
+    for p in sorted(T.get("lifts", []), key=lambda r: (r.get("kind") or "", r.get("number") or 0)):
+        places.append([(PLACE_KINDS.get(p.get("kind") or "lift") or (p.get("kind") or "",))[0], p.get("number") or "", p.get("name") or "",
+                       labels.get(p.get("mechanic_id"), "") if p.get("mechanic_id") else "", "да" if p.get("active") else "нет"])
+    wash = []
+    for w in sorted(T.get("wash_services", []), key=lambda r: (r.get("kind") or "", r.get("sort") or 0)):
+        wash.append([{"wash": "мойка", "detail": "детейлинг"}.get(w.get("kind"), w.get("kind") or ""), w.get("name") or "",
+                     float(Decimal(str(w.get("price_car") or 0))), float(Decimal(str(w.get("price_suv") or 0))),
+                     float(Decimal(str(w.get("price_bus") or 0))), w.get("minutes") or 0, "да" if w.get("active") else "скрыта"])
+    return [("Настройки", ["Раздел", "Параметр", "Значение"], rows),
+            ("Рабочие места", ["Вид", "Номер", "Подпись", "Мастер", "Работает"], places),
+            ("Прайс мойки", ["Вид", "Услуга", "Легковая, ₴", "Кроссовер, ₴", "Бус, ₴", "Минут", "Показывать"], wash)]
+
+
 def write_xlsx(db: Session, branch_id, key: str, data: dict, path: Path):
     from openpyxl import Workbook
     from openpyxl.cell import WriteOnlyCell
@@ -594,6 +651,7 @@ MATCH = {
     "roles": ("code",), "users": ("login",), "role_permissions": ("role_id", "permission"),
     "user_permissions": ("user_id", "permission"), "staff_cards": ("uid",), "access_points": ("name",),
     "pay_weeks": ("week_start",), "pay_week_people": ("week_id", "user_id"),
+    "settings": ("key",), "order_counters": ("year",),
 }
 # Колонки со ссылкой на сотрудника без связи в базе (кто подготовил, кто решил …)
 USER_COLS = {"user_id", "holder_id", "charge_user_id", "works_with_id", "via_admin_id", "site_posted_by"}
@@ -650,6 +708,11 @@ def restore(db: Session, doc: dict, branch_id, user_id, dry: bool = False, base:
         rows = {r["id"]: r for r in doc["tables"].get(t.name, []) if r.get("id")}
         if not rows:
             continue
+        if t.name == "branches":          # СТО одна — переносим её данные на эту установку, вторую не заводим
+            filled += _restore_branch(db, t, rows, branch_id, ids, dry)
+            continue
+        if t.name == "settings":
+            rows = {k: v for k, v in rows.items() if v.get("key") not in SKIP_SETTINGS}
         cols = {c.key: c for c in t.columns}
         present = ca._existing(db, t, {uuid.UUID(i) for i in rows})
         known.setdefault(t.name, set()).update(present)
@@ -678,7 +741,7 @@ def restore(db: Session, doc: dict, branch_id, user_id, dry: bool = False, base:
                     ids.setdefault(t.name, {})[rid] = str(hit)
                     matched[t.name] = matched.get(t.name, 0) + 1
                     if not dry:   # у существующей дозаполнить только пустые поля (заполненное не трогаем)
-                        filled += _fill_empty(db, t, hit, vals)
+                        filled += MERGE.get(t.name, _fill_empty)(db, t, hit, vals)
                     continue
                 existing_keys[mk] = u
             ok = True
@@ -769,6 +832,57 @@ def restore(db: Session, doc: dict, branch_id, user_id, dry: bool = False, base:
 NO_FILL = {"id", "branch_id", "created_at", "updated_at", "created_by"}
 
 
+def _restore_branch(db: Session, t, rows: dict, branch_id, ids: dict, dry: bool) -> int:
+    """СТО в CRM одна. Архив от другой установки (номер другой) — название, город и код (идёт в номер наряда)
+    переносим на эту. Та же установка — ничего не делаем."""
+    r = next(iter(rows.values()))
+    if r["id"].replace("-", "") == branch_id.hex:
+        return 0
+    ids.setdefault("branches", {})[r["id"]] = str(branch_id)
+    upd = {k: r[k] for k in ("name", "city", "code") if r.get(k)}
+    cur = db.execute(select(t).where(t.c.id == branch_id)).first()
+    changed = {k: v for k, v in upd.items() if cur is not None and cur._mapping.get(k) != v}
+    if changed and not dry:
+        db.execute(update(t).where(t.c.id == branch_id).values(changed))
+    return len(changed)
+
+
+# Значения, которые CRM записывает сама при первом запуске (а не человек), — при восстановлении главный архив
+AUTO_SET = {"attendance": {"alerts_from"}, "cash": {"start_sto", "start_razbor"}}
+
+
+def _merge_setting(db: Session, t, row_id, vals: dict) -> int:
+    """Настройка уже есть: то, что здесь уже изменили (отличается от заводского), остаётся; остальное — из архива."""
+    from . import settings as st
+    cur = db.execute(select(t).where(t.c.id == row_id)).first()
+    if cur is None:
+        return 0
+    key, now_v = cur._mapping["key"], dict(cur._mapping["value"] or {})
+    arch = dict(vals.get("value") or {})
+    base = st.DEFAULTS.get(key, {})
+    auto = AUTO_SET.get(key, set())
+    mine = {k: v for k, v in now_v.items()                                         # изменено здесь
+            if (k not in base or base.get(k) != v) and not (k in auto and k in arch)}
+    new = {**now_v, **arch, **mine}
+    if new == now_v:
+        return 0
+    db.execute(update(t).where(t.c.id == row_id).values(value=new))
+    return sum(1 for k in new if now_v.get(k) != new[k])
+
+
+def _merge_counter(db: Session, t, row_id, vals: dict) -> int:
+    """Счётчик номеров нарядов: большее из двух — новые наряды не получат номера старых."""
+    cur = db.execute(select(t.c.last).where(t.c.id == row_id)).scalar() or 0
+    want = int(vals.get("last") or 0)
+    if want > cur:
+        db.execute(update(t).where(t.c.id == row_id).values(last=want))
+        return 1
+    return 0
+
+
+MERGE = {"settings": _merge_setting, "order_counters": _merge_counter}
+
+
 def _fill_empty(db: Session, t, row_id, vals: dict) -> int:
     """Строка уже есть (тот же логин / код): заполнить из архива поля, которые в CRM пустые. Возвращает, сколько полей."""
     cur = db.execute(select(t).where(t.c.id == row_id)).first()
@@ -798,6 +912,9 @@ SEEDED = {
     "carriers": {"keys": ("name",)},
     "razbor_models": {"keys": ("name",), "owner": ("make_id", "razbor_makes")},
     "razbor_makes": {"keys": ("name",)},
+    "lifts": {"keys": ("kind", "number")},
+    "wash_boxes": {"keys": ("number",)},
+    "wash_services": {"keys": ("kind", "name")},
 }
 
 
@@ -882,9 +999,14 @@ def restore_photos(doc: dict, base: Path) -> int:
     return n
 
 
+# Порядок восстановления (и показа): настройки → люди → склад → разбор → инструмент (клиенты и журнал — свои экраны)
+RESTORE_ORDER = ["settings", "people", "stock", "razbor", "tools"]
+
+
 def status(db: Session, branch_id) -> list[dict]:
     out = []
-    for k, s in SECTIONS.items():
+    for k in RESTORE_ORDER + [x for x in SECTIONS if x not in RESTORE_ORDER]:
+        s = SECTIONS[k]
         base = folder(db, branch_id, k)
         try:
             meta = json.loads((base / "_index.json").read_text(encoding="utf-8"))
