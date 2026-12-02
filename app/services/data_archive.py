@@ -41,6 +41,14 @@ SECTIONS: dict[str, dict] = {
         "summary": "stock_summary",
         "check": "остатки по каждой позиции",
     },
+    # 02.12.2026, шаг 4. Удержания за инструмент — строки зарплаты (раздел «Люди и деньги»).
+    "tools": {
+        "title": "Инструмент", "folder": "Инструмент",
+        "tables": ["tool_cabinets", "tool_shelves", "tools", "tool_moves", "tool_requests", "tool_checks",
+                   "tool_check_lines"],
+        "summary": "tools_summary",
+        "check": "у каждого инструмента тот же владелец, место и вся история передач",
+    },
 }
 
 
@@ -63,6 +71,10 @@ HEAD = {
     "condition": "Состояние", "sale_price": "Цена продажи", "publish_on_site": "Выложено на сайт",
     "site_posted_at": "Выложено — когда", "site_posted_by": "Выложил", "barcode": "Штрихкод",
     "price_state": "Цена", "min_qty": "Не меньше", "decision": "Решение", "plan": "План",
+    "tool_id": "Инструмент", "cabinet_id": "Шкаф", "shelf_id": "Полка", "check_id": "Проверка", "from_user": "От кого",
+    "to_user": "Кому", "wo_work_id": "Работа", "approved_by": "Утвердил", "approved_at": "Утверждено — когда",
+    "charge_approved": "Удержание утверждено", "result_note": "Что с инструментом", "done_by": "Закрыл",
+    "done_at": "Закрыто — когда",
 }
 VALUES = {
     "type": {"in": "приход", "return": "возврат", "issue": "выдача", "writeoff": "списание", "sale": "продажа",
@@ -70,8 +82,14 @@ VALUES = {
     "status": {"draft": "черновик", "ordered": "заказано", "partial": "неполная поставка", "arrived": "пришло",
                "delivered": "привезли", "new": "новый", "ready": "готово", "issued": "выдано", "cancelled": "отменён",
                "pending": "ждёт решения", "approved": "утверждено", "declined": "отказано", "done": "сделано",
-               "rejected": "отказано", "wait": "ждём", "stock": "на складе", "sold": "продано"},
-    "kind": {"new": "новые", "used": "б/у", "chem": "химия", "writeoff": "списание", "shortage": "недостача"},
+               "rejected": "отказано", "wait": "ждём", "stock": "на складе", "sold": "продано",
+               "ok": "исправен", "worn": "износ", "broken": "сломан", "lost": "утерян", "written_off": "списан",
+               "cancel": "отменён"},
+    "kind": {"new": "новые", "used": "б/у", "chem": "химия", "writeoff": "списание", "shortage": "недостача",
+             "issue": "выдача", "return": "сдача", "lost": "утерян", "planned": "плановая",
+             "hire": "при приёме на работу", "dismissal": "при увольнении"},
+    "result": {"ok": "исправен", "worn": "естественный износ", "fault": "сломан по вине", "lost": "утерян",
+               "broken": "сломан"},
     "zone": {"new": "запчасти", "razbor": "б/у · разбор"},
     "section": {"to": "ТО", "repair": "запчасти", "chem": "химия"},
     "price_state": {"": "утверждена", "pending": "ждёт утверждения", "declined": "отказано", "ok": "утверждена"},
@@ -258,6 +276,69 @@ def stock_summary(db: Session, branch_id, data: dict, labels: dict):
     return "Остатки", head, rows
 
 
+def tools_summary(db: Session, branch_id, data: dict, labels: dict):
+    """Листы «У кого» (где сейчас каждый инструмент) и «История» (кто → кому, когда, под какой наряд)."""
+    from ..models.tools import CHECK_KINDS, CHECK_RESULTS, TOOL_CATEGORIES, TOOL_REQ_KINDS, TOOL_STATUS
+    T = data["tables"]
+    cabs = {r["id"]: r["name"] for r in T.get("tool_cabinets", [])}
+    shelves = {r["id"]: f"{cabs.get(r['cabinet_id'], '')} · {r['name']}".strip(" ·") for r in T.get("tool_shelves", [])}
+    tools = {r["id"]: r for r in T.get("tools", [])}
+
+    def tname(tid):
+        t = tools.get(tid) or {}
+        return f"{t.get('inv_no', '')} {t.get('name', '')}".strip()
+
+    def who(uid):
+        return labels.get(uid, "") if uid else ""
+
+    def ts(s):
+        try:
+            from .attendance import local_tz
+            return datetime.fromisoformat(s).astimezone(local_tz()).strftime("%d.%m.%Y %H:%M")
+        except (TypeError, ValueError):
+            return s or ""
+
+    now_rows = []
+    for t in sorted(tools.values(), key=lambda r: r.get("inv_no") or ""):
+        where = who(t.get("holder_id")) or shelves.get(t.get("shelf_id")) or t.get("place") or "склад инструмента"
+        now_rows.append([t.get("inv_no") or "", t.get("name") or "", TOOL_CATEGORIES.get(t.get("category"), t.get("category") or ""),
+                         TOOL_STATUS.get(t.get("status"), t.get("status") or ""),
+                         "на руках" if t.get("holder_id") else "в шкафу / на складе", where,
+                         labels.get(t.get("work_order_id"), "") if t.get("work_order_id") else "",
+                         float(Decimal(str(t.get("cost") or 0)))])
+    MOVE = {"issue": "выдан", "return": "сдан", "writeoff": "списан", "lost": "утерян"}
+    hist = []
+    for m in T.get("tool_moves", []):
+        frm, to = who(m.get("from_user")) or "склад", who(m.get("to_user")) or "склад"
+        wo = labels.get(m.get("work_order_id"), "") if m.get("work_order_id") else ""
+        text = f"{MOVE.get(m['kind'], m['kind'])}: {frm} → {to}" + (f" · под наряд {wo}" if wo else "")
+        hist.append([m["created_at"], ts(m["created_at"]), tname(m["tool_id"]), "передача", text, m.get("comment") or "",
+                     who(m.get("created_by"))])
+    for r in T.get("tool_requests", []):
+        wo = labels.get(r.get("work_order_id"), "") if r.get("work_order_id") else ""
+        st = {"new": "ждёт кладовщика", "ready": "готово к выдаче", "done": "сделано", "cancel": "отменён"}.get(
+            r.get("status"), r.get("status") or "")
+        text = f"{TOOL_REQ_KINDS.get(r['kind'], r['kind'])}: {who(r['user_id'])}" + (f" · наряд {wo}" if wo else "") + \
+            f" · {st}" + (f" · закрыл {who(r.get('done_by'))}" if r.get("done_by") else "") + \
+            (f" · получил {ts(r.get('received_at'))}" if r.get("received_at") else "")
+        hist.append([r["created_at"], ts(r["created_at"]), tname(r["tool_id"]), "запрос", text,
+                     " ".join(x for x in (r.get("comment"), r.get("result_note")) if x), who(r.get("created_by"))])
+    checks = {c["id"]: c for c in T.get("tool_checks", [])}
+    for ln in T.get("tool_check_lines", []):
+        c = checks.get(ln["check_id"], {})
+        text = f"проверка ({CHECK_KINDS.get(c.get('kind'), c.get('kind') or '')}) у {who(c.get('user_id'))}: " \
+               f"{CHECK_RESULTS.get(ln.get('result'), ln.get('result') or '')}"
+        if Decimal(str(ln.get("charge") or 0)):
+            text += f" · удержание {Decimal(str(ln['charge'])):.2f} ₴" + (" (утверждено)" if ln.get("charge_approved") else "")
+        hist.append([ln["created_at"], ts(ln["created_at"]), tname(ln["tool_id"]), "проверка", text, ln.get("comment") or "",
+                     who(ln.get("created_by"))])
+    hist.sort(key=lambda r: (r[2], r[0]))
+    return [("У кого", ["Инв. №", "Название", "Категория", "Состояние", "Где", "У кого / шкаф", "Под наряд",
+                        "Стоимость, ₴"], now_rows),
+            ("История", ["Когда", "Инструмент", "Вид", "Что было", "Комментарий", "Кто записал"],
+             [r[1:] for r in hist])]
+
+
 def write_xlsx(db: Session, branch_id, key: str, data: dict, path: Path):
     from openpyxl import Workbook
     from openpyxl.cell import WriteOnlyCell
@@ -282,8 +363,9 @@ def write_xlsx(db: Session, branch_id, key: str, data: dict, path: Path):
 
     fn = SECTIONS[key].get("summary")
     if fn:
-        t, h, rows = globals()[fn](db, branch_id, data, labels)
-        sheet(t, h, rows, f"{SECTIONS[key]['title']} · {datetime.now():%d.%m.%Y %H:%M}")
+        res = globals()[fn](db, branch_id, data, labels)
+        for t, h, rows in (res if isinstance(res, list) else [res]):
+            sheet(t, h, rows, f"{SECTIONS[key]['title']} · {t} · {datetime.now():%d.%m.%Y %H:%M}")
     used = set()
     for t in _tables(key):
         rows = data["tables"].get(t.name, [])

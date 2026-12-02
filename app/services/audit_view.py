@@ -49,6 +49,7 @@ TABLE_NAMES = {
     "brands": "Бренд", "stock_categories": "Категория склада", "part_fits": "Подходит для",
     "stock_keep": "Всегда в наличии", "stock_losses": "Списание и недостача", "chem_requests": "Запрос химии",
     "part_leftovers": "Лишнее после отказов",
+    "tool_cabinets": "Шкаф инструмента", "tool_shelves": "Полка шкафа", "tool_requests": "Запрос инструмента",
 }
 
 FIELD_NAMES = {
