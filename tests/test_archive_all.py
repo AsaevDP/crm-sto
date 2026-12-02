@@ -56,3 +56,14 @@ def test_restore_everything(client):
     # Повторно — ничего не добавится
     r = client.post("/settings/data/restore", data={})
     assert "Всё из архива уже есть в CRM" in r.text
+
+    # «КОПИИ — КАК УСТРОЕНО»: файл в папке архива и та же страница в CRM (только владелец)
+    with SessionLocal() as db:
+        from app.services import client_archive as ca
+        f = ca.root(db, b.id) / al.HOWTO_NAME
+    assert f.exists() and "ЕСЛИ ЧТО-ТО СЛОМАЛОСЬ" in f.read_text(encoding="utf-8")
+    h = client.get("/settings/data/howto")
+    assert h.status_code == 200 and "Восстановить всё" in h.text and "Пароли и PIN" in h.text
+    client.post("/logout")
+    login(client, "irina", "irina123")
+    assert client.get("/settings/data/howto").status_code == 403

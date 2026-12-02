@@ -4,22 +4,23 @@
 {% block content %}
 <header class="page-head">
   <div><a class="back" href="/settings">{{ icon("back") }}Настройки</a><h1 class="large-title">Данные и восстановление</h1>
-    <p class="footnote" style="margin:0">Все копии и архивы CRM в одном месте. Обновляются сами каждую ночь.</p></div>
+    <p class="footnote" style="margin:0">Все копии и архивы CRM в одном месте. Обновляются сами каждую ночь.
+      <a href="/settings/data/howto" target="_blank">Как это устроено и что делать при поломке</a> (то же лежит файлом
+      «КОПИИ — КАК УСТРОЕНО.txt» в папке программы и в папке архива).</p></div>
 </header>
 
 <div class="card compact">
   <div class="card-h"><span class="headline">Архивы</span></div>
   <div style="overflow-x:auto"><table class="table">
-    <thead><tr><th>№</th><th>Что</th><th>Обновлён</th><th style="text-align:right">Сколько</th><th style="text-align:right">Место</th><th></th></tr></thead>
+    <thead><tr><th>№</th><th>Что (нажать — подробно)</th><th>Обновлён</th><th style="text-align:right">Сколько</th><th style="text-align:right">Место</th></tr></thead>
     <tbody>
     {% for r in rows %}
     <tr>
       <td class="caption">{{ loop.index }}</td>
-      <td><b>{{ r.title }}</b>{% if r.warn %} <span class="chip" style="color:var(--red)">не хватает {{ r.warn }}</span>{% endif %}</td>
+      <td><a href="{{ r.href }}"><b>{{ r.title }}</b></a>{% if r.warn %} <span class="chip" style="color:var(--red)">не хватает {{ r.warn }}</span>{% endif %}</td>
       <td class="nowrap">{{ r.last.strftime("%d.%m.%Y %H:%M") if r.last else "ещё ни разу" }}</td>
       <td class="nowrap" style="text-align:right">{{ r.n|num }} {{ r.unit }}</td>
       <td class="nowrap" style="text-align:right">{{ r.size|size }}{% if r.note %}<br><span class="caption">{{ r.note }}</span>{% endif %}</td>
-      <td style="text-align:right"><a class="btn btn-plain btn-sm" href="{{ r.href }}">Подробно</a></td>
     </tr>
     {% endfor %}
     </tbody>

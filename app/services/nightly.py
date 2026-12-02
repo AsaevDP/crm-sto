@@ -62,9 +62,10 @@ def run_now() -> dict:
             except Exception:
                 db.rollback()
                 log.exception("Не удалось обновить архив журнала")
-            try:   # 02.12.2026: архивы разделов (склад и дальше)
-                from . import data_archive
+            try:   # 02.12.2026: архивы разделов (склад и дальше) + «КОПИИ — КАК УСТРОЕНО.txt»
+                from . import archive_all, data_archive
                 data_archive.export_all(db, b.id)
+                archive_all.write_howto(db, b.id)
             except Exception:
                 db.rollback()
                 log.exception("Не удалось обновить архивы разделов")

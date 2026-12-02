@@ -149,6 +149,16 @@ def data_all(ctx: Ctx = Depends(get_ctx)):
                       done=ctx.request.session.pop("all_done", None))
 
 
+@router.get("/data/howto")
+def data_all_howto(ctx: Ctx = Depends(get_ctx)):
+    """«КОПИИ — КАК УСТРОЕНО» — тот же текст, что в файле в папке программы и архива."""
+    ctx.need("data.archive")
+    from fastapi.responses import PlainTextResponse
+    from ..config import DATA_DIR
+    from ..services import archive_all as al
+    return PlainTextResponse(al.howto_text(ca.root(ctx.db, ctx.branch.id).resolve(), DATA_DIR.resolve()))
+
+
 @router.post("/data/run")
 def data_all_run(ctx: Ctx = Depends(get_ctx)):
     _admin(ctx)
