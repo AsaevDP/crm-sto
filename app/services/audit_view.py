@@ -43,6 +43,9 @@ TABLE_NAMES = {
     "part_group_items": "Деталь в группе", "attendance_events": "Отметка табеля", "access_points": "Проходная",
     "tools": "Инструмент", "tool_moves": "Выдача инструмента", "tool_checks": "Проверка инструмента",
     "tool_check_lines": "Строка проверки", "branches": "Филиал", "permissions": "Право",
+    # 02.12.2026: архивы и копии
+    "archive": "Архив клиентов", "audit_archive": "Архив журнала", "photo_copy": "Копия фото",
+    "cash_handovers": "Сдача кассы",
 }
 
 FIELD_NAMES = {
@@ -68,6 +71,7 @@ FIELD_NAMES = {
     "handover_defects": "Неисправности", "handover_advice": "Рекомендации", "pause_reason": "Причина паузы",
     "user_id": "Сотрудник", "supplier_id": "Поставщик", "location_id": "Ячейка", "способ": "Способ входа",
     "кто смотрит": "Кто смотрит", "глазами": "Глазами",
+    "restored": "Возвращено фото", "added": "Добавлено записей", "skipped": "Пропущено",
 }
 # Что показывать при создании записи (остальное — служебное)
 CREATE_FIELDS = ("full_name", "name", "login", "permission", "key", "uid", "number", "plate", "make", "model",
@@ -76,7 +80,7 @@ CREATE_FIELDS = ("full_name", "name", "login", "permission", "key", "uid", "numb
 SKIP_SHOW = {"id", "branch_id", "created_by", "updated_at", "created_at"}
 
 ACTIONS = {"create": "создал", "update": "изменил", "delete": "удалил", "login": "вошёл", "logout": "вышел",
-           "view_as": "смотрел глазами", "view_as_stop": "вернулся к себе"}
+           "view_as": "смотрел глазами", "view_as_stop": "вернулся к себе", "restore": "восстановил"}
 ACTION_FILTERS = {"create": "Создание", "update": "Изменение", "delete": "Удаление", "login": "Входы и выходы"}
 PERIODS = {"today": "Сегодня", "week": "7 дней", "month": "30 дней", "all": "Всё"}
 PERIOD_KINDS = ("day", "week", "month", "quarter", "year", "custom", "all")

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{# Архив журнала действий (02.12.2026, брат, архивы — шаг 2): файл на месяц, Excel + JSON. Только владелец. #}
+{% block content %}
+<header class="page-head">
+  <div><a class="back" href="/settings">{{ icon("back") }}Настройки</a><h1 class="large-title">Архив журнала</h1>
+    <p class="footnote" style="margin:0">Копия журнала действий «кто, когда, что сделал» — по файлу на каждый месяц.</p></div>
+</header>
+
+<div class="arch-cols">
+  <div class="card compact">
+    <div class="card-h"><span class="headline">Журнал в архиве</span></div>
+    <p class="footnote">На каждый месяц два файла: «Журнал ГГГГ-ММ.xlsx» — прочитать глазами (дата, кто, что сделал, что
+      изменилось), «Журнал ГГГГ-ММ.json» — по нему CRM восстанавливает журнал. Обновляется каждую ночь; переписывается
+      только месяц, в котором что-то изменилось.</p>
+    <div class="arch-stat">
+      <span>Записей в архиве <b>{{ s.rows|num }}</b></span>
+      <span>В журнале CRM <b>{{ s.in_db|num }}</b></span>
+      <span>Размер <b>{{ s.size|size }}</b></span>
+      <span>Обновлён <b>{{ s.last.strftime("%d.%m.%Y %H:%M") if s.last else "ещё ни разу" }}</b></span>
+    </div>
+    {% if s.last and s.rows < s.in_db %}<p class="caption">Новые записи появятся в архиве при следующем обновлении (ночью или кнопкой).</p>{% endif %}
+    <p class="caption">Папка: <span class="mono">{{ s.folder }}</span> (меняется вместе с папкой «Архива клиентов»)</p>
+    {% if is_admin %}
+    <div class="arch-btns">
+      <form method="post" action="/settings/journal-archive/run"><button class="btn btn-sm btn-tinted">Обновить сейчас</button></form>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="card compact">
+    <div class="card-h"><span class="headline">По месяцам</span></div>
+    {% for m in s.months %}
+    <div class="kv"><span>{{ m.month[5:] }}.{{ m.month[:4] }} · <b>{{ m.n|num }}</b> записей</span>
+      {% if is_admin %}<a class="btn btn-plain btn-sm" href="/settings/journal-archive/file?name={{ ('Журнал ' ~ m.month ~ '.xlsx')|urlencode }}">⬇ Excel</a>{% endif %}</div>
+    {% else %}<p class="footnote">Архив ещё не делался — нажмите «Обновить сейчас».</p>{% endfor %}
+  </div>
+</div>
+
+{% if is_admin %}
+<div class="card compact" id="restore">
+  <div class="card-h"><span class="headline">Восстановить журнал из архива</span></div>
+  <p class="footnote">Впишите путь к папке с файлами «Журнал ….json» (пусто — папка архива выше) и нажмите «Проверить».
+    Записи, которые уже есть, не трогаются и не дублируются. Перед восстановлением CRM сама сделает копию базы.
+    Лучше сначала восстановить сотрудников — тогда у каждой записи будет видно, кто её сделал.</p>
+  <form method="post" action="/settings/journal-archive/restore" class="arch-restore">
+    <input class="field mono" name="folder" value="{{ check.folder if check else '' }}" placeholder="{{ s.folder }}">
+    <button class="btn btn-sm">Проверить</button>
+  </form>
+  {% if check %}
+  <div class="arch-check">
+    <b>В архиве месяцев {{ check.months }}, записей {{ check.in_archive|num }}. Добавится: {{ check.added|num }}</b>
+    {% for e in check.errors %}<span class="caption">{{ e }}</span>{% endfor %}
+    {% if check.added %}
+    <form method="post" action="/settings/journal-archive/restore" onsubmit="return confirm('Добавить в журнал записи из архива ({{ check.added }})?')">
+      <input type="hidden" name="folder" value="{{ check.folder }}"><input type="hidden" name="go" value="1">
+      <button class="btn btn-sm btn-tinted">Восстановить</button>
+    </form>
+    {% else %}<span class="caption">Всё из архива уже есть в журнале — добавлять нечего.</span>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

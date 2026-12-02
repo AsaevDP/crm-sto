@@ -137,6 +137,59 @@ def photos_restore(ctx: Ctx = Depends(get_ctx)):
     return _to("/settings/photos#copy")
 
 
+# ---------- Архив журнала действий (02.12.2026) ----------
+@router.get("/journal-archive")
+def journal_archive(ctx: Ctx = Depends(get_ctx)):
+    ctx.need("data.archive")
+    from ..services import audit_archive as aa
+    return ctx.render("settings/journal_archive.html", title="Архив журнала", s=aa.status(ctx.db, ctx.branch.id),
+                      is_admin=ctx.user.role.code == ADMIN_ROLE, check=ctx.request.session.pop("jarch_check", None))
+
+
+@router.post("/journal-archive/run")
+def journal_archive_run(ctx: Ctx = Depends(get_ctx)):
+    _admin(ctx)
+    from ..services import audit_archive as aa
+    r = aa.export_all(ctx.db, ctx.branch.id)
+    flash(ctx.request, f"Архив журнала обновлён: месяцев {r['months']}, переписано {r['changed']}, записей {r['rows']}")
+    return _to("/settings/journal-archive")
+
+
+@router.get("/journal-archive/file")
+def journal_archive_file(name: str, ctx: Ctx = Depends(get_ctx)):
+    """Скачать Excel одного месяца."""
+    _admin(ctx)
+    from ..services import audit_archive as aa
+    base = aa.folder(ctx.db, ctx.branch.id)
+    p = (base / name).resolve()
+    if base.resolve() not in p.parents or not p.is_file() or not name.startswith("Журнал ") or p.suffix != ".xlsx":
+        raise Forbidden()
+    return FileResponse(p, filename=name)
+
+
+@router.post("/journal-archive/restore")
+def journal_archive_restore(ctx: Ctx = Depends(get_ctx), folder: str = Form(""), go: str = Form("")):
+    """Проверить (сколько добавится) или восстановить журнал из папки архива. Существующее не трогаем."""
+    _admin(ctx)
+    from ..services import audit_archive as aa
+    base = Path(folder.strip()) if folder.strip() else aa.folder(ctx.db, ctx.branch.id)
+    docs, errors = aa.read_docs(base)
+    if not docs:
+        flash(ctx.request, "; ".join(errors) or "В папке нет файлов «Журнал ….json»", "error")
+        return _to("/settings/journal-archive")
+    if go:
+        from ..services import backup
+        backup.make("before-restore")
+        r = aa.restore(ctx.db, docs, ctx.branch.id)
+        flash(ctx.request, f"Журнал восстановлен: добавлено записей {r['added']}" if r["added"]
+              else "Все записи из архива уже есть в журнале")
+        return _to("/settings/journal-archive")
+    r = aa.restore(ctx.db, docs, ctx.branch.id, dry=True)
+    ctx.request.session["jarch_check"] = {"folder": folder.strip(), "months": r["months"], "in_archive": r["in_archive"],
+                                          "added": r["added"], "errors": errors[:10]}
+    return _to("/settings/journal-archive#restore")
+
+
 # ---------- Архив клиентов ----------
 @router.get("/archive")
 def archive(ctx: Ctx = Depends(get_ctx)):
