@@ -142,7 +142,12 @@ def photos_restore(ctx: Ctx = Depends(get_ctx)):
 def data_archive(ctx: Ctx = Depends(get_ctx)):
     ctx.need("data.archive")
     from ..services import data_archive as da
+    from ..services import audit_view as av
+    cov: dict = {}
+    for t, where in da.coverage().items():   # карта данных: где копия каждой таблицы
+        cov.setdefault(where or "НЕТ В АРХИВЕ", []).append(av.TABLE_NAMES.get(t, t))
     return ctx.render("settings/data_archive.html", title="Архивы разделов", sections=da.status(ctx.db, ctx.branch.id),
+                      coverage=sorted(cov.items(), key=lambda x: (x[0].startswith("не храним"), x[0])),
                       is_admin=ctx.user.role.code == ADMIN_ROLE, check=ctx.request.session.pop("darch_check", None))
 
 

@@ -56,6 +56,10 @@ TABLE_NAMES = {
     "attendance_acks": "Табель — принято к сведению", "attendance_decisions": "Табель — решение",
     "attendance_leaves": "Отпросился", "pay_weeks": "Неделя зарплаты", "pay_week_people": "Зарплата — сотрудник недели",
     "payroll_access": "Доступ к зарплате", "wash_services": "Услуга мойки", "wash_boxes": "Бокс мойки",
+    "master_queue": "Очередь мастера", "master_queue_requests": "Просьба «взять первой»",
+    "order_messages": "Сообщение по наряду", "notifications": "Уведомление", "order_handovers": "Передача наряда",
+    "order_reopen": "Открыть заново / гарантия", "client_access": "Доступ к клиенту", "order_access": "Доступ ко всем нарядам",
+    "wash_queue_requests": "Просьба мойщика «первой»", "client_phones": "Телефон клиента", "order_masters": "Мастер наряда",
 }
 
 FIELD_NAMES = {

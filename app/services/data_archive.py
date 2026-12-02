@@ -81,7 +81,34 @@ SECTIONS: dict[str, dict] = {
         "note": "Восстанавливать первым. Название и код СТО переносятся на эту установку; счётчик номеров нарядов — "
                 "большее из двух; настройки, уже изменённые здесь, не трогаются.",
     },
+    # 02.12.2026, шаг 9: всё, что крутится вокруг нарядов и клиентов, но не входит в папку клиента
+    "work": {
+        "title": "Работа СТО", "folder": "Работа СТО",
+        "tables": ["appointments", "master_queue", "master_queue_requests", "order_messages", "notifications",
+                   "order_handovers", "order_reopen", "client_access", "order_access", "wo_work_sessions",
+                   "wash_queue_requests"],
+        "summary": "work_summary",
+        "check": "записи клиентов, таймеры работ мастеров, переписка по нарядам, передачи и доступы",
+        "note": "Восстанавливать после «Архива клиентов» (записи и таймеры привязаны к клиентам и нарядам).",
+    },
 }
+# Чего нет ни в одном архиве — и почему (карта данных: новая таблица без строки здесь или в разделе — тест упадёт)
+NOT_ARCHIVED = {"permissions": "справочник прав — берётся из самой программы"}
+
+
+def coverage() -> dict[str, str]:
+    """Карта данных: каждая таблица CRM → где её копия («Склад», «Архив клиентов», «Журнал» …) или почему её нет."""
+    from .. import models  # noqa: F401 — все таблицы в Base.metadata
+    out = {}
+    for m in ca.MODELS:
+        out[m.__tablename__] = "Архив клиентов"
+    out["audit_log"] = "Архив журнала"
+    for k, s in SECTIONS.items():
+        for t in s["tables"]:
+            out.setdefault(t, s["title"])
+    for t, why in NOT_ARCHIVED.items():
+        out.setdefault(t, f"не храним: {why}")
+    return {t.name: out.get(t.name, "") for t in Base.metadata.sorted_tables}
 # Строки настроек, которые относятся к этой установке, а не к данным СТО
 SKIP_SETTINGS = {"archive_ids"}
 
@@ -565,6 +592,35 @@ def settings_summary(db: Session, branch_id, data: dict, labels: dict):
             ("Прайс мойки", ["Вид", "Услуга", "Легковая, ₴", "Кроссовер, ₴", "Бус, ₴", "Минут", "Показывать"], wash)]
 
 
+def work_summary(db: Session, branch_id, data: dict, labels: dict):
+    """Листы «Записи» (кто, когда, к какому мастеру, что делать, чем закончилось) и «Работа мастеров» (таймеры)."""
+    T = data["tables"]
+    from ..models.schedule import APPT_STATUS as AST
+    ac = Base.metadata.tables["appointments"].c
+    appts = []
+    for a in sorted(T.get("appointments", []), key=lambda r: r.get("start_at") or "", reverse=True):
+        appts.append([_cell(ac.start_at, a.get("start_at"), labels), a.get("duration_min") or 0,
+                      a.get("client_name") or labels.get(a.get("client_id"), "") if a.get("client_id") else a.get("client_name") or "",
+                      a.get("phone") or "", " ".join(x for x in (a.get("car"), a.get("plate")) if x),
+                      labels.get(a.get("mechanic_id"), "") if a.get("mechanic_id") else "", a.get("work") or "",
+                      AST.get(a.get("status"), a.get("status") or ""), a.get("note") or ""])
+    sc = Base.metadata.tables["wo_work_sessions"].c
+    sess = []
+    for s in sorted(T.get("wo_work_sessions", []), key=lambda r: r.get("started_at") or "", reverse=True):
+        mins = ""
+        try:
+            if s.get("ended_at"):
+                mins = int((datetime.fromisoformat(s["ended_at"]) - datetime.fromisoformat(s["started_at"])).total_seconds() // 60)
+        except (TypeError, ValueError):
+            pass
+        sess.append([labels.get(s.get("mechanic_id"), ""), labels.get(s.get("work_order_id"), ""),
+                     labels.get(s.get("wo_work_id"), "") if s.get("wo_work_id") else "",
+                     "пауза" if s.get("kind") == "pause" else "работа", _cell(sc.started_at, s.get("started_at"), labels),
+                     _cell(sc.ended_at, s.get("ended_at"), labels) or "идёт сейчас", mins, s.get("pause_reason") or ""])
+    return [("Записи", ["Когда", "Минут", "Клиент", "Телефон", "Машина", "Мастер", "Что делать", "Итог", "Заметка"], appts),
+            ("Работа мастеров", ["Мастер", "Наряд", "Работа", "Что", "Начал", "Закончил", "Минут", "Причина паузы"], sess)]
+
+
 def write_xlsx(db: Session, branch_id, key: str, data: dict, path: Path):
     from openpyxl import Workbook
     from openpyxl.cell import WriteOnlyCell
@@ -654,7 +710,8 @@ MATCH = {
     "settings": ("key",), "order_counters": ("year",),
 }
 # Колонки со ссылкой на сотрудника без связи в базе (кто подготовил, кто решил …)
-USER_COLS = {"user_id", "holder_id", "charge_user_id", "works_with_id", "via_admin_id", "site_posted_by"}
+USER_COLS = {"user_id", "holder_id", "charge_user_id", "works_with_id", "via_admin_id", "site_posted_by", "from_id",
+             "to_id", "to_ids"}
 
 
 def is_user_col(col) -> bool:
@@ -671,6 +728,10 @@ def load_ids(db: Session, branch_id) -> dict:
 def map_value(col, v, ids: dict):
     """Значение колонки → с учётом замен «архивный номер → существующий»."""
     if v is None or not ids:
+        return v
+    if isinstance(v, list):   # список сотрудников («кому» в сообщении)
+        if col.key in USER_COLS:
+            return [ids.get("users", {}).get(str(x), x) for x in v]
         return v
     if col.foreign_keys:
         tname = next(iter(col.foreign_keys)).column.table.name
@@ -1000,7 +1061,7 @@ def restore_photos(doc: dict, base: Path) -> int:
 
 
 # Порядок восстановления (и показа): настройки → люди → склад → разбор → инструмент (клиенты и журнал — свои экраны)
-RESTORE_ORDER = ["settings", "people", "stock", "razbor", "tools"]
+RESTORE_ORDER = ["settings", "people", "stock", "razbor", "tools", "work"]
 
 
 def status(db: Session, branch_id) -> list[dict]:

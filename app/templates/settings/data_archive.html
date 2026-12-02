@@ -52,4 +52,15 @@
   {% endif %}
 </div>
 {% endfor %}
+
+{# Карта данных (02.12.2026, шаг 9): где копия каждой таблицы CRM. Новая таблица без архива — тест падает. #}
+<details class="card compact" id="map">
+  <summary class="headline">Карта данных — что где хранится</summary>
+  <p class="footnote">Каждая таблица CRM и архив, в котором лежит её копия. Если в CRM появится новая таблица, а в архив её
+    не добавят, — программа сама это заметит (проверка падает).</p>
+  {% for where, tabs in coverage %}
+  <div class="kv"><b>{{ where }}</b><span class="caption">{{ tabs|length }}</span></div>
+  <p class="caption" style="margin:0 0 8px">{{ tabs|join(", ") }}</p>
+  {% endfor %}
+</details>
 {% endblock %}
