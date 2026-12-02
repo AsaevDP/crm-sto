@@ -30,6 +30,8 @@ FORMAT = "crm-sto-section-archive"
 VERSION = 1
 JSON_NAME = "данные.json"
 FILE_COLUMNS = ("file", "thumb", "photo", "photo_thumb")
+# В архив не кладём: пароли и PIN (после восстановления админ задаёт заново — без пароля войти нельзя)
+EXCLUDE = {"users": ("password_hash", "pin_hash")}
 
 # Разделы. tables — порядок не важен (вставляем в порядке связей). summary — итоговый лист Excel.
 SECTIONS: dict[str, dict] = {
@@ -56,6 +58,19 @@ SECTIONS: dict[str, dict] = {
                    "carriers", "used_sales", "site_new", "site_new_photos", "site_orders", "site_order_lines"],
         "summary": "razbor_summary",
         "check": "окупаемость каждого донора и все продажи",
+    },
+    # 02.12.2026, шаг 6. Пароли и PIN не архивируются. Оплаты нарядов — в архиве клиентов (вместе с нарядами).
+    "people": {
+        "title": "Люди и деньги", "folder": "Люди и деньги",
+        "tables": ["roles", "role_permissions", "users", "user_permissions", "staff_cards", "access_points",
+                   "attendance_events", "attendance_acks", "attendance_decisions", "attendance_leaves",
+                   "pay_schemes", "pay_scheme_lines", "user_pay_schemes", "part_groups", "part_group_items",
+                   "pay_weeks", "pay_week_people", "payroll_accruals", "payroll_payouts", "payroll_access",
+                   "cash_handovers"],
+        "summary": "people_summary",
+        "check": "итоги зарплаты каждого сотрудника и сдачи обеих касс",
+        "note": "Пароли и PIN в архив не попадают. После восстановления сотрудник без пароля войти не сможет — "
+                "задайте пароль в «Настройки → Сотрудники». Тот же логин — тот же человек: двойников не будет.",
     },
 }
 
@@ -94,6 +109,19 @@ HEAD = {
     "posted_at": "Выложено — когда", "posted_by": "Выложил", "last_name": "Фамилия", "first_name": "Имя",
     "city": "Город", "np_branch": "Отделение", "address": "Адрес", "pay": "Оплата", "site_order_id": "Заявка",
     "sale_id": "Продажа", "active": "Работает",
+    "is_system": "Системная", "valid_from": "Действует с", "valid_to": "Действует по", "salary_period": "Оклад за",
+    "base": "От чего %", "filter_group_id": "Группа запчастей", "filter_catalog_id": "Деталь", "filter_source": "Откуда",
+    "priority": "Порядок", "scheme_id": "Схема", "group_id": "Группа", "week_start": "Неделя с", "week_id": "Неделя",
+    "period_from": "Период с", "period_to": "Период по", "account": "Счёт", "desk": "Касса", "opening": "Размен",
+    "in_cash": "Наличные за смену", "in_terminal": "Терминал за смену", "in_card": "Безнал за смену",
+    "side_sto": "Из них выручка СТО", "fact_cash": "Факт наличных", "fact_terminal": "Факт терминал",
+    "float_left": "Оставил на размен", "short_state": "Недостача", "short_by": "Решил по недостаче",
+    "short_at": "Решено — когда", "accepted_by": "Принял", "accepted_at": "Принято — когда", "opened_at": "Смена с",
+    "t_from": "С", "t_to": "До", "day": "День", "side": "Кто принял к сведению", "acked_by": "Принял к сведению",
+    "counts_presence": "Считать присутствие", "point_id": "Проходная", "card_id": "Карта", "deduct_id": "Удержание",
+    "fine_id": "Штраф", "bonus_id": "Премия", "base_amount": "От суммы", "scheme_line_id": "Строка схемы",
+    "tool_line_id": "Строка проверки инструмента", "until": "До", "pay_account": "Реквизиты", "pay_bank": "Банк",
+    "works_with_id": "Работает в паре с", "checked_by": "Проверил", "checked_at": "Проверено — когда",
 }
 VALUES = {
     "type": {"in": "приход", "return": "возврат", "issue": "выдача", "writeoff": "списание", "sale": "продажа",
@@ -105,12 +133,20 @@ VALUES = {
                "ok": "исправен", "worn": "износ", "broken": "сломан", "lost": "утерян", "written_off": "списан",
                "cancel": "отменён", "accepted": "принята", "reserved": "в резерве", "sent": "отправлено",
                "returned": "возврат", "on": "на продаже", "off": "снята", "dismantling": "на разборке",
-               "scrapped": "утилизирован"},
+               "scrapped": "утилизирован", "accrued": "начислено", "paid": "выдано", "checked": "проверено",
+               "open": "открыта", "handed": "сдана", "closed": "закрыт"},
     "state": {"pending": "ждёт утверждения", "approved": "утверждена", "declined": "отказано"},
     "kind": {"new": "новые", "used": "б/у", "chem": "химия", "writeoff": "списание", "shortage": "недостача",
              "issue": "выдача", "return": "сдача", "lost": "утерян", "planned": "плановая",
              "hire": "при приёме на работу", "dismissal": "при увольнении", "change": "изменение цены",
-             "post": "служба доставки (ТТН)", "courier": "курьер"},
+             "post": "служба доставки (ТТН)", "courier": "курьер", "percent": "процент", "per_unit": "за штуку",
+             "salary": "оклад", "deduction": "удержание", "bonus": "премия", "fine": "штраф", "advance": "аванс",
+             "late": "опоздание", "absent": "неявка", "no_out": "не отметил уход", "early": "ранний уход",
+             "over": "задержался", "gate": "проходная", "login": "вход в CRM"},
+    "desk": {"sto": "касса СТО", "razbor": "касса разбора"},
+    "direction": {"in": "пришёл", "out": "ушёл", "sto": "СТО", "razbor": "разбор"},
+    "side": {"self": "сам сотрудник", "boss": "руководство", "remind": "напомнили"},
+    "short_state": {"pending": "ждёт решения", "ok": "списано на СТО", "charge": "удержано с кассира"},
     "delivery": {"pickup": "самовывоз", "np": "Нова Пошта", "other": "другая доставка", "courier": "курьер"},
     "pay_method": {"cash": "наличные", "card": "карта", "terminal": "терминал", "transfer": "перевод", "cod": "наложка"},
     "channel": {"phone": "звонок", "site": "сайт", "olx": "OLX", "social": "соцсети", "walkin": "пришёл сам",
@@ -132,8 +168,11 @@ def folder(db: Session, branch_id, key: str) -> Path:
 
 
 def _tables(key: str):
+    """Таблицы раздела в порядке связей; сопоставляемые (люди, должности…) — первыми: на них ссылаются и колонки
+    без связи в базе («кто принял кассу»), а замены номеров должны быть известны до вставки остального."""
     want = set(SECTIONS[key]["tables"])
-    return [t for t in Base.metadata.sorted_tables if t.name in want]
+    ordered = [t for t in Base.metadata.sorted_tables if t.name in want]
+    return [t for t in ordered if t.name in MATCH] + [t for t in ordered if t.name not in MATCH]
 
 
 def _model(table):
@@ -149,7 +188,8 @@ def collect(db: Session, branch_id, key: str) -> dict:
             q = q.where(t.c.branch_id == branch_id)
         if "created_at" in t.c:
             q = q.order_by(t.c.created_at, t.c.id)
-        tables[t.name] = [{k: ca._val(v) for k, v in r._mapping.items()} for r in db.execute(q)]
+        skip = EXCLUDE.get(t.name, ())
+        tables[t.name] = [{k: ca._val(v) for k, v in r._mapping.items() if k not in skip} for r in db.execute(q)]
     return {"format": FORMAT, "version": VERSION, "section": key, "title": SECTIONS[key]["title"],
             "counts": {k: len(v) for k, v in tables.items()}, "tables": tables}
 
@@ -397,6 +437,77 @@ def razbor_summary(db: Session, branch_id, data: dict, labels: dict):
                          "ТТН", "Статус", "Продано", "Что"], sales)]
 
 
+def people_summary(db: Session, branch_id, data: dict, labels: dict):
+    """Листы «Сотрудники», «Зарплата по неделям» (начислено / удержано / выдано по каждому) и «Кассы» (сдачи)."""
+    from datetime import timedelta
+    T = data["tables"]
+    roles = {r["id"]: r["name"] for r in T.get("roles", [])}
+    cards = {}
+    for c in T.get("staff_cards", []):
+        cards.setdefault(c["user_id"], []).append(c.get("label") or c.get("uid") or "")
+    people = []
+    for u in sorted(T.get("users", []), key=lambda r: (not r.get("active"), r.get("full_name") or "")):
+        people.append([u.get("full_name") or "", u.get("login") or "", roles.get(u.get("role_id"), ""), u.get("phone") or "",
+                       _cell(None, u.get("hired_on"), labels), _cell(None, u.get("dismissed_on"), labels),
+                       "работает" if u.get("active") else "не работает",
+                       VALUES["pay_method"].get(u.get("pay_method") or "", u.get("pay_method") or ""),
+                       ", ".join(cards.get(u["id"], []))])
+    D = lambda x: Decimal(str(x or 0))   # noqa: E731
+
+    def monday(s):
+        d = date.fromisoformat(str(s)[:10])
+        return d - timedelta(days=d.weekday())
+
+    weeks: dict = {}
+    for a in T.get("payroll_accruals", []):
+        if a.get("status") == "cancelled":
+            continue
+        w = weeks.setdefault((monday(a["on_date"]), a["user_id"]), [D(0), D(0), D(0)])
+        amt = D(a.get("amount"))
+        if a.get("kind") == "deduction" or amt < 0:
+            w[1] += abs(amt)
+        else:
+            w[0] += amt
+    for p in T.get("payroll_payouts", []):
+        if not p.get("paid_on"):
+            continue
+        w = weeks.setdefault((monday(p["period_from"]), p["user_id"]), [D(0), D(0), D(0)])
+        w[2] += D(p.get("amount"))
+    wk_status = {}
+    pw = {r["id"]: r for r in T.get("pay_weeks", [])}
+    for pp in T.get("pay_week_people", []):
+        w = pw.get(pp["week_id"])
+        if w:
+            wk_status[(date.fromisoformat(str(w["week_start"])[:10]), pp["user_id"])] = pp.get("status") or ""
+    ST = {"open": "открыта", "checked": "проверено", "approved": "утверждено", "paid": "выдано"}
+    pay = []
+    for (mon, uid), (acc, ded, paid) in sorted(weeks.items(), key=lambda x: (x[0][0], labels.get(x[0][1], "")), reverse=True):
+        pay.append([f"{mon:%d.%m.%Y} – {mon + timedelta(days=6):%d.%m.%Y}", labels.get(uid, ""), float(acc), float(ded),
+                    float(acc - ded), float(paid), float(acc - ded - paid),
+                    ST.get(wk_status.get((mon, uid), ""), wk_status.get((mon, uid), ""))])
+    DESK = {"sto": "Касса СТО", "razbor": "Касса разбора"}
+    SHORT = {"": "", "pending": "ждёт решения директора", "ok": "списано на СТО", "charge": "удержано с кассира"}
+    cash = []
+    for h in sorted(T.get("cash_handovers", []), key=lambda r: r.get("closed_at") or "", reverse=True):
+        expect = D(h.get("opening")) + D(h.get("in_cash"))
+        diff = D(h.get("fact_cash")) - expect
+        cash.append([DESK.get(h.get("desk"), h.get("desk") or ""), _cell(Base.metadata.tables["cash_handovers"].c.opened_at,
+                     h.get("opened_at"), labels), _cell(Base.metadata.tables["cash_handovers"].c.closed_at, h.get("closed_at"), labels),
+                     labels.get(h.get("created_by"), "") if h.get("created_by") else "", float(D(h.get("opening"))),
+                     float(D(h.get("in_cash"))), float(D(h.get("in_terminal"))), float(D(h.get("fact_cash"))),
+                     float(D(h.get("fact_terminal"))), float(diff), float(D(h.get("float_left"))),
+                     "принята" if h.get("status") == "accepted" else "сдана, ждёт приёма",
+                     labels.get(h.get("accepted_by"), "") if h.get("accepted_by") else "",
+                     SHORT.get(h.get("short_state") or "", h.get("short_state") or ""), h.get("reason") or ""])
+    return [("Сотрудники", ["ФИО", "Логин", "Должность", "Телефон", "Принят", "Уволен", "Сейчас", "Как платим", "Карты"],
+             people),
+            ("Зарплата по неделям", ["Неделя", "Сотрудник", "Начислено, ₴", "Удержано, ₴", "К выдаче, ₴", "Выдано, ₴",
+                                     "Осталось выдать, ₴", "Этап"], pay),
+            ("Кассы", ["Касса", "Смена с", "Сдана", "Кассир", "Размен, ₴", "Наличные за смену, ₴", "Терминал, ₴",
+                       "Факт наличных, ₴", "Факт терминал, ₴", "Разница наличных, ₴", "Оставил на размен, ₴", "Статус",
+                       "Принял", "Недостача", "Причина"], cash)]
+
+
 def write_xlsx(db: Session, branch_id, key: str, data: dict, path: Path):
     from openpyxl import Workbook
     from openpyxl.cell import WriteOnlyCell
@@ -475,18 +586,60 @@ def read_doc(base: Path, key: str) -> tuple[dict | None, str, Path]:
     return d, "", f.parent
 
 
+# «То же самое под другим номером» (после переустановки CRM сама завела админа, должности, права): строка архива
+# не добавляется, а привязывается к существующей — тот же логин = тот же человек, тот же код = та же должность.
+# Все ссылки на неё (в любом разделе, и потом в журнале) переводятся на существующую. Замены хранятся в настройке
+# «archive_ids», чтобы разделы, восстановленные позже, знали о них.
+MATCH = {
+    "roles": ("code",), "users": ("login",), "role_permissions": ("role_id", "permission"),
+    "user_permissions": ("user_id", "permission"), "staff_cards": ("uid",), "access_points": ("name",),
+    "pay_weeks": ("week_start",), "pay_week_people": ("week_id", "user_id"),
+}
+# Колонки со ссылкой на сотрудника без связи в базе (кто подготовил, кто решил …)
+USER_COLS = {"user_id", "holder_id", "charge_user_id", "works_with_id", "via_admin_id", "site_posted_by"}
+
+
+def is_user_col(col) -> bool:
+    if col.foreign_keys:
+        return next(iter(col.foreign_keys)).column.table.name == "users"
+    return col.key in USER_COLS or col.key.endswith("_by")
+
+
+def load_ids(db: Session, branch_id) -> dict:
+    from . import settings as st
+    return st.get(db, branch_id, "archive_ids").get("map") or {}
+
+
+def map_value(col, v, ids: dict):
+    """Значение колонки → с учётом замен «архивный номер → существующий»."""
+    if v is None or not ids:
+        return v
+    if col.foreign_keys:
+        tname = next(iter(col.foreign_keys)).column.table.name
+    elif is_user_col(col):
+        tname = "users"
+    else:
+        return v
+    new = ids.get(tname, {}).get(str(v))
+    return uuid.UUID(new) if new else v
+
+
 def restore(db: Session, doc: dict, branch_id, user_id, dry: bool = False, base: Path | None = None) -> dict:
     """Добавить строки, которых нет (по id); дозаполнить пустые связи из архива. dry — только посчитать."""
     added: dict = {}
     skipped: dict = {}
-    relinked = 0
+    matched: dict = {}
+    relinked = filled = 0
     known: dict[str, set] = {}
+    ids = load_ids(db, branch_id)
+    ids_before = json.dumps(ids, sort_keys=True)
 
     def has(table, value) -> bool:
         s = known.setdefault(table.name, set())
         if value in s:
             return True
-        if db.scalar(select(table.c.id).where(table.c.id == value)) is not None:
+        pk = list(table.primary_key.columns)[0]   # обычно id; у справочника прав — code
+        if db.scalar(select(pk).where(pk == value)) is not None:
             s.add(value)
             return True
         return False
@@ -500,14 +653,34 @@ def restore(db: Session, doc: dict, branch_id, user_id, dry: bool = False, base:
         cols = {c.key: c for c in t.columns}
         present = ca._existing(db, t, {uuid.UUID(i) for i in rows})
         known.setdefault(t.name, set()).update(present)
+        mkeys = MATCH.get(t.name)
+        existing_keys: dict = {}
+        if mkeys:
+            q = select(t.c.id, *[t.c[k] for k in mkeys])
+            if "branch_id" in t.c and t.name not in ("users",):
+                q = q.where(t.c.branch_id == branch_id)
+            for row in db.execute(q):
+                existing_keys[tuple(str(x).strip().lower() for x in row[1:])] = row[0]
         new = []
         for rid, r in rows.items():
             u = uuid.UUID(rid)
             if u in present:
                 continue
-            vals = {k: ca._py(cols[k], v) for k, v in r.items() if k in cols}
+            if rid in ids.get(t.name, {}):        # уже привязан к существующей при прошлом восстановлении
+                continue
+            vals = {k: map_value(cols[k], ca._py(cols[k], v), ids) for k, v in r.items() if k in cols}
             if "branch_id" in cols:
                 vals["branch_id"] = branch_id
+            if mkeys:
+                mk = tuple(str(vals.get(k)).strip().lower() for k in mkeys)
+                hit = existing_keys.get(mk)
+                if hit is not None:
+                    ids.setdefault(t.name, {})[rid] = str(hit)
+                    matched[t.name] = matched.get(t.name, 0) + 1
+                    if not dry:   # у существующей дозаполнить только пустые поля (заполненное не трогаем)
+                        filled += _fill_empty(db, t, hit, vals)
+                    continue
+                existing_keys[mk] = u
             ok = True
             for col in t.columns:
                 if col.key in ("id", "branch_id") or not col.foreign_keys:
@@ -560,12 +733,12 @@ def restore(db: Session, doc: dict, branch_id, user_id, dry: bool = False, base:
             want = {r["id"]: r[col.key] for r in rows if r.get(col.key)}
             if not want:
                 continue
-            ids = [uuid.UUID(i) for i in want]
+            row_ids = [uuid.UUID(i) for i in want]
             empty = set()
-            for i in range(0, len(ids), 500):
-                empty |= set(db.scalars(select(t.c.id).where(t.c.id.in_(ids[i:i + 500]), t.c[col.key].is_(None))))
+            for i in range(0, len(row_ids), 500):
+                empty |= set(db.scalars(select(t.c.id).where(t.c.id.in_(row_ids[i:i + 500]), t.c[col.key].is_(None))))
             for rid in empty:
-                v = ca._py(col, want[str(rid)])
+                v = map_value(col, ca._py(col, want[str(rid)]), ids)
                 if v is not None and (v in known.get(target.name, set()) or has(target, v)):
                     relinked += 1
                     if not dry:
@@ -581,12 +754,36 @@ def restore(db: Session, doc: dict, branch_id, user_id, dry: bool = False, base:
         photos = restore_photos(doc, base)
     if not dry:
         from ..audit import write
+        if json.dumps(ids, sort_keys=True) != ids_before:
+            from . import settings as st
+            st.put(db, branch_id, "archive_ids", {"map": ids})
         write(db, "data_archive", key, "restore",
               {"added": sum(added.values()), "relinked": relinked, "skipped": sum(skipped.values()), "photos": photos,
-               "dupes": dupes})
+               "dupes": dupes, "matched": sum(matched.values()), "filled": filled})
         db.commit()
     return {"added": added, "total": sum(added.values()), "skipped": skipped, "relinked": relinked, "photos": photos,
-            "dupes": dupes, "in_archive": sum(len(v) for v in doc["tables"].values())}
+            "dupes": dupes, "matched": matched, "filled": filled,
+            "in_archive": sum(len(v) for v in doc["tables"].values())}
+
+
+NO_FILL = {"id", "branch_id", "created_at", "updated_at", "created_by"}
+
+
+def _fill_empty(db: Session, t, row_id, vals: dict) -> int:
+    """Строка уже есть (тот же логин / код): заполнить из архива поля, которые в CRM пустые. Возвращает, сколько полей."""
+    cur = db.execute(select(t).where(t.c.id == row_id)).first()
+    if cur is None:
+        return 0
+    cur = cur._mapping
+    upd = {}
+    for k, v in vals.items():
+        if k in NO_FILL or k in EXCLUDE.get(t.name, ()) or v in (None, "") or k not in t.c:
+            continue
+        if cur.get(k) in (None, ""):
+            upd[k] = v
+    if upd:
+        db.execute(update(t).where(t.c.id == row_id).values(upd))
+    return len(upd)
 
 
 # Справочники, которые CRM заводит сама, когда они пустые (бренды, категории склада). После переустановки они уже
@@ -703,5 +900,6 @@ def status(db: Session, branch_id) -> list[dict]:
         n_photo = sum(1 for f in (base / "фото").rglob("*") if f.is_file()) if (base / "фото").exists() else 0
         out.append({"key": k, "title": s["title"], "folder": str(base), "last": last, "rows": meta.get("rows", 0),
                     "counts": meta.get("counts", {}), "size": size, "photos": n_photo, "check": s.get("check", ""),
+                    "note": s.get("note", ""),
                     "xlsx": f"{s['folder']}.xlsx"})
     return out

@@ -191,12 +191,16 @@ def restore(db: Session, docs: list[dict], branch_id, dry: bool = False) -> dict
                 rows.setdefault(r["id"], r)
     present = ca._existing(db, table, {uuid.UUID(i) for i in rows})
     users = set(db.scalars(select(User.id)))
+    from . import data_archive as da   # сотрудник «тот же логин — другой номер» после переустановки
+    ids = da.load_ids(db, branch_id)
     new = []
     for rid, r in rows.items():
         u = uuid.UUID(rid)
         if u in present:
             continue
-        vals = {k: ca._py(cols[k], v) for k, v in r.items() if k in cols}
+        vals = {k: da.map_value(cols[k], ca._py(cols[k], v), ids) for k, v in r.items() if k in cols}
+        if vals.get("table") == "users" and vals.get("record_id") in ids.get("users", {}):   # входы / выходы
+            vals["record_id"] = ids["users"][vals["record_id"]]
         vals["branch_id"] = branch_id
         if vals.get("created_by") not in users:
             vals["created_by"] = None

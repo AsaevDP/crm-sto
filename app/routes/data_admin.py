@@ -191,6 +191,8 @@ def data_archive_restore(key: str, ctx: Ctx = Depends(get_ctx), folder: str = Fo
               + (f", дозаполнено связей {r['relinked']}" if r["relinked"] else "")
               + (f", фото {r['photos']}" if r["photos"] else "")
               + (f", убрано двойников справочника {r['dupes']}" if r["dupes"] else "")
+              + (f", привязано к уже существующим (тот же логин / код) {sum(r['matched'].values())}" if r["matched"] else "")
+              + (f", у них дозаполнено пустых полей {r['filled']}" if r["filled"] else "")
               + (f", не подошло {sum(r['skipped'].values())}" if r["skipped"] else ""))
         return _to(f"/settings/data-archive#{key}")
     r = da.restore(ctx.db, doc, ctx.branch.id, ctx.user.id, dry=True)
@@ -198,7 +200,7 @@ def data_archive_restore(key: str, ctx: Ctx = Depends(get_ctx), folder: str = Fo
     from ..services import audit_view as av
     ctx.request.session["darch_check"] = {
         "key": key, "folder": folder.strip(), "in_archive": r["in_archive"], "total": r["total"],
-        "relinked": r["relinked"], "skipped": sum(r["skipped"].values()),
+        "relinked": r["relinked"], "skipped": sum(r["skipped"].values()), "matched": sum(r["matched"].values()),
         "by": [[av.TABLE_NAMES.get(t, t), n] for t, n in r["added"].items() if n]}
     return _to(f"/settings/data-archive#{key}")
 

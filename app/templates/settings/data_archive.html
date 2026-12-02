@@ -19,6 +19,7 @@
   </div>
   <p class="caption">Папка: <span class="mono">{{ s.folder }}</span> (меняется вместе с папкой «Архива клиентов»).
     После восстановления сверяем: {{ s.check }}.</p>
+  {% if s.note %}<p class="caption"><b>{{ s.note }}</b></p>{% endif %}
   {% if is_admin %}
   <div class="arch-btns">
     <form method="post" action="/settings/data-archive/{{ s.key }}/run"><button class="btn btn-sm btn-tinted">Обновить сейчас</button></form>
@@ -37,6 +38,7 @@
       <b>В архиве записей {{ check.in_archive|num }}. Добавится: {{ check.total|num }}</b>
       {% for t, n in check.by %}<span>{{ t }} <b>{{ n|num }}</b></span>{% endfor %}
       {% if check.relinked %}<span>дозаполнить связей <b>{{ check.relinked|num }}</b></span>{% endif %}
+      {% if check.matched %}<span>уже есть в CRM под другим номером (тот же логин / код) — привяжем <b>{{ check.matched|num }}</b></span>{% endif %}
       {% if check.skipped %}<span class="caption">не подходят: {{ check.skipped }} (нет наряда или позиции — сначала восстановите их раздел)</span>{% endif %}
       {% if check.total or check.relinked %}
       <form method="post" action="/settings/data-archive/{{ s.key }}/restore" onsubmit="return confirm('Добавить в CRM данные раздела «{{ s.title }}» из архива?')">

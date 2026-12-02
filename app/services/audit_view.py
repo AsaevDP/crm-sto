@@ -53,6 +53,9 @@ TABLE_NAMES = {
     "razbor_makes": "Марка (разбор)", "razbor_models": "Модель (разбор)", "razbor_categories": "Категория разбора",
     "razbor_prices": "Цена разбора", "carriers": "Служба доставки", "site_new": "Новая деталь на сайт",
     "site_new_photos": "Фото для сайта", "site_orders": "Заявка с сайта", "site_order_lines": "Строка заявки",
+    "attendance_acks": "Табель — принято к сведению", "attendance_decisions": "Табель — решение",
+    "attendance_leaves": "Отпросился", "pay_weeks": "Неделя зарплаты", "pay_week_people": "Зарплата — сотрудник недели",
+    "payroll_access": "Доступ к зарплате",
 }
 
 FIELD_NAMES = {
@@ -80,6 +83,7 @@ FIELD_NAMES = {
     "кто смотрит": "Кто смотрит", "глазами": "Глазами",
     "restored": "Возвращено фото", "added": "Добавлено записей", "skipped": "Пропущено",
     "relinked": "Дозаполнено связей", "photos": "Фото", "dupes": "Убрано двойников справочника",
+    "matched": "Привязано к существующим", "filled": "Дозаполнено пустых полей",
 }
 # Что показывать при создании записи (остальное — служебное)
 CREATE_FIELDS = ("full_name", "name", "login", "permission", "key", "uid", "number", "plate", "make", "model",
