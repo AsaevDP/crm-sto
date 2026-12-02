@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{# Данные и восстановление (02.12.2026, брат, архивы — шаг 10): все архивы в одном месте, «Обновить всё»,
+   «Скачать всё», «Проверить → Восстановить всё» по порядку. Только владелец. #}
+{% block content %}
+<header class="page-head">
+  <div><a class="back" href="/settings">{{ icon("back") }}Настройки</a><h1 class="large-title">Данные и восстановление</h1>
+    <p class="footnote" style="margin:0">Все копии и архивы CRM в одном месте. Обновляются сами каждую ночь.</p></div>
+</header>
+
+<div class="card compact">
+  <div class="card-h"><span class="headline">Архивы</span></div>
+  <div style="overflow-x:auto"><table class="table">
+    <thead><tr><th>№</th><th>Что</th><th>Обновлён</th><th style="text-align:right">Сколько</th><th style="text-align:right">Место</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr>
+      <td class="caption">{{ loop.index }}</td>
+      <td><b>{{ r.title }}</b>{% if r.warn %} <span class="chip" style="color:var(--red)">не хватает {{ r.warn }}</span>{% endif %}</td>
+      <td class="nowrap">{{ r.last.strftime("%d.%m.%Y %H:%M") if r.last else "ещё ни разу" }}</td>
+      <td class="nowrap" style="text-align:right">{{ r.n|num }} {{ r.unit }}</td>
+      <td class="nowrap" style="text-align:right">{{ r.size|size }}{% if r.note %}<br><span class="caption">{{ r.note }}</span>{% endif %}</td>
+      <td style="text-align:right"><a class="btn btn-plain btn-sm" href="{{ r.href }}">Подробно</a></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="caption">Папка архива: <span class="mono">{{ root }}</span> (меняется в «Архиве клиентов»). Копия базы целиком —
+    при каждом запуске и раз в сутки{% if backups %}, последняя {{ backups[0].at.strftime("%d.%m.%Y %H:%M") }}{% endif %}.</p>
+  {% if is_admin %}
+  <div class="arch-btns">
+    <form method="post" action="/settings/data/run"><button class="btn btn-sm btn-tinted">Обновить всё сейчас</button></form>
+    <a class="btn btn-sm btn-gray" href="/settings/data/zip">⬇ Скачать всё (zip) — на флешку</a>
+  </div>
+  {% endif %}
+</div>
+
+{% if is_admin %}
+<div class="card compact" id="restore">
+  <div class="card-h"><span class="headline">Восстановить всё</span></div>
+  <p class="footnote">После поломки: сначала копия базы (если есть), потом здесь. Впишите путь к папке архива (например, с
+    флешки) или оставьте пустым — папка архива выше. «Проверить» покажет, что добавится по каждому шагу. Восстановление идёт
+    по порядку: настройки → люди → клиенты и наряды → склад → разбор → инструмент → работа СТО → журнал → фото, потом
+    второй проход — дозаполнить связи. Что уже есть — не трогается и не дублируется. Перед восстановлением CRM сама
+    сделает копию базы. Пароли сотрудников в архиве не хранятся — после восстановления задайте их в «Настройки → Сотрудники».</p>
+  <form method="post" action="/settings/data/restore" class="arch-restore">
+    <input class="field mono" name="folder" value="{{ (check or done or {}).get('folder', '') }}" placeholder="{{ root }}">
+    <button class="btn btn-sm">Проверить</button>
+  </form>
+  {% set res = check or done %}
+  {% if res %}
+  <div class="arch-check" style="flex-direction:column;align-items:flex-start">
+    <b>{{ "Добавится (примерно — каждый шаг рассчитывает на предыдущие):" if check else "Восстановлено:" }}</b>
+    {% for s in res.steps %}
+    <span>{{ loop.index }}. {{ s.title }} — {% if s.bad %}<span style="color:var(--red)">{{ s.text }}</span>{% else %}<b>{{ s.text }}</b>{% endif %}</span>
+    {% endfor %}
+    {% if check %}
+      {% if check.any %}
+      <form method="post" action="/settings/data/restore" onsubmit="return confirm('Восстановить всё из архива? Существующие данные не меняются.')">
+        <input type="hidden" name="folder" value="{{ check.folder }}"><input type="hidden" name="go" value="1">
+        <button class="btn btn-sm btn-tinted">Восстановить всё</button>
+      </form>
+      {% else %}<span class="caption">Всё из архива уже есть в CRM — добавлять нечего.</span>{% endif %}
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

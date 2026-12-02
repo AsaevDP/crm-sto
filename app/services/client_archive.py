@@ -552,6 +552,14 @@ def restore(db: Session, docs: list[dict], branch_id, user_id, dry: bool = False
             except Exception:
                 sp.rollback()
                 skipped += 1
+    # Пустые связи — дозаполнить из архива, если цель уже есть (деталь наряда → справочник склада восстановлен позже,
+    # рабочее место, сотрудник). 02.12.2026, шаг 10: раньше запчасти нарядов теряли ссылку на справочник.
+    relinked = 0
+    if not dry:
+        for m in MODELS:
+            rows = {r["id"]: r for d in docs for r in d.get("tables", {}).get(m.__tablename__, []) if r.get("id")}
+            if rows:
+                relinked += da.relink(db, m.__table__, list(rows.values()), ids)
     # Фото: недостающие файлы — из папки клиента (dry — только посчитать)
     from .orders import PHOTO_DIR
     photos = 0
@@ -566,6 +574,7 @@ def restore(db: Session, docs: list[dict], branch_id, user_id, dry: bool = False
             photos += restore_photos(d, folder)
     if not dry:
         from ..audit import write
-        write(db, "archive", "-", "restore", {k: v for k, v in stats.items() if v} | {"skipped": skipped, "photos": photos})
+        write(db, "archive", "-", "restore", {k: v for k, v in stats.items() if v}
+              | {"skipped": skipped, "photos": photos, "relinked": relinked})
         db.commit()
-    return {"stats": stats, "skipped": skipped, "docs": len(docs), "photos": photos}
+    return {"stats": stats, "skipped": skipped, "docs": len(docs), "photos": photos, "relinked": relinked}

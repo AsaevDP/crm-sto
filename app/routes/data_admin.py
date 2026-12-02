@@ -137,6 +137,57 @@ def photos_restore(ctx: Ctx = Depends(get_ctx)):
     return _to("/settings/photos#copy")
 
 
+# ---------- Данные и восстановление — все архивы вместе (02.12.2026, шаг 10) ----------
+@router.get("/data")
+def data_all(ctx: Ctx = Depends(get_ctx)):
+    ctx.need("data.archive")
+    from ..services import archive_all as al
+    from ..services import backup
+    return ctx.render("settings/data_all.html", title="Данные и восстановление", rows=al.status(ctx.db, ctx.branch.id),
+                      root=str(ca.root(ctx.db, ctx.branch.id)), backups=backup.listing()[:3],
+                      is_admin=ctx.user.role.code == ADMIN_ROLE, check=ctx.request.session.pop("all_check", None),
+                      done=ctx.request.session.pop("all_done", None))
+
+
+@router.post("/data/run")
+def data_all_run(ctx: Ctx = Depends(get_ctx)):
+    _admin(ctx)
+    from ..services import archive_all as al
+    al.export_everything(ctx.db, ctx.branch.id)
+    flash(ctx.request, "Все архивы обновлены")
+    return _to("/settings/data")
+
+
+@router.get("/data/zip")
+def data_all_zip(ctx: Ctx = Depends(get_ctx)):
+    _admin(ctx)
+    p = ca.make_zip(ctx.db, ctx.branch.id)
+    return FileResponse(p, filename=f"архив-crm-{datetime.now():%Y-%m-%d}.zip", media_type="application/zip")
+
+
+@router.post("/data/restore")
+def data_all_restore(ctx: Ctx = Depends(get_ctx), folder: str = Form(""), go: str = Form("")):
+    """Проверить (сколько добавится по каждому шагу) или восстановить всё по порядку. Существующее не трогаем."""
+    _admin(ctx)
+    from ..services import archive_all as al
+    base = Path(folder.strip()) if folder.strip() else None
+    if base is not None and not base.exists():
+        flash(ctx.request, f"Папка не найдена: {base}", "error")
+        return _to("/settings/data#restore")
+    if go:
+        from ..services import backup
+        backup.make("before-restore-all")
+        steps = al.restore_everything(ctx.db, ctx.branch.id, ctx.user.id, base=base)
+        ctx.request.session["all_done"] = {"steps": steps, "folder": folder.strip()}
+        flash(ctx.request, "Восстановление закончено — итоги ниже")
+        return _to("/settings/data#restore")
+    steps = al.restore_everything(ctx.db, ctx.branch.id, ctx.user.id, base=base, dry=True)
+    ctx.db.rollback()
+    ctx.request.session["all_check"] = {"steps": steps, "folder": folder.strip(),
+                                        "any": any(s.get("n") for s in steps)}
+    return _to("/settings/data#restore")
+
+
 # ---------- Архивы разделов: склад и дальше (02.12.2026) ----------
 @router.get("/data-archive")
 def data_archive(ctx: Ctx = Depends(get_ctx)):

@@ -46,6 +46,7 @@
 {% if ctx.can("data.archive") %}
 <div class="group-title">Данные — только владелец</div>
 <div class="set-tiles">
+  {{ tile("/settings/data", "Данные и восстановление", "все архивы, «Обновить всё», «Восстановить всё»", "red", "shield") }}
   {{ tile("/settings/archive", "Архив клиентов", "копии базы, Excel + JSON, восстановление", "green", "shield") }}
   {{ tile("/settings/photos", "Фотоархив", "все фото, место, срок хранения", "blue", "palette") }}
   {{ tile("/settings/journal-archive", "Архив журнала", "кто, когда, что сделал — по месяцам", "orange", "shield") }}

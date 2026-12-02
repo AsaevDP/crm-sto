@@ -711,7 +711,7 @@ MATCH = {
 }
 # Колонки со ссылкой на сотрудника без связи в базе (кто подготовил, кто решил …)
 USER_COLS = {"user_id", "holder_id", "charge_user_id", "works_with_id", "via_admin_id", "site_posted_by", "from_id",
-             "to_id", "to_ids"}
+             "to_id", "to_ids", "handover_from"}
 
 
 def is_user_col(col) -> bool:
@@ -849,29 +849,7 @@ def restore(db: Session, doc: dict, branch_id, user_id, dry: bool = False, base:
                         skipped[t.name] = skipped.get(t.name, 0) + 1
     # Дозаполнить пустые связи (родитель в той же таблице, другой раздел, сотрудник), если цель теперь есть
     for t in tables:
-        rows = doc["tables"].get(t.name, [])
-        for col in t.columns:
-            if col.key in ("id", "branch_id") or not col.nullable or not col.foreign_keys:
-                continue
-            target = next(iter(col.foreign_keys)).column.table
-            want = {r["id"]: r[col.key] for r in rows if r.get(col.key)}
-            if not want:
-                continue
-            row_ids = [uuid.UUID(i) for i in want]
-            empty = set()
-            for i in range(0, len(row_ids), 500):
-                empty |= set(db.scalars(select(t.c.id).where(t.c.id.in_(row_ids[i:i + 500]), t.c[col.key].is_(None))))
-            for rid in empty:
-                v = map_value(col, ca._py(col, want[str(rid)]), ids)
-                if v is not None and (v in known.get(target.name, set()) or has(target, v)):
-                    relinked += 1
-                    if not dry:
-                        vals = {col.key: v}
-                        if "updated_at" in t.c:   # «изменено» — как в архиве, а не сейчас
-                            orig = next((r for r in rows if r["id"] == str(rid)), {}).get("updated_at")
-                            if orig:
-                                vals["updated_at"] = ca._py(t.c.updated_at, orig)
-                        db.execute(update(t).where(t.c.id == rid).values(vals))
+        relinked += relink(db, t, doc["tables"].get(t.name, []), ids, has, dry)
     dupes = 0 if dry else _drop_seeded_dupes(db, doc, branch_id)
     photos = 0
     if base is not None and not dry:
@@ -888,6 +866,39 @@ def restore(db: Session, doc: dict, branch_id, user_id, dry: bool = False, base:
     return {"added": added, "total": sum(added.values()), "skipped": skipped, "relinked": relinked, "photos": photos,
             "dupes": dupes, "matched": matched, "filled": filled,
             "in_archive": sum(len(v) for v in doc["tables"].values())}
+
+
+def relink(db: Session, t, rows: list, ids: dict, has=None, dry: bool = False) -> int:
+    """Строки уже в базе, а связь у них пустая (при восстановлении цели ещё не было) — заполнить из архива, если
+    цель теперь есть. «Изменено» — как в архиве. Общая для разделов и архива клиентов. Возвращает, сколько связей."""
+    if has is None:
+        def has(table, value):
+            pk = list(table.primary_key.columns)[0]
+            return db.scalar(select(pk).where(pk == value)) is not None
+    n = 0
+    for col in t.columns:
+        if col.key in ("id", "branch_id") or not col.nullable or not col.foreign_keys:
+            continue
+        target = next(iter(col.foreign_keys)).column.table
+        want = {r["id"]: r[col.key] for r in rows if r.get(col.key)}
+        if not want:
+            continue
+        row_ids = [uuid.UUID(i) for i in want]
+        empty = set()
+        for i in range(0, len(row_ids), 500):
+            empty |= set(db.scalars(select(t.c.id).where(t.c.id.in_(row_ids[i:i + 500]), t.c[col.key].is_(None))))
+        for rid in empty:
+            v = map_value(col, ca._py(col, want[str(rid)]), ids)
+            if v is not None and has(target, v):
+                n += 1
+                if not dry:
+                    vals = {col.key: v}
+                    if "updated_at" in t.c:   # «изменено» — как в архиве, а не сейчас
+                        orig = next((r for r in rows if r["id"] == str(rid)), {}).get("updated_at")
+                        if orig:
+                            vals["updated_at"] = ca._py(t.c.updated_at, orig)
+                    db.execute(update(t).where(t.c.id == rid).values(vals))
+    return n
 
 
 NO_FILL = {"id", "branch_id", "created_at", "updated_at", "created_by"}
