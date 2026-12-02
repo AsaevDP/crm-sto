@@ -38,6 +38,14 @@
       "autoPort": false
     },
     {
+      "name": "crmsto-copy",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8880"],
+      "env": { "CRM_DATA_DIR": "data/trycopy" },
+      "port": 8880,
+      "autoPort": false
+    },
+    {
       "name": "crmsto-5",
       "runtimeExecutable": ".venv/Scripts/python.exe",
       "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8860"],

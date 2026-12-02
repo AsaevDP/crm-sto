@@ -1,7 +1,8 @@
 """Ночные дела CRM (25.11.2026, брат): раз в сутки, после 2:00 ночи (или сразу, если CRM ночью была выключена и
 прошло больше суток):
 - фото нарядов старше срока хранения — удалить (photo_archive.cleanup; закреплённое фото машины — никогда);
-- архив клиентов (Excel + JSON) — обновить (client_archive.export_all).
+- архив клиентов (Excel + JSON) — обновить (client_archive.export_all);
+- копия фото — дописать новые (photo_copy.sync, 02.12.2026).
 Отметка последнего запуска — файл data/nightly.txt.
 """
 import logging
@@ -53,6 +54,12 @@ def run_now() -> dict:
             except Exception:
                 db.rollback()
                 log.exception("Не удалось обновить архив клиентов")
+    try:   # копия фото — после чистки старых (photo_copy: удалённое хранится в копии ещё 30 дней)
+        from . import photo_copy
+        r = photo_copy.sync()
+        out["photos_copied"] = r["copied"]
+    except Exception:
+        log.exception("Не удалась копия фото")
     MARK.write_text(datetime.now().isoformat(timespec="minutes"), encoding="utf-8")
     return out
 

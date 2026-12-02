@@ -34,6 +34,26 @@
   {% endif %}
 </div>
 
+{# Копия фото (02.12.2026): ночью дописываются новые, «Восстановить» возвращает только недостающие. #}
+<div class="card compact ph-keep{% if pc.missing %} rim rim-red{% endif %}" id="copy">
+  <div class="ph-keep-t">
+    <b>Копия фото: {{ pc.n }} шт · {{ pc.size|size }}</b>
+    <span class="caption">
+      {% if pc.last %}Обновлена {{ pc.last.strftime("%d.%m.%Y %H:%M") }}.{% else %}Ещё не делалась — нажмите «Обновить копию сейчас».{% endif %}
+      Каждую ночь дописываются новые фото. Папка — <span class="mono">data/backups/photos</span>.
+      Удалённое из CRM хранится в копии ещё {{ pc.days }} дней{% if pc.kept %} (сейчас таких {{ pc.kept }}){% endif %}.</span>
+    {% if pc.warning %}<span class="caption" style="color:var(--red)"><b>Из CRM пропало много фото сразу — копия их сохранила. Нажмите «Восстановить фото».</b></span>{% endif %}
+    {% if pc.missing %}<span class="caption" style="color:var(--red)"><b>Не хватает в CRM: {{ pc.missing }} фото · {{ pc.missing_size|size }} — есть в копии.</b></span>
+    {% elif pc.last %}<span class="caption">✓ Все фото CRM на месте.</span>{% endif %}
+  </div>
+  {% if is_admin %}
+  <form method="post" action="/settings/photos/copy"><button class="btn btn-sm">Обновить копию сейчас</button></form>
+  <form method="post" action="/settings/photos/restore" onsubmit="return confirm('Вернуть в CRM недостающие фото из копии ({{ pc.missing }} шт)? Существующие фото не меняются.')">
+    <button class="btn btn-sm {{ '' if pc.missing else 'btn-gray' }}" {{ '' if pc.missing else 'disabled' }}>Восстановить фото{% if pc.missing %} · {{ pc.missing }}{% endif %}</button>
+  </form>
+  {% endif %}
+</div>
+
 {% if tab == "orders" %}
 <form class="ph-filter" method="get">
   <input type="hidden" name="tab" value="orders">

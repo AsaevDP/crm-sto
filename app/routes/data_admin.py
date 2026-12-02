@@ -46,7 +46,9 @@ def photos(ctx: Ctx = Depends(get_ctx), tab: str = "orders", m: str = "", q: str
         data["files"] = pa.razbor_files(ctx.db, b)
     else:
         data["files"] = pa.tool_files(ctx.db, b)
+    from ..services import photo_copy
     return ctx.render("settings/photos.html", title="Фотоархив", tab=tab, TABS=TABS, m=m, q=q,
+                      pc=photo_copy.status(ctx.db),
                       sm=pa.summary(ctx.db, b), s=st.get(ctx.db, b, "photos"), KINDS=pa.KINDS,
                       is_admin=ctx.user.role.code == ADMIN_ROLE, STAGES={"intake": "Приёмка", "diag": "Диагностика",
                                                                           "work": "Работа"}, **data)
@@ -108,6 +110,31 @@ def photos_delete(ctx: Ctx = Depends(get_ctx), kind: str = Form(""), pid: str = 
     ctx.db.commit()
     flash(ctx.request, f"Удалено фото: {n}")
     return _to(back if back.startswith("/settings/photos") else "/settings/photos")
+
+
+# ---------- Копия фото (02.12.2026) ----------
+@router.post("/photos/copy")
+def photos_copy(ctx: Ctx = Depends(get_ctx)):
+    _admin(ctx)
+    from ..services import photo_copy
+    r = photo_copy.sync()
+    flash(ctx.request, f"Копия фото обновлена: добавлено {r['copied']}, всего в копии {r['n']}"
+          if r["copied"] else f"Копия фото уже полная: {r['n']} фото")
+    return _to("/settings/photos#copy")
+
+
+@router.post("/photos/restore")
+def photos_restore(ctx: Ctx = Depends(get_ctx)):
+    """Вернуть недостающие фото из копии. Что есть — не трогаем, удалённое нарочно — не возвращаем."""
+    _admin(ctx)
+    from ..services import photo_copy
+    r = photo_copy.restore(ctx.db)
+    if r["restored"]:
+        from .. import audit
+        audit.write(ctx.db, "photo_copy", "all", "restore", {"restored": r["restored"]})
+        ctx.db.commit()
+    flash(ctx.request, f"Восстановлено фото: {r['restored']}" if r["restored"] else "Все фото на месте — возвращать нечего")
+    return _to("/settings/photos#copy")
 
 
 # ---------- Архив клиентов ----------
