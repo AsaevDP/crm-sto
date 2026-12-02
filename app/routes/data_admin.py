@@ -322,12 +322,14 @@ def archive_restore(ctx: Ctx = Depends(get_ctx), folder: str = Form(""), go: str
         backup.make("before-restore")   # на всякий случай — копия базы до восстановления
         r = ca.restore(ctx.db, docs, ctx.branch.id, ctx.user.id)
         flash(ctx.request, f"Восстановлено: клиентов {r['stats']['clients']}, машин {r['stats']['vehicles']}, "
-                           f"нарядов {r['stats']['work_orders']}" + (f", пропущено {r['skipped']}" if r["skipped"] else ""))
+                           f"нарядов {r['stats']['work_orders']}" + (f", фото {r['photos']}" if r["photos"] else "")
+                           + (f", пропущено {r['skipped']}" if r["skipped"] else ""))
         return _to("/settings/archive")
     r = ca.restore(ctx.db, docs, ctx.branch.id, ctx.user.id, dry=True)
     ctx.db.rollback()
     ctx.request.session["arch_check"] = {"folder": folder.strip(), "docs": r["docs"], "errors": errors[:10],
                                          "clients": r["stats"]["clients"], "vehicles": r["stats"]["vehicles"],
                                          "orders": r["stats"]["work_orders"], "works": r["stats"]["wo_works"],
-                                         "payments": r["stats"]["payments"], "skipped": r["skipped"]}
+                                         "payments": r["stats"]["payments"], "skipped": r["skipped"],
+                                         "photos": r["photos"]}
     return _to("/settings/archive#restore")

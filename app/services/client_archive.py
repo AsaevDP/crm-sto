@@ -5,7 +5,8 @@
 - «Клиент.xlsx» — для чтения человеком: карточка, машины, визиты, работы, запчасти, оплаты, проблемы, история нарядов;
 - «данные.json» — точная копия строк базы по клиенту: по ней CRM восстанавливает историю («Настройки → Архив клиентов
   → Восстановить из архива»), даже в новую, пустую установку;
-- «фото машин/» — закреплённые фото машин.
+- «фото машин/» — закреплённые фото машин;
+- «фото нарядов/<номер наряда>/» — все фото наряда (02.12.2026). «Восстановить» возвращает недостающие фото на место.
 В корне архива — «_Список клиентов.xlsx» и «КАК ВОССТАНОВИТЬ.txt».
 
 Обновляется каждую ночь (services/nightly.py) и кнопкой «Обновить сейчас». Файлы клиента переписываются, только если
@@ -284,6 +285,7 @@ def export_client(db: Session, c: Client, base: Path, audit_idx: dict | None = N
             old = json.loads(jf.read_text(encoding="utf-8"))
             old.pop("exported_at", None)
             if _dump(old) == body:
+                _copy_photos(data, folder)   # данные те же, но папку фото могли стереть — докопировать
                 return False
         except (OSError, ValueError):
             pass
@@ -293,15 +295,66 @@ def export_client(db: Session, c: Client, base: Path, audit_idx: dict | None = N
     tmp.write_text(_dump(data), encoding="utf-8")
     os.replace(tmp, jf)
     write_xlsx(db, data, folder / XLSX_NAME)
-    # закреплённые фото машин
-    from .orders import PHOTO_DIR
-    pics = folder / "фото машин"
-    for v in data["tables"]["vehicles"]:
-        if v.get("photo") and v["client_id"] == str(c.id) and (PHOTO_DIR / v["photo"]).exists():
-            pics.mkdir(exist_ok=True)
-            shutil.copyfile(PHOTO_DIR / v["photo"],
-                            pics / _safe(f'{v["make"]} {v["model"]} {v["plate"]}{Path(v["photo"]).suffix}'))
+    _copy_photos(data, folder)
     return True
+
+
+# ---------- Фото в папке клиента (02.12.2026, архивы — шаг 8) ----------
+# «фото нарядов/<номер наряда>/<имя файла>» — фото приёмки, диагностики, работ (и маленькие копии для экрана);
+# «фото машин/<марка модель номер>.jpg» — закреплённое фото машины. По ним «Восстановить» возвращает файлы на место.
+ORDER_PICS = "фото нарядов"
+CAR_PICS = "фото машин"
+
+
+def _photo_map(data: dict) -> list[tuple[str, str]]:
+    """[(путь фото в CRM — внутри data/photos, путь в папке клиента)] для всех фото клиента."""
+    out = []
+    numbers = {o["id"]: o.get("number") or o["id"][:8] for o in data["tables"].get("work_orders", [])}
+    for p in data["tables"].get("wo_photos", []):
+        sub = f"{ORDER_PICS}/{_safe(numbers.get(p.get('work_order_id'), 'без наряда'))}"
+        for rel in (p.get("file"), p.get("thumb")):
+            if rel:
+                out.append((rel, f"{sub}/{Path(rel).name}"))
+    for v in data["tables"].get("vehicles", []):
+        name = _safe(f'{v.get("make", "")} {v.get("model", "")} {v.get("plate", "")}')
+        if v.get("photo"):
+            out.append((v["photo"], f"{CAR_PICS}/{name}{Path(v['photo']).suffix}"))
+        if v.get("photo_thumb"):
+            out.append((v["photo_thumb"], f"{CAR_PICS}/{name} (мини){Path(v['photo_thumb']).suffix}"))
+    return out
+
+
+def _copy_photos(data: dict, folder: Path) -> int:
+    from .orders import PHOTO_DIR
+    n = 0
+    for rel, dst in _photo_map(data):
+        src, tgt = PHOTO_DIR / rel, folder / dst
+        if not src.is_file() or (tgt.exists() and tgt.stat().st_size == src.stat().st_size):
+            continue
+        tgt.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            shutil.copyfile(src, tgt)
+            n += 1
+        except OSError:
+            pass
+    return n
+
+
+def restore_photos(data: dict, folder: Path) -> int:
+    """Вернуть недостающие фото клиента из его папки архива. Что есть — не трогаем."""
+    from .orders import PHOTO_DIR
+    n = 0
+    for rel, src_rel in _photo_map(data):
+        src, tgt = folder / src_rel, (PHOTO_DIR / rel).resolve()
+        if PHOTO_DIR.resolve() not in tgt.parents or tgt.exists() or not src.is_file():
+            continue
+        tgt.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            shutil.copyfile(src, tgt)
+            n += 1
+        except OSError:
+            pass
+    return n
 
 
 def export_all(db: Session, branch_id, force: bool = False) -> dict:
@@ -384,8 +437,11 @@ def read_docs(folder: Path) -> tuple[list[dict], list[str]]:
             errors.append(f"Не читается: {f.parent.name}")
             continue
         if d.get("format") != FORMAT:
+            if str(d.get("format", "")).startswith("crm-sto-"):   # архив другого раздела (склад, люди…) — не ошибка
+                continue
             errors.append(f"Не архив CRM: {f.parent.name}")
             continue
+        d["_folder"] = str(f.parent)   # где лежат фото этого клиента
         docs.append(d)
     return docs, errors
 
@@ -496,8 +552,20 @@ def restore(db: Session, docs: list[dict], branch_id, user_id, dry: bool = False
             except Exception:
                 sp.rollback()
                 skipped += 1
+    # Фото: недостающие файлы — из папки клиента (dry — только посчитать)
+    from .orders import PHOTO_DIR
+    photos = 0
+    for d in docs:
+        folder = Path(d["_folder"]) if d.get("_folder") else None
+        if folder is None:
+            continue
+        if dry:
+            photos += sum(1 for rel, src in _photo_map(d)
+                          if not (PHOTO_DIR / rel).exists() and (folder / src).is_file())
+        else:
+            photos += restore_photos(d, folder)
     if not dry:
         from ..audit import write
-        write(db, "archive", "-", "restore", {k: v for k, v in stats.items() if v} | {"skipped": skipped})
+        write(db, "archive", "-", "restore", {k: v for k, v in stats.items() if v} | {"skipped": skipped, "photos": photos})
         db.commit()
-    return {"stats": stats, "skipped": skipped, "docs": len(docs)}
+    return {"stats": stats, "skipped": skipped, "docs": len(docs), "photos": photos}

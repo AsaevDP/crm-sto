@@ -19,7 +19,7 @@
   <div class="card compact">
     <div class="card-h"><span class="headline">2. Архив клиентов — Excel + JSON</span></div>
     <p class="footnote">Папка на каждого клиента: «Клиент.xlsx» (прочитать глазами), «данные.json» (по нему CRM восстанавливает
-      историю, даже в новую установку), закреплённые фото машин. Обновляется каждую ночь.</p>
+      историю, даже в новую установку), «фото нарядов» (по номеру наряда) и «фото машин». Обновляется каждую ночь.</p>
     <div class="arch-stat">
       <span>Клиентов в архиве <b>{{ s.n_folders }}</b></span>
       <span>Размер <b>{{ s.size|size }}</b></span>
@@ -59,9 +59,10 @@
     <b>В архиве {{ check.docs }} клиентов. Добавится:</b>
     <span>клиентов <b>{{ check.clients }}</b></span><span>машин <b>{{ check.vehicles }}</b></span>
     <span>нарядов <b>{{ check.orders }}</b></span><span>работ <b>{{ check.works }}</b></span><span>оплат <b>{{ check.payments }}</b></span>
+    <span>фото <b>{{ check.photos or 0 }}</b></span>
     {% if check.skipped %}<span class="caption">не подходят: {{ check.skipped }}</span>{% endif %}
     {% for e in check.errors %}<span class="caption">{{ e }}</span>{% endfor %}
-    {% if check.clients or check.orders or check.vehicles or check.works or check.payments %}
+    {% if check.clients or check.orders or check.vehicles or check.works or check.payments or check.photos %}
     <form method="post" action="/settings/archive/restore" onsubmit="return confirm('Добавить в CRM данные из архива?')">
       <input type="hidden" name="folder" value="{{ check.folder }}"><input type="hidden" name="go" value="1">
       <button class="btn btn-sm btn-tinted">Восстановить</button>
