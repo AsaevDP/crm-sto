@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{# Архивы разделов (02.12.2026, брат, архивы — шаг 3 и дальше): у каждого раздела Excel + JSON + фото, восстановление.
+   Только владелец. #}
+{% block content %}
+<header class="page-head">
+  <div><a class="back" href="/settings">{{ icon("back") }}Настройки</a><h1 class="large-title">Архивы разделов</h1>
+    <p class="footnote" style="margin:0">У каждого раздела своя папка: Excel — прочитать глазами, «данные.json» — по нему CRM
+      восстанавливает, «фото». Обновляется каждую ночь.</p></div>
+</header>
+
+{% for s in sections %}
+<div class="card compact" id="{{ s.key }}">
+  <div class="card-h"><span class="headline">{{ s.title }}</span></div>
+  <div class="arch-stat">
+    <span>Записей <b>{{ s.rows|num }}</b></span>
+    <span>Фото <b>{{ s.photos|num }}</b></span>
+    <span>Размер <b>{{ s.size|size }}</b></span>
+    <span>Обновлён <b>{{ s.last.strftime("%d.%m.%Y %H:%M") if s.last else "ещё ни разу" }}</b></span>
+  </div>
+  <p class="caption">Папка: <span class="mono">{{ s.folder }}</span> (меняется вместе с папкой «Архива клиентов»).
+    После восстановления сверяем: {{ s.check }}.</p>
+  {% if is_admin %}
+  <div class="arch-btns">
+    <form method="post" action="/settings/data-archive/{{ s.key }}/run"><button class="btn btn-sm btn-tinted">Обновить сейчас</button></form>
+    {% if s.last %}<a class="btn btn-sm btn-gray" href="/settings/data-archive/{{ s.key }}/xlsx">⬇ {{ s.xlsx }}</a>{% endif %}
+  </div>
+  <details class="work-edit" {{ 'open' if check and check.key == s.key }}>
+    <summary class="caption">Восстановить «{{ s.title }}» из архива…</summary>
+    <p class="footnote">Пусто — папка выше; или путь к папке архива с флешки. Уже существующие записи не трогаются и не
+      дублируются. Перед восстановлением CRM сама сделает копию базы.</p>
+    <form method="post" action="/settings/data-archive/{{ s.key }}/restore" class="arch-restore">
+      <input class="field mono" name="folder" value="{{ check.folder if check and check.key == s.key else '' }}" placeholder="{{ s.folder }}">
+      <button class="btn btn-sm">Проверить</button>
+    </form>
+    {% if check and check.key == s.key %}
+    <div class="arch-check">
+      <b>В архиве записей {{ check.in_archive|num }}. Добавится: {{ check.total|num }}</b>
+      {% for t, n in check.by %}<span>{{ t }} <b>{{ n|num }}</b></span>{% endfor %}
+      {% if check.relinked %}<span>дозаполнить связей <b>{{ check.relinked|num }}</b></span>{% endif %}
+      {% if check.skipped %}<span class="caption">не подходят: {{ check.skipped }} (нет наряда или позиции — сначала восстановите их раздел)</span>{% endif %}
+      {% if check.total or check.relinked %}
+      <form method="post" action="/settings/data-archive/{{ s.key }}/restore" onsubmit="return confirm('Добавить в CRM данные раздела «{{ s.title }}» из архива?')">
+        <input type="hidden" name="folder" value="{{ check.folder }}"><input type="hidden" name="go" value="1">
+        <button class="btn btn-sm btn-tinted">Восстановить</button>
+      </form>
+      {% else %}<span class="caption">Всё из архива уже есть в CRM — добавлять нечего.</span>{% endif %}
+    </div>
+    {% endif %}
+  </details>
+  {% endif %}
+</div>
+{% endfor %}
+{% endblock %}

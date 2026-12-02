@@ -137,6 +137,72 @@ def photos_restore(ctx: Ctx = Depends(get_ctx)):
     return _to("/settings/photos#copy")
 
 
+# ---------- Архивы разделов: склад и дальше (02.12.2026) ----------
+@router.get("/data-archive")
+def data_archive(ctx: Ctx = Depends(get_ctx)):
+    ctx.need("data.archive")
+    from ..services import data_archive as da
+    return ctx.render("settings/data_archive.html", title="Архивы разделов", sections=da.status(ctx.db, ctx.branch.id),
+                      is_admin=ctx.user.role.code == ADMIN_ROLE, check=ctx.request.session.pop("darch_check", None))
+
+
+@router.post("/data-archive/{key}/run")
+def data_archive_run(key: str, ctx: Ctx = Depends(get_ctx)):
+    _admin(ctx)
+    from ..services import data_archive as da
+    if key not in da.SECTIONS:
+        raise Forbidden()
+    r = da.export_section(ctx.db, ctx.branch.id, key)
+    flash(ctx.request, f"Архив «{da.SECTIONS[key]['title']}» обновлён: записей {r['rows']}"
+          + ("" if r["changed"] else " (без изменений)") + (f", новых фото {r['photos']}" if r["photos"] else ""))
+    return _to(f"/settings/data-archive#{key}")
+
+
+@router.get("/data-archive/{key}/xlsx")
+def data_archive_xlsx(key: str, ctx: Ctx = Depends(get_ctx)):
+    _admin(ctx)
+    from ..services import data_archive as da
+    if key not in da.SECTIONS:
+        raise Forbidden()
+    name = f"{da.SECTIONS[key]['folder']}.xlsx"
+    p = da.folder(ctx.db, ctx.branch.id, key) / name
+    if not p.is_file():
+        raise Forbidden()
+    return FileResponse(p, filename=name)
+
+
+@router.post("/data-archive/{key}/restore")
+def data_archive_restore(key: str, ctx: Ctx = Depends(get_ctx), folder: str = Form(""), go: str = Form("")):
+    """Проверить (сколько добавится) или восстановить раздел из архива. Существующее не трогаем."""
+    _admin(ctx)
+    from ..services import data_archive as da
+    if key not in da.SECTIONS:
+        raise Forbidden()
+    base = Path(folder.strip()) if folder.strip() else da.folder(ctx.db, ctx.branch.id, key)
+    doc, err, base = da.read_doc(base, key)
+    if doc is None:
+        flash(ctx.request, err, "error")
+        return _to(f"/settings/data-archive#{key}")
+    if go:
+        from ..services import backup
+        backup.make("before-restore")
+        r = da.restore(ctx.db, doc, ctx.branch.id, ctx.user.id, base=base)
+        flash(ctx.request, f"«{da.SECTIONS[key]['title']}» восстановлен: добавлено записей {r['total']}"
+              + (f", дозаполнено связей {r['relinked']}" if r["relinked"] else "")
+              + (f", фото {r['photos']}" if r["photos"] else "")
+              + (f", убрано двойников справочника {r['dupes']}" if r["dupes"] else "")
+              + (f", не подошло {sum(r['skipped'].values())}" if r["skipped"] else ""))
+        return _to(f"/settings/data-archive#{key}")
+    r = da.restore(ctx.db, doc, ctx.branch.id, ctx.user.id, dry=True)
+    ctx.db.rollback()
+    from ..services import audit_view as av
+    ctx.request.session["darch_check"] = {
+        "key": key, "folder": folder.strip(), "in_archive": r["in_archive"], "total": r["total"],
+        "relinked": r["relinked"], "skipped": sum(r["skipped"].values()),
+        "by": [[av.TABLE_NAMES.get(t, t), n] for t, n in r["added"].items() if n]}
+    return _to(f"/settings/data-archive#{key}")
+
+
 # ---------- Архив журнала действий (02.12.2026) ----------
 @router.get("/journal-archive")
 def journal_archive(ctx: Ctx = Depends(get_ctx)):

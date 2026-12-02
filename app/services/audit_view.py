@@ -45,7 +45,10 @@ TABLE_NAMES = {
     "tool_check_lines": "Строка проверки", "branches": "Филиал", "permissions": "Право",
     # 02.12.2026: архивы и копии
     "archive": "Архив клиентов", "audit_archive": "Архив журнала", "photo_copy": "Копия фото",
-    "cash_handovers": "Сдача кассы",
+    "cash_handovers": "Сдача кассы", "data_archive": "Архив раздела",
+    "brands": "Бренд", "stock_categories": "Категория склада", "part_fits": "Подходит для",
+    "stock_keep": "Всегда в наличии", "stock_losses": "Списание и недостача", "chem_requests": "Запрос химии",
+    "part_leftovers": "Лишнее после отказов",
 }
 
 FIELD_NAMES = {
@@ -72,6 +75,7 @@ FIELD_NAMES = {
     "user_id": "Сотрудник", "supplier_id": "Поставщик", "location_id": "Ячейка", "способ": "Способ входа",
     "кто смотрит": "Кто смотрит", "глазами": "Глазами",
     "restored": "Возвращено фото", "added": "Добавлено записей", "skipped": "Пропущено",
+    "relinked": "Дозаполнено связей", "photos": "Фото", "dupes": "Убрано двойников справочника",
 }
 # Что показывать при создании записи (остальное — служебное)
 CREATE_FIELDS = ("full_name", "name", "login", "permission", "key", "uid", "number", "plate", "make", "model",

@@ -3,6 +3,7 @@
 - фото нарядов старше срока хранения — удалить (photo_archive.cleanup; закреплённое фото машины — никогда);
 - архив клиентов (Excel + JSON) — обновить (client_archive.export_all);
 - архив журнала действий по месяцам (audit_archive.export_all, 02.12.2026);
+- архивы разделов: склад и дальше (data_archive.export_all, 02.12.2026);
 - копия фото — дописать новые (photo_copy.sync, 02.12.2026).
 Отметка последнего запуска — файл data/nightly.txt.
 """
@@ -61,6 +62,12 @@ def run_now() -> dict:
             except Exception:
                 db.rollback()
                 log.exception("Не удалось обновить архив журнала")
+            try:   # 02.12.2026: архивы разделов (склад и дальше)
+                from . import data_archive
+                data_archive.export_all(db, b.id)
+            except Exception:
+                db.rollback()
+                log.exception("Не удалось обновить архивы разделов")
     try:   # копия фото — после чистки старых (photo_copy: удалённое хранится в копии ещё 30 дней)
         from . import photo_copy
         r = photo_copy.sync()

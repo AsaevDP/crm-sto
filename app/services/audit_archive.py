@@ -99,7 +99,8 @@ def _write_xlsx(db: Session, rows: list, path: Path, month: str):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     wb.save(tmp)
-    tmp.replace(path)
+    from .data_archive import replace_file
+    replace_file(tmp, path)   # открыт в Excel — сохранится рядом «(новый …)»
 
 
 def export_month(db: Session, branch_id, month: str, base: Path) -> int:
