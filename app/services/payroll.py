@@ -23,7 +23,11 @@ from ..permissions import MASTERS
 KINDS = {"percent": "Процент", "per_unit": "Фикс за штуку", "salary": "Оклад"}
 BASES = {"works": "от суммы работ", "parts_margin": "от наценки запчастей", "parts_sale": "от цены продажи запчастей"}
 SOURCES = {"": "любые", "purchased": "закупил под наряд", "from_stock": "взял со склада"}
-PERIODS = {"day": "в день", "month": "в месяц"}
+PERIODS = {"day": "в день", "week": "в неделю", "month": "в месяц"}
+# 03.12.2026 (брат): как платим сотруднику — выбор у каждого («Настройки → Зарплата»)
+PAY_MODES = {"": "Процент + оклад", "percent": "Только процент", "salary": "Только оклад"}
+# Разовое ручное начисление в неделе: «Оплата за день / неделю / месяц» (ставка × сколько)
+MANUAL_PAY = {"day": ("за день", "дн."), "week": ("за неделю", "нед."), "month": ("за месяц", "мес.")}
 
 
 # ---------- Схема сотрудника ----------
@@ -59,6 +63,21 @@ def default_lines(db: Session, user: User) -> list[PaySchemeLine]:
     if user.role.code == "partsman":
         return [PaySchemeLine(kind="percent", base="parts_margin", rate=Decimal(str(cfg["partsman_margin_pct"])), priority=0)]
     return []
+
+
+def mode_allows(user: User, line: PaySchemeLine) -> bool:
+    """Действует ли строка схемы при выбранном «Как платим»."""
+    mode = (user.pay_mode or "") if user else ""
+    if mode == "percent":
+        return line.kind != "salary"
+    if mode == "salary":
+        return line.kind == "salary"
+    return True
+
+
+def active_lines(db: Session, user: User) -> list[PaySchemeLine]:
+    """Строки, по которым реально начисляем: своя схема (или проценты по умолчанию) с учётом «Как платим»."""
+    return [l for l in (lines_for(db, user) or default_lines(db, user)) if mode_allows(user, l)]
 
 
 def _groups_of(db: Session, catalog_id) -> set:
@@ -116,7 +135,7 @@ def accrue_for_order(db: Session, wo: WorkOrder):
     def lines(uid):
         if uid not in users:
             u = db.get(User, uid)
-            users[uid] = (u, (lines_for(db, u) or default_lines(db, u)) if u else [])
+            users[uid] = (u, active_lines(db, u) if u else [])
         return users[uid][1]
 
     # Слесарь: свои выполненные работы
@@ -162,8 +181,8 @@ def cancel_for_order(db: Session, wo: WorkOrder):
 def accrue_salary(db: Session, user: User, days: int, months: int, note: str):
     """Оклад кнопкой за период (пока нет табеля по картам)."""
     out = Decimal(0)
-    for l in lines_for(db, user):
-        if l.kind != "salary":
+    for l in active_lines(db, user):
+        if l.kind != "salary" or l.salary_period == "week":   # недельный оклад — сам в неделю (payweek)
             continue
         n = days if l.salary_period == "day" else months
         if n <= 0:

@@ -27,8 +27,17 @@
     {% for u in staff %}
     <div class="card compact" id="u-{{ u.id }}">
       <div class="card-h"><span><b>{{ u.full_name }}</b> <span class="caption">{{ u.role.name }}</span></span></div>
-      {% for l, desc in schemes[u.id] %}
-      <div class="kv pl-line"><span>{{ desc }}</span>
+      {# Как платим (03.12.2026): выбор у каждого сотрудника #}
+      <form class="pl-mode" method="post" action="/settings/payroll/{{ u.id }}/mode">
+        <span class="caption">Как платим</span>
+        <div class="segmented pl-mode-seg" role="radiogroup" aria-label="Как платим">
+          {% for k, v in PAY_MODES.items() %}
+          <button type="submit" aria-pressed="{{ 'true' if (u.pay_mode or '') == k else 'false' }}" name="pay_mode" value="{{ k }}" {% if not is_admin %}disabled{% endif %}>{{ v }}</button>
+          {% endfor %}
+        </div>
+      </form>
+      {% for l, desc, on in schemes[u.id] %}
+      <div class="kv pl-line {{ '' if on else 'pl-off' }}"><span>{{ desc }}{% if not on %} <span class="tag">не действует — {{ PAY_MODES[u.pay_mode or ''].lower() }}</span>{% endif %}</span>
         {% if is_admin %}<span class="pl-acts">
           {# Исправить сумму оклада / процент прямо в строке (11.11.2026) #}
           <form class="pl-edit" method="post" action="/settings/payroll/lines/{{ l.id }}"><input type="hidden" name="role" value="{{ role }}">
@@ -76,11 +85,11 @@
     <form class="card compact form dense" method="post" action="/settings/payroll/salary"><input type="hidden" name="role" value="{{ role }}">
       <div class="card-h"><span class="headline">Начислить оклад за период</span></div>
       <input class="field" name="note" placeholder="Например: «Оклад за ноябрь»">
-      {% for u in staff %}{% if schemes[u.id]|selectattr("0.kind", "equalto", "salary")|list %}
-      <div class="kv"><span>{{ u.full_name }}</span><span class="pct"><input class="mini" name="days_{{ u.id }}" type="number" min="0" max="31" value="{{ present[u.id] or '' }}" placeholder="дней" title="Из табеля за этот месяц: {{ present[u.id] }}"> дн.
-        <label class="caption"><input type="checkbox" name="month_{{ u.id }}" value="1"> месяц</label></span></div>
+      {% for u in staff %}{% if schemes[u.id]|selectattr("0.kind", "equalto", "salary")|selectattr("0.salary_period", "equalto", "day")|selectattr("2")|list %}
+      <div class="kv"><span>{{ u.full_name }}</span><span class="pct"><input class="mini" name="days_{{ u.id }}" type="number" min="0" max="31" value="{{ present[u.id] or '' }}" placeholder="дней" title="Из табеля за этот месяц: {{ present[u.id] }}"> дн.</span></div>
       {% endif %}{% else %}{% endfor %}
-      <p class="hint" style="margin:0">Показаны сотрудники с окладом в схеме. Дни подставлены из табеля за этот месяц — можно поправить. Дневная ставка × дни, месячная — галочкой.</p>
+      <p class="hint" style="margin:0">Здесь — оклад «в день»: ставка × дни (подставлены из табеля за этот месяц, можно поправить).
+        Оклад «в неделю» и «в месяц» начисляется сам каждую неделю в «Зарплате сотрудников» (месячный — частями по рабочим дням).</p>
       <button class="btn btn-sm">Начислить</button>
     </form>
     {% endif %}

@@ -811,10 +811,13 @@ def _edit_guard(ctx: Ctx):
 
 @router.post("/payroll/weeks/{d}/adjust")
 def payroll_week_adjust(d: str, ctx: Ctx = Depends(get_ctx), user_id: str = Form(...), amount: str = Form(...),
-                        kind: str = Form("bonus"), note: str = Form(""), on_date: str = Form("")):
-    """Премия (+), штраф/удержание (−) или исправление за эту неделю."""
+                        kind: str = Form("bonus"), note: str = Form(""), on_date: str = Form(""), qty: str = Form("1")):
+    """Премия (+), штраф/удержание (−) или исправление за эту неделю.
+    03.12.2026: разовая «Оплата за день / неделю / месяц» вручную — ставка × сколько (дней / недель / месяцев),
+    идёт в колонку «Оклад», схему сотрудника не меняет."""
     _edit_guard(ctx)
     from ..services import payweek as wsvc
+    from ..web import num
     start, w = _week_of(ctx, d)
     u = ctx.db.get(User, _uuid(user_id))
     if not u or u.branch_id != ctx.branch.id:
@@ -823,12 +826,27 @@ def payroll_week_adjust(d: str, ctx: Ctx = Depends(get_ctx), user_id: str = Form
     if a == 0 or not note.strip():
         flash(ctx.request, "Нужны сумма и причина", "error")
         return _to(_week_back(ctx, start, u.id))
-    a = -abs(a) if kind == "fine" else abs(a)
     try:
         day = date.fromisoformat(on_date) if on_date else start + timedelta(days=6)
     except ValueError:
         day = start + timedelta(days=6)
     day = min(max(day, start), start + timedelta(days=6))
+    if kind in psvc.MANUAL_PAY:
+        n = _dec(qty or "1")
+        if n <= 0:
+            flash(ctx.request, "Сколько — больше нуля", "error")
+            return _to(_week_back(ctx, start, u.id))
+        rate = abs(a)
+        total = msvc.money(rate * n)
+        what, unit = psvc.MANUAL_PAY[kind]
+        ctx.db.add(PayrollAccrual(user_id=u.id, base_amount=n, rate=rate, amount=total, on_date=day, kind="salary",
+                                  note=f"Вручную: оплата {what} — {num(n)} {unit} × {num(rate)} ₴: {note.strip()}"[:300]))
+        ctx.db.flush()
+        wsvc.refresh_paid(ctx.db, w, staff_for_period(ctx.db, ctx.branch.id, start))
+        ctx.db.commit()
+        flash(ctx.request, f"Оплата {what}: {total} ₴ — {u.short_name}")
+        return _to(_week_back(ctx, start, u.id))
+    a = -abs(a) if kind == "fine" else abs(a)
     ctx.db.add(PayrollAccrual(user_id=u.id, base_amount=abs(a), rate=0, amount=a, on_date=day,
                               kind="deduction" if kind == "fine" else "adjust",
                               note=f"{'Штраф' if kind == 'fine' else 'Премия'}: {note.strip()}"[:300]))
@@ -872,13 +890,13 @@ def payroll_accrual_edit(aid: str, ctx: Ctx = Depends(get_ctx), amount: str = Fo
 
 @router.post("/payroll/weeks/{d}/salary")
 def payroll_week_salary(d: str, ctx: Ctx = Depends(get_ctx)):
-    """Начислить дневной оклад за неделю по табелю (кто был на месте)."""
+    """Начислить оклад за неделю: «в день» — по табелю, «в неделю» — целиком, «в месяц» — часть по рабочим дням."""
     _edit_guard(ctx)
     from ..services import payweek as wsvc
     start, w = _week_of(ctx, d)
     total = wsvc.accrue_week_salary(ctx.db, ctx.branch.id, start, staff_for_period(ctx.db, ctx.branch.id, start))
     ctx.db.commit()
-    flash(ctx.request, f"Оклад за неделю начислен: {msvc.money(total)} ₴" if total else "Начислять нечего: нет дневных окладов или уже начислено")
+    flash(ctx.request, f"Оклад за неделю начислен: {msvc.money(total)} ₴" if total else "Начислять нечего: нет окладов или уже начислено")
     return _to(_week_back(ctx, start))
 
 
@@ -1002,7 +1020,7 @@ def payroll_settings(ctx: Ctx = Depends(get_ctx), role: str = ""):
         if any(l.kind == "salary" for l in own):
             roles[u.role.code]["salary"] += 1
         if u in staff:
-            schemes[u.id] = [(l, psvc.describe(l, gnames)) for l in own]
+            schemes[u.id] = [(l, psvc.describe(l, gnames), psvc.mode_allows(u, l)) for l in own]
     from ..services.attendance import days_present
     t = date.today()
     present = {u.id: days_present(db, ctx.branch.id, u.id, t.year, t.month) for u in staff}
@@ -1013,6 +1031,7 @@ def payroll_settings(ctx: Ctx = Depends(get_ctx), role: str = ""):
                       role_name=roles[role]["role"].name if role in roles else "",
                       group_items=group_items, defaults=st.get(db, ctx.branch.id, "payroll"), is_admin=_is_admin(ctx),
                       KINDS=psvc.KINDS, BASES=psvc.BASES, SOURCES=psvc.SOURCES, PERIODS=psvc.PERIODS,
+                      PAY_MODES=psvc.PAY_MODES,
                       default_desc={u.id: [psvc.describe(l, gnames) for l in psvc.default_lines(db, u)] for u in staff})
 
 
@@ -1032,6 +1051,22 @@ def payroll_defaults(ctx: Ctx = Depends(get_ctx), mechanic_works_pct: str = Form
     return _to("/settings/payroll")
 
 
+@router.post("/settings/payroll/{user_id}/mode")
+def payroll_mode(user_id: str, ctx: Ctx = Depends(get_ctx), pay_mode: str = Form("")):
+    """Как платим (03.12.2026): процент + оклад / только процент / только оклад. Пишется в журнал."""
+    _admin_only(ctx)
+    u = ctx.db.get(User, _uuid(user_id))
+    if not u or u.branch_id != ctx.branch.id or pay_mode not in psvc.PAY_MODES:
+        raise Forbidden()
+    u.pay_mode = pay_mode
+    ctx.db.commit()
+    msg = f"{u.short_name}: {psvc.PAY_MODES[pay_mode].lower()}"
+    if pay_mode == "salary" and not any(l.kind == "salary" for l in psvc.lines_for(ctx.db, u)):
+        msg += ". Добавьте строку «Оклад» — иначе начислять нечего"
+    flash(ctx.request, msg)
+    return _to(f"/settings/payroll?role={u.role.code}#u-{user_id}")
+
+
 @router.post("/settings/payroll/{user_id}/lines")
 def payroll_line_add(user_id: str, ctx: Ctx = Depends(get_ctx), kind: str = Form("percent"), base: str = Form("works"),
                      rate: str = Form("0"), salary_period: str = Form("day"), filter_source: str = Form(""),
@@ -1046,7 +1081,8 @@ def payroll_line_add(user_id: str, ctx: Ctx = Depends(get_ctx), kind: str = Form
     s = psvc.user_scheme(ctx.db, u, create=True)
     g = ctx.db.get(PartGroup, uuid.UUID(filter_group_id)) if filter_group_id else None
     ctx.db.add(PaySchemeLine(scheme_id=s.id, kind=kind, base=base if kind != "salary" else None,
-                             salary_period=salary_period if kind == "salary" else None, rate=max(r, Decimal(0)),
+                             salary_period=(salary_period if salary_period in psvc.PERIODS else "day") if kind == "salary" else None,
+                             rate=max(r, Decimal(0)),
                              filter_source=filter_source if filter_source in psvc.SOURCES and filter_source else None,
                              filter_group_id=g.id if g and g.branch_id == ctx.branch.id else None,
                              priority=0))
@@ -1082,8 +1118,10 @@ def payroll_line_edit(line_id: str, ctx: Ctx = Depends(get_ctx), rate: str = For
                 continue
             if l.kind == "percent":
                 new = msvc.money(a.base_amount * r / 100)
-            elif l.kind == "salary":
-                new = msvc.money(a.base_amount * r)            # база — дни (или месяцы)
+            elif l.kind == "salary" and l.salary_period == "day":
+                new = msvc.money(a.base_amount * r)            # база — дни
+            elif l.kind == "salary" and old:
+                new = msvc.money(a.amount * r / old)           # неделя / месяц (часть) — та же доля от ставки
             elif old:
                 new = msvc.money(a.amount * r / old)           # «за штуку»: та же доля, что и у ставки
             else:

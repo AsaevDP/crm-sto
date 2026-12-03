@@ -1320,6 +1320,9 @@ a.dt-tile:hover { box-shadow: inset 0 0 0 2px var(--accent); }
 .pw-edit .form-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .pw-edit .field { width: auto; flex: 1 1 150px; }
 .pw-edit .btn { flex: none; }
+.pw-edit .pw-qty { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.pw-edit .pw-qty[hidden] { display: none; }
+.pw-edit .pw-qty .field { flex: none; width: 64px; }
 /* По каждому сотруднику (11.11.2026): статус и кнопки, список нарядов с раскрытием */
 .pw-pacts { display: flex; gap: 8px 12px; flex-wrap: wrap; align-items: center; justify-content: space-between;
   padding: 8px 10px; border-radius: 10px; background: var(--fill); }
@@ -1327,6 +1330,12 @@ a.dt-tile:hover { box-shadow: inset 0 0 0 2px var(--accent); }
 .pw-pbtns form { margin: 0; }
 .pw-orders { display: grid; gap: 6px; }
 .pl-line { flex-wrap: wrap; gap: 6px 10px; }
+/* «Как платим» у сотрудника (03.12.2026) */
+.pl-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 2px 0 6px; }
+.pl-mode-seg { flex-wrap: wrap; }
+.pl-mode-seg button:disabled { cursor: default; color: var(--text); opacity: 1; }
+.pl-off > span:first-child { color: var(--text-2); text-decoration: line-through; text-decoration-color: var(--text-3, var(--text-2)); }
+.pl-off .tag { text-decoration: none; display: inline-block; }
 .pl-acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .pl-acts form { display: flex; gap: 6px; align-items: center; margin: 0; }
 .pl-edit .mini { width: 80px; }

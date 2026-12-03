@@ -160,6 +160,7 @@ HEAD = {
     "fine_id": "Штраф", "bonus_id": "Премия", "base_amount": "От суммы", "scheme_line_id": "Строка схемы",
     "tool_line_id": "Строка проверки инструмента", "until": "До", "pay_account": "Реквизиты", "pay_bank": "Банк",
     "works_with_id": "Работает в паре с", "checked_by": "Проверил", "checked_at": "Проверено — когда",
+    "pay_mode": "Как платим",
     "price_car": "Легковая", "price_suv": "Кроссовер", "price_bus": "Бус", "minutes": "Минут", "city": "Город",
 }
 VALUES = {
@@ -183,6 +184,8 @@ VALUES = {
              "late": "опоздание", "absent": "неявка", "no_out": "не отметил уход", "early": "ранний уход",
              "over": "задержался", "gate": "проходная", "login": "вход в CRM"},
     "desk": {"sto": "касса СТО", "razbor": "касса разбора"},
+    "pay_mode": {"": "процент + оклад", "percent": "только процент", "salary": "только оклад"},
+    "salary_period": {"day": "в день", "week": "в неделю", "month": "в месяц"},
     "direction": {"in": "пришёл", "out": "ушёл", "sto": "СТО", "razbor": "разбор"},
     "side": {"self": "сам сотрудник", "boss": "руководство", "remind": "напомнили"},
     "short_state": {"pending": "ждёт решения", "ok": "списано на СТО", "charge": "удержано с кассира"},

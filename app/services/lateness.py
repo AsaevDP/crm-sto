@@ -187,7 +187,7 @@ def flags(db: Session, bid, users=None, now_: datetime | None = None, back_days:
 def salary_line(db: Session, u: User):
     """Строка «Оклад» схемы сотрудника (или None — не на окладе, деньги за время не трогаем)."""
     from . import payroll as psvc
-    return next((l for l in psvc.lines_for(db, u) if l.kind == "salary" and (l.rate or 0) > 0), None)
+    return next((l for l in psvc.active_lines(db, u) if l.kind == "salary" and (l.rate or 0) > 0), None)
 
 
 def hour_rate(db: Session, bid, u: User, day: date) -> Decimal | None:
@@ -202,15 +202,17 @@ def hour_rate(db: Session, bid, u: User, day: date) -> Decimal | None:
         n = calendar.monthrange(day.year, day.month)[1]
         work = sum(1 for k in range(1, n + 1) if date(day.year, day.month, k).weekday() not in p["days_off"]) or 1
         day_rate = day_rate / work
+    elif line.salary_period == "week":   # 03.12.2026: оклад в неделю ÷ рабочих дней недели
+        day_rate = day_rate / (sum(1 for k in range(7) if k not in p["days_off"]) or 1)
     return (day_rate / hours).quantize(Decimal("0.01"))
 
 
 def hours_to_hold(db: Session, bid, f: Flag) -> int:
-    """Неявка без единой отметки: окладу «в день» день и так не оплачен — 0; окладу «в месяц» — весь день."""
+    """Неявка без единой отметки: окладу «в день» день и так не оплачен — 0; окладу «в неделю» / «в месяц» — весь день."""
     if f.kind == "absent" and not f.first_in:
         line = salary_line(db, f.user)
         p = params(db, bid)
-        return (p["end_h"] - p["start_h"]) if line and line.salary_period == "month" else 0
+        return (p["end_h"] - p["start_h"]) if line and line.salary_period in ("week", "month") else 0
     return f.hours
 
 

@@ -4,7 +4,8 @@
 - архив клиентов (Excel + JSON) — обновить (client_archive.export_all);
 - архив журнала действий по месяцам (audit_archive.export_all, 02.12.2026);
 - архивы разделов: склад и дальше (data_archive.export_all, 02.12.2026);
-- копия фото — дописать новые (photo_copy.sync, 02.12.2026).
+- копия фото — дописать новые (photo_copy.sync, 02.12.2026);
+- оклад за прошлую неделю (payweek.accrue_finished_weeks, 03.12.2026).
 Отметка последнего запуска — файл data/nightly.txt.
 """
 import logging
@@ -56,6 +57,13 @@ def run_now() -> dict:
             except Exception:
                 db.rollback()
                 log.exception("Не удалось обновить архив клиентов")
+            try:   # 03.12.2026: оклад (в день / в неделю / в месяц) за прошлую неделю — сам
+                from . import payweek
+                payweek.accrue_finished_weeks(db, b.id)
+                db.commit()
+            except Exception:
+                db.rollback()
+                log.exception("Не удалось начислить оклад за прошлую неделю")
             try:   # 02.12.2026: архив журнала действий по месяцам
                 from . import audit_archive
                 out["journal"] = audit_archive.export_all(db, b.id)["changed"]

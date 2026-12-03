@@ -55,7 +55,7 @@ def _pending(db: Session, users, start: date, end: date) -> dict:
         if uid not in ids or w.id in accrued or not wo or wo.status == "cancel":
             continue
         u = by_id[uid]
-        line = psvc._best(psvc.lines_for(db, u) or psvc.default_lines(db, u), {"works"}, None, set())
+        line = psvc._best(psvc.active_lines(db, u), {"works"}, None, set())
         est = D0
         if line:
             base = Decimal(w.price or 0)
@@ -223,25 +223,101 @@ def days_present(db: Session, branch_id, user_id, start: date, end: date) -> int
     return sum(1 for d in days if start <= d <= end)
 
 
-def accrue_week_salary(db: Session, branch_id, start: date, users) -> Decimal:
-    """Оклад «за день» за неделю: ставка × дни по табелю. Повторно за ту же неделю не начисляет."""
+MONTHS_GEN = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября",
+              "ноября", "декабря"]
+
+
+def _days_off(db: Session, branch_id) -> set:
+    from . import settings as st
+    return set(st.get(db, branch_id, "schedule").get("days_off", [5, 6]))
+
+
+def _employed(u: User, d: date) -> bool:
+    return u.hired_date <= d and (u.dismissed_on is None or d <= u.dismissed_on)
+
+
+def _month_work_days(y: int, m: int, off: set) -> int:
+    import calendar
+    n = calendar.monthrange(y, m)[1]
+    return sum(1 for k in range(1, n + 1) if date(y, m, k).weekday() not in off) or 1
+
+
+def _has(db: Session, uid, line_id, d1: date, d2: date) -> bool:
+    return bool(db.scalar(select(PayrollAccrual.id).where(
+        PayrollAccrual.user_id == uid, PayrollAccrual.kind == "salary", PayrollAccrual.scheme_line_id == line_id,
+        PayrollAccrual.on_date >= d1, PayrollAccrual.on_date <= d2, PayrollAccrual.status != "cancelled")))
+
+
+def accrue_week_salary(db: Session, branch_id, start: date, users, skip_closed: bool = False) -> Decimal:
+    """Оклад за неделю. Повторно за ту же неделю не начисляет.
+    - «в день»: ставка × дни по табелю;
+    - «в неделю» (03.12.2026): ставка целиком; приняли / уволили посреди недели — доля рабочих дней;
+    - «в месяц» (03.12.2026): частями по неделям — ставка × рабочих дней этой недели ÷ рабочих дней месяца
+      (неделя на стыке месяцев — две строки, каждая по своему месяцу).
+    Учитывается «Как платим» (только процент — оклад не начисляется).
+    skip_closed — для ночного начисления: кому неделю уже утвердили или выдали — не трогаем."""
     end = start + timedelta(days=6)
+    off = _days_off(db, branch_id)
+    week = get_week(db, branch_id, start)
+    persons = _persons(db, week)
     total = D0
     for u in users:
-        for l in psvc.lines_for(db, u):
-            if l.kind != "salary" or l.salary_period != "day":
+        if skip_closed and week and (person_status(week, persons, u.id) == "approved" or db.scalar(
+                select(PayrollPayout.id).where(PayrollPayout.week_id == week.id, PayrollPayout.user_id == u.id))):
+            continue
+        for l in psvc.active_lines(db, u):
+            if l.kind != "salary" or not l.id or (l.rate or 0) <= 0:
                 continue
-            exists = db.scalar(select(PayrollAccrual.id).where(PayrollAccrual.user_id == u.id, PayrollAccrual.kind == "salary",
-                                                               PayrollAccrual.scheme_line_id == l.id,
-                                                               PayrollAccrual.on_date >= start, PayrollAccrual.on_date <= end,
-                                                               PayrollAccrual.status != "cancelled"))
-            if exists:
-                continue
-            n = days_present(db, branch_id, u.id, start, end)
-            if n <= 0:
-                continue
-            amount = psvc.money(l.rate * n)
-            db.add(PayrollAccrual(user_id=u.id, scheme_line_id=l.id, base_amount=Decimal(n), rate=l.rate, amount=amount,
-                                  on_date=end, kind="salary", note=f"Оклад за неделю {start:%d.%m}–{end:%d.%m}: {n} дн."))
-            total += amount
+            days = [start + timedelta(days=k) for k in range(7)]
+            work = [d for d in days if d.weekday() not in off]
+            mine = [d for d in work if _employed(u, d)]
+            if l.salary_period == "day":
+                if _has(db, u.id, l.id, start, end):
+                    continue
+                n = days_present(db, branch_id, u.id, start, end)
+                if n <= 0:
+                    continue
+                amount = psvc.money(l.rate * n)
+                db.add(PayrollAccrual(user_id=u.id, scheme_line_id=l.id, base_amount=Decimal(n), rate=l.rate, amount=amount,
+                                      on_date=end, kind="salary", note=f"Оклад за неделю {start:%d.%m}–{end:%d.%m}: {n} дн."))
+                total += amount
+            elif l.salary_period == "week":
+                if _has(db, u.id, l.id, start, end) or not mine:
+                    continue
+                part = len(mine) == len(work)
+                amount = psvc.money(l.rate if part else l.rate * len(mine) / (len(work) or 1))
+                note = f"Оклад в неделю {start:%d.%m}–{end:%d.%m}" + ("" if part else f": {len(mine)} из {len(work)} раб. дн.")
+                db.add(PayrollAccrual(user_id=u.id, scheme_line_id=l.id, base_amount=Decimal(len(mine)), rate=l.rate,
+                                      amount=amount, on_date=min(end, max(mine)), kind="salary", note=note))
+                total += amount
+            elif l.salary_period == "month":
+                by_month = {}
+                for d in days:
+                    by_month.setdefault((d.year, d.month), []).append(d)
+                for (y, m), ds in by_month.items():
+                    if _has(db, u.id, l.id, ds[0], ds[-1]):
+                        continue
+                    n = sum(1 for d in ds if d in mine)
+                    if n <= 0:
+                        continue
+                    wd = _month_work_days(y, m, off)
+                    amount = psvc.money(l.rate * n / wd)
+                    db.add(PayrollAccrual(user_id=u.id, scheme_line_id=l.id, base_amount=Decimal(n), rate=l.rate,
+                                          amount=amount, on_date=ds[-1], kind="salary",
+                                          note=f"Оклад в месяц, часть {MONTHS_GEN[m - 1]}: {n} из {wd} раб. дн."))
+                    total += amount
     return total
+
+
+def accrue_finished_weeks(db: Session, branch_id) -> Decimal:
+    """Ночью: оклад за прошлую неделю начисляется сам (кому ещё не утвердили / не выдали)."""
+    from ..db import current_branch_id
+    from .staff import staff_for_period
+    start = monday(date.today()) - timedelta(days=7)
+    token = current_branch_id.set(branch_id)   # ночью нет вошедшего — СТО для новых строк и журнала
+    try:
+        out = accrue_week_salary(db, branch_id, start, staff_for_period(db, branch_id, start), skip_closed=True)
+        db.flush()
+        return out
+    finally:
+        current_branch_id.reset(token)

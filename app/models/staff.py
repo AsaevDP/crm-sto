@@ -56,6 +56,9 @@ class User(Entity):
     # 28.11.2026 (брат): направление — «СТО» или «Разбор» (зарплата идёт в расходы своего направления).
     # Пусто — по должности: кладовщик разбора — разбор, остальные — СТО (services/cashbox.direction_of)
     direction: Mapped[str | None] = mapped_column(String(10), default="", nullable=True)
+    # 03.12.2026 (брат): как платим — пусто = всё, что в схеме (процент + оклад), "percent" — только процент,
+    # "salary" — только оклад (процент с нарядов не начисляется). services/payroll.active_lines
+    pay_mode: Mapped[str | None] = mapped_column(String(10), default="", nullable=True)
 
     role: Mapped[Role] = relationship(foreign_keys=[role_id], lazy="joined")
 

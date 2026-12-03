@@ -76,7 +76,7 @@
     <input class="field" name="note" placeholder="Комментарий бухгалтера (необязательно)"><button class="btn btn-sm">✓ Проверил всех</button></form>
   {% endif %}
   {% if can_edit %}
-  <form method="post" action="/payroll/weeks/{{ start }}/salary"><button class="btn btn-sm btn-plain" title="Дневная ставка × дни по табелю">＋ Оклад за неделю по табелю</button></form>
+  <form method="post" action="/payroll/weeks/{{ start }}/salary"><button class="btn btn-sm btn-plain" title="«В день» — ставка × дни по табелю, «в неделю» — целиком, «в месяц» — часть по рабочим дням. За прошлую неделю начисляется само ночью.">＋ Оклад за неделю</button></form>
   {% endif %}
   {% if T.people %}<a class="btn btn-sm btn-plain" href="/payroll/weeks/{{ start }}/sheet" target="_blank">🖨 Расчётные листы всех</a>{% endif %}
   <span class="caption">Утверждение и выдача — у каждого сотрудника в его строке.{% if not can_approve %} Утверждает директор (или зам, когда директор дал доступ).{% endif %}{% if not can_edit %} Исправлять суммы может только админ или тот, кому он дал право.{% endif %}</span>
@@ -259,9 +259,12 @@ document.addEventListener('DOMContentLoaded', () => { const x = document.querySe
 
       {% if can_edit %}
       <div class="pw-edit">
-        <form class="form-row" method="post" action="/payroll/weeks/{{ start }}/adjust"><input type="hidden" name="user_id" value="{{ u.id }}">
-          <select class="field" name="kind" aria-label="Что"><option value="bonus">＋ Премия</option><option value="fine">− Штраф / удержание</option></select>
+        <form class="form-row pw-adj" method="post" action="/payroll/weeks/{{ start }}/adjust"><input type="hidden" name="user_id" value="{{ u.id }}">
+          <select class="field" name="kind" aria-label="Что"><option value="bonus">＋ Премия</option>
+            <option value="day">＋ Оплата за день</option><option value="week">＋ Оплата за неделю</option><option value="month">＋ Оплата за месяц</option>
+            <option value="fine">− Штраф / удержание</option></select>
           <input class="field" name="amount" inputmode="decimal" placeholder="Сумма ₴" required>
+          <label class="pw-qty" hidden><span class="caption">×</span><input class="field" name="qty" value="1" inputmode="decimal" aria-label="Сколько"><span class="caption pw-unit">дн.</span></label>
           <input class="field" name="note" placeholder="За что (обязательно)" required>
           <button class="btn btn-sm btn-gray">Добавить</button></form>
         <form class="form-row" method="post" action="/payroll/account/{{ u.id }}"><input type="hidden" name="back" value="/payroll/weeks?d={{ start }}&open_user={{ u.id }}#u-{{ u.id }}">
@@ -294,4 +297,13 @@ document.addEventListener('DOMContentLoaded', () => { const x = document.querySe
   {% endfor %}
 </section>
 {% endif %}
+<script>   // 03.12.2026: «Оплата за день / неделю / месяц» — ставка × сколько
+document.querySelectorAll('.pw-adj').forEach(f => {
+  const q = f.querySelector('.pw-qty'), unit = f.querySelector('.pw-unit');
+  const U = { day: 'дн.', week: 'нед.', month: 'мес.' };
+  const sync = () => { const k = f.kind.value; q.hidden = !U[k]; if (U[k]) unit.textContent = U[k];
+    f.amount.placeholder = U[k] ? 'Ставка ₴' : 'Сумма ₴'; };
+  f.kind.addEventListener('change', sync); sync();
+});
+</script>
 {% endblock %}
