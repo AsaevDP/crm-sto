@@ -106,6 +106,8 @@ def mark_sold(db: Session, s: UsedSale, price=None, ttn: str = "", pay_method: s
     s.ttn = (ttn or s.ttn).strip()[:40]
     ssvc.move(db, "sale", item, s.qty, comment=f"Продано: {s.buyer_name or 'покупатель'}{', ТТН ' + s.ttn if s.ttn else ''}")
     s.status, s.sold_at = "sold", now()
+    from . import pay_bonus   # 03.12.2026: доплаты от продаж
+    pay_bonus.accrue_sale(db, s)
 
 
 def sell_now(db: Session, branch_id, item: StockItem, qty, price, buyer_name, buyer_phone, delivery, pay_method, ttn=""):
@@ -158,6 +160,8 @@ def complete(db: Session, s: UsedSale, pay_method: str | None = None) -> str:
     if pay_method:
         s.pay_method = pay_method
     s.paid, s.status, s.sold_at = True, "sold", now()
+    from . import pay_bonus
+    pay_bonus.accrue_sale(db, s)
     return ""
 
 
@@ -168,6 +172,8 @@ def return_sale(db: Session, s: UsedSale, note: str = "") -> str:
     item = db.get(StockItem, s.stock_item_id)
     ssvc.move(db, "return", item, s.qty, comment=f"Возврат от покупателя{': ' + note.strip() if note.strip() else ''}")
     s.status, s.closed_at = "returned", now()
+    from . import pay_bonus
+    pay_bonus.cancel_sale(db, s)
     if note.strip():
         s.comment = (s.comment + "\n" if s.comment else "") + "Возврат: " + note.strip()
     return ""

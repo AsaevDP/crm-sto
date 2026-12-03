@@ -220,6 +220,38 @@ document.addEventListener('DOMContentLoaded', () => { const x = document.querySe
       </div>
       {% endif %}
 
+      {# 03.12.2026: доплаты от заработка СТО — по каждой строке доплаты #}
+      {% if r.addons %}
+      <div class="pw-orders">
+        {% for bid, g in r.addons %}
+        <details class="pw-ord">
+          <summary>
+            <span class="caption nowrap">доплата</span>
+            <span class="pw-ord-n"><b>{{ addon_desc.get(bid, "Доплата") }}</b></span>
+            <span class="caption nowrap">{{ g.lines|length }} поз.</span>
+            <b class="num nowrap">{{ g.sum|money }} ₴</b>
+          </summary>
+          <div class="tablewrap">
+            <table class="table dense-table pw-items">
+              <thead><tr><th>День</th><th>За что</th><th class="num">База</th><th class="num">Сумма</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
+              <tbody>
+              {% for a in g.lines %}{% set o = orders.get(a.work_order_id) %}
+              <tr>
+                <td class="nowrap caption">{{ a.on_date.strftime("%d.%m") }}</td>
+                <td>{{ a.note|replace("Доплата: ", "") }}{% if o %} · <a href="/orders/{{ o.id }}">{{ o.number[-6:] }}</a>{% endif %}</td>
+                <td class="num nowrap">{{ a.base_amount|money }}</td>
+                <td class="num nowrap {{ 'neg' if a.amount < 0 }}"><b>{{ a.amount|money }}</b></td>
+                {% if can_edit %}<td class="pw-fix">{{ fix(a) }}</td>{% endif %}
+              </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </details>
+        {% endfor %}
+      </div>
+      {% endif %}
+
       {% if r.extra %}
       <div class="tablewrap">
         <table class="table dense-table pw-items">
@@ -238,7 +270,7 @@ document.addEventListener('DOMContentLoaded', () => { const x = document.querySe
         </table>
       </div>
       {% endif %}
-      {% if not r.groups and not r.extra %}<p class="footnote">Начислений за неделю нет</p>{% endif %}
+      {% if not r.groups and not r.extra and not r.addons %}<p class="footnote">Начислений за неделю нет</p>{% endif %}
 
       <div class="pw-foot">
         <div class="pw-paid">

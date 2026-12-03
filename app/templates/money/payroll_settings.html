@@ -10,7 +10,7 @@
   {% for x in role_list %}
   <a class="ptile {{ 'on' if x.role.code == role }}" href="/settings/payroll?role={{ x.role.code }}" style="--tc:{{ color_css(x.role.color) }}">
     <span class="ptile-t">{{ x.role.name }}</span><b>{{ x.n }}</b>
-    <span class="ptile-s">чел.{% if x.salary %} · с окладом {{ x.salary }}{% endif %}</span></a>
+    <span class="ptile-s">чел.{% if x.salary %} · с окладом {{ x.salary }}{% endif %}{% if x.addon %} · с доплатами {{ x.addon }}{% endif %}</span></a>
   {% endfor %}
 </div>
 <div class="ov-grid fill pay-grid">
@@ -36,6 +36,10 @@
           {% endfor %}
         </div>
       </form>
+      {# 03.12.2026 (брат): «Основная» — по умолчанию или своя (вместо умолчания); ниже — «Доплаты» сверх неё #}
+      <div class="pl-h"><b>Основная зарплата</b>
+        {% if schemes[u.id] and default_desc[u.id] %}<span class="tag pl-own">своя — вместо умолчания: {{ default_desc[u.id]|join(", ") }}</span>
+        {% elif not schemes[u.id] and default_desc[u.id] %}<span class="tag">по умолчанию</span>{% endif %}</div>
       {% for l, desc, on in schemes[u.id] %}
       <div class="kv pl-line {{ '' if on else 'pl-off' }}"><span>{{ desc }}{% if not on %} <span class="tag">не действует — {{ PAY_MODES[u.pay_mode or ''].lower() }}</span>{% endif %}</span>
         {% if is_admin %}<span class="pl-acts">
@@ -50,7 +54,9 @@
       <p class="footnote" style="margin:0">{% if default_desc[u.id] %}По умолчанию: {{ default_desc[u.id]|join(", ") }}{% else %}Схема не задана{% endif %}</p>
       {% endfor %}
       {% if is_admin %}
-      <details class="work-edit"><summary class="caption">＋ Добавить строку схемы</summary>
+      <details class="work-edit"><summary class="caption">{{ "＋ Добавить строку основной" if schemes[u.id] else ("Изменить основную — вместо умолчания" if default_desc[u.id] else "＋ Задать основную (оклад или процент)") }}</summary>
+        {% if not schemes[u.id] and default_desc[u.id] %}<p class="hint" style="margin:6px 0 0">Первая своя строка заменит умолчание
+          ({{ default_desc[u.id]|join(", ") }}). Например, мастеру 60 % вместо 50 % — выберите «Процент», «от суммы работ», 60.</p>{% endif %}
         <form class="form dense line-form" method="post" action="/settings/payroll/{{ u.id }}/lines">
           <div class="form-row three">
             <select class="field" name="kind" aria-label="Вид">{% for k, v in KINDS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
@@ -66,8 +72,59 @@
         </form>
       </details>
       {% endif %}
+
+      {# --- Доплаты (03.12.2026): сверх основной, у каждого свои --- #}
+      <div class="pl-h pl-h2"><b>Доплаты</b> <span class="caption">сверх основной · от заработка СТО</span></div>
+      {% for x in bonuses.get(u.id, []) %}{% set b = x.b %}
+      <div class="pl-bonus {{ '' if b.active else 'pl-off' }}">
+        <div class="pl-b-main"><span>{{ x.desc }}</span>
+          <span class="caption">{{ x.period }}{% if not b.active %} · <b>выключена</b>{% endif %}{% if b.note %} · {{ b.note }}{% endif %}</span>
+          <span class="caption pl-b-sample">За последние 30 дней было бы ≈ <b>{{ x.sample|money(0) }} ₴</b>{% if x.n %} · {{ x.n }} поз.{% endif %}</span></div>
+        {% if is_admin %}<span class="pl-acts">
+          <form class="pl-edit" method="post" action="/settings/payroll/bonuses/{{ b.id }}">
+            <input class="mini" name="rate" value="{{ b.rate|num }}" inputmode="decimal" aria-label="Ставка доплаты" required>
+            <span class="caption">{{ "₴" if b.calc == "unit" else "%" }}</span>
+            <button class="btn btn-sm btn-gray">Сохранить</button></form>
+          <form method="post" action="/settings/payroll/bonuses/{{ b.id }}/toggle"><button class="btn btn-plain btn-sm">{{ "Выключить" if b.active else "Включить" }}</button></form>
+          <form method="post" action="/settings/payroll/bonuses/{{ b.id }}/delete" onsubmit="return confirm('Удалить доплату совсем?')"><button class="btn btn-plain btn-sm" style="color:var(--red)">Удалить</button></form>
+        </span>{% endif %}
+      </div>
+      {% else %}
+      <p class="footnote" style="margin:0">Доплат нет</p>
+      {% endfor %}
+      {% if is_admin %}
+      <details class="work-edit"><summary class="caption">＋ Добавить доплату</summary>
+        <form class="form dense bonus-form" method="post" action="/settings/payroll/{{ u.id }}/bonuses">
+          <div class="form-row three">
+            <label>С чего<select class="field" name="source">{% for k, v in B_SOURCES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+            <label>От чего<select class="field" name="calc">{% for k, v in B_CALCS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+            <label><span class="bf-unit">Сколько, %</span><input class="field" name="rate" inputmode="decimal" placeholder="например 1" required></label>
+          </div>
+          <div class="form-row">
+            <label>Чьё<select class="field" name="scope"><option value="all">всё по СТО</option><option value="own" class="bf-own">только его</option></select></label>
+            <label>С какого числа<input class="field" type="date" name="valid_from" value="{{ today }}" min="{{ today }}"></label>
+            <label>По (необязательно)<input class="field" type="date" name="valid_to" min="{{ today }}"></label>
+          </div>
+          <div class="bf-parts">
+            <div class="form-row">
+              <label>Раздел склада<select class="field" name="filter_section">{% for k, v in B_SECTIONS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+              <label>Категория<input class="field" name="filter_category" list="pl-cats" placeholder="любая"></label>
+              <label>Группа<select class="field" name="filter_group_id"><option value="">любая группа</option>{% for g in groups %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}</select></label>
+            </div>
+            <div class="form-row">
+              <label>Конкретная деталь<input class="field bf-find" placeholder="любая — или найти по названию" autocomplete="off"><input type="hidden" name="filter_catalog_id"></label>
+              <label class="bf-src">Откуда деталь<select class="field" name="filter_source">{% for k, v in B_PART_SOURCES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+            </div>
+          </div>
+          <input class="field" name="note" placeholder="За что (необязательно): например «за рост продаж масел»" maxlength="200">
+          <p class="hint bf-hint" style="margin:0"></p>
+          <button class="btn btn-sm">Добавить доплату</button>
+        </form>
+      </details>
+      {% endif %}
     </div>
     {% endfor %}
+    <datalist id="pl-cats">{% for c in cat_names %}<option value="{{ c }}">{% endfor %}</datalist>
   </section>
 
   <section class="ov-col on" data-t="diag">
@@ -115,6 +172,29 @@
 document.querySelectorAll('.line-form').forEach(f => {
   const sync = () => { const sal = f.kind.value === 'salary'; f.querySelector('.lf-base').hidden = sal; f.querySelector('.lf-period').hidden = !sal; f.querySelector('.lf-filters').hidden = sal; };
   f.kind.addEventListener('change', sync); sync();
+});
+// Доплата (03.12.2026): фильтры деталей — только для запчастей и продаж; «откуда» — только новые в нарядах
+const PART_LIKE = {{ B_PART_LIKE|tojson }}, OWN = {{ B_OWN|tojson }};
+const HINT = {profit: 'Работы: от доли СТО (сумма работ минус основная зарплата мастера). Запчасти: цена − закупка − основная запчастиста. Б/у и продажи разбора: цена продажи.',
+              sum: 'От всей суммы (после скидки), без вычетов.', unit: 'Фиксированная сумма за каждую штуку / работу / наряд.'};
+document.querySelectorAll('.bonus-form').forEach(f => {
+  const sync = () => {
+    const s = f.source.value, part = PART_LIKE.includes(s);
+    f.querySelector('.bf-parts').hidden = !part;
+    f.querySelector('.bf-src').hidden = s !== 'parts_new';
+    f.querySelector('.bf-own').textContent = 'только его — ' + (OWN[s] || '');
+    f.querySelector('.bf-unit').textContent = f.calc.value === 'unit' ? 'Сколько, ₴ за шт' : 'Сколько, %';
+    f.querySelector('.bf-hint').textContent = HINT[f.calc.value] || '';
+  };
+  f.source.addEventListener('change', sync); f.calc.addEventListener('change', sync); sync();
+  const inp = f.querySelector('.bf-find'); let t;
+  inp.addEventListener('input', () => { clearTimeout(t); if (!inp.value.trim()) { f.filter_catalog_id.value = ''; inp.style.color = ''; return; }
+    t = setTimeout(async () => {
+      const r = await fetch('/api/catalog/search?q=' + encodeURIComponent(inp.value), { headers: { 'x-requested-with': 'fetch' } });
+      if (!r.ok) return; const it = (await r.json()).items[0];
+      f.filter_catalog_id.value = it ? it.id : ''; inp.title = it ? it.name : 'не найдено';
+      inp.style.color = it ? 'var(--green)' : 'var(--red)';
+    }, 300); });
 });
 // Группа: поиск детали в каталоге
 document.querySelectorAll('.grp-form').forEach(f => {

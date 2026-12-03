@@ -19,7 +19,8 @@ from ..models import PayrollAccrual, PayrollPayout, PayWeek, PayWeekPerson, User
 from . import payroll as psvc
 
 D0 = Decimal(0)
-COLS = {"works": "Работы", "parts": "Запчасти", "salary": "Оклад", "other": "Премии и прочее", "deduction": "Удержания"}
+COLS = {"works": "Работы", "parts": "Запчасти", "addon": "Доплаты", "salary": "Оклад", "other": "Премии и прочее",
+        "deduction": "Удержания"}
 
 
 def monday(d: date) -> date:
@@ -46,6 +47,7 @@ def _pending(db: Session, users, start: date, end: date) -> dict:
     t1, t2 = day_bounds(start)[0], day_bounds(end)[0] + timedelta(days=1)
     ids = [u.id for u in users]
     accrued = set(db.scalars(select(PayrollAccrual.wo_work_id).where(PayrollAccrual.wo_work_id.is_not(None),
+                                                                     PayrollAccrual.kind != "addon",
                                                                      PayrollAccrual.status != "cancelled")))
     out = {}
     by_id = {u.id: u for u in users}
@@ -77,7 +79,7 @@ def week_data(db: Session, branch_id, start: date, users) -> dict:
         r[col if col in COLS else "other"] += a.amount
         r["accrued"] += a.amount
         r["items"].append(a)
-        if a.work_order_id:
+        if a.work_order_id and a.kind != "addon":
             r["orders"].add(a.work_order_id)
     pays = db.scalars(select(PayrollPayout).where(PayrollPayout.user_id.in_(ids), PayrollPayout.week_id == week.id)
                       .order_by(PayrollPayout.created_at)).all() if (ids and week) else []
@@ -111,7 +113,7 @@ def _group_by_order(r: dict):
     """Сначала список нарядов (сумма по каждому), внутри — работы и запчасти. Оклад, премии, удержания — отдельно."""
     by = {}
     for a in r["items"]:
-        if not a.work_order_id:
+        if not a.work_order_id or a.kind == "addon":
             continue
         g = by.setdefault(a.work_order_id, {"lines": [], "pending": [], "sum": D0, "est": D0, "day": a.on_date})
         g["lines"].append(a)
@@ -124,7 +126,15 @@ def _group_by_order(r: dict):
         g["est"] += est
         g["day"] = min(g["day"], day)
     r["groups"] = sorted(by.items(), key=lambda kv: kv[1]["day"])
-    r["extra"] = [a for a in r["items"] if not a.work_order_id]
+    r["extra"] = [a for a in r["items"] if not a.work_order_id and a.kind != "addon"]
+    # Доплаты (03.12.2026): по каждой строке доплаты — сумма и список, отдельно от нарядов сотрудника
+    ad = {}
+    for a in r["items"]:
+        if a.kind == "addon":
+            g = ad.setdefault(a.pay_bonus_id, {"lines": [], "sum": D0})
+            g["lines"].append(a)
+            g["sum"] += a.amount
+    r["addons"] = list(ad.items())
 
 
 # ---------- По каждому сотруднику отдельно (11.11.2026) ----------

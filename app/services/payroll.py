@@ -126,10 +126,9 @@ def accrue_for_order(db: Session, wo: WorkOrder):
     from .money import payroll_factor
     factor, factor_p = payroll_factor(wo, works=True), payroll_factor(wo, works=False)
     today = date.today()
-    done = set(db.scalars(select(PayrollAccrual.wo_work_id).where(PayrollAccrual.work_order_id == wo.id,
-                                                                  PayrollAccrual.status != "cancelled")))
-    done_p = set(db.scalars(select(PayrollAccrual.wo_part_id).where(PayrollAccrual.work_order_id == wo.id,
-                                                                    PayrollAccrual.status != "cancelled")))
+    main = (PayrollAccrual.work_order_id == wo.id, PayrollAccrual.status != "cancelled", PayrollAccrual.kind != "addon")
+    done = set(db.scalars(select(PayrollAccrual.wo_work_id).where(*main)))
+    done_p = set(db.scalars(select(PayrollAccrual.wo_part_id).where(*main)))
     users = {}
 
     def lines(uid):
@@ -170,6 +169,10 @@ def accrue_for_order(db: Session, wo: WorkOrder):
         db.add(PayrollAccrual(user_id=p.picked_by, work_order_id=wo.id, wo_part_id=p.id, scheme_line_id=line.id,
                               base_amount=base, rate=line.rate, amount=amount, on_date=today, kind=line.kind,
                               note=p.name[:300]))
+
+    # 03.12.2026: доплаты (мотивация) — от доли СТО, после основной зарплаты
+    from . import pay_bonus
+    pay_bonus.accrue_order(db, wo)
 
 
 def cancel_for_order(db: Session, wo: WorkOrder):
@@ -222,12 +225,15 @@ def parse_uuid(v):
 
 
 # ---------- Подробная таблица (раздел «Зарплата») ----------
-COLS = {"works": "Работы", "parts": "Запчасти", "salary": "Оклад", "other": "Прочее", "deduction": "Удержания"}
+COLS = {"works": "Работы", "parts": "Запчасти", "addon": "Доплаты", "salary": "Оклад", "other": "Прочее",
+        "deduction": "Удержания"}
 
 
 def column_of(a: PayrollAccrual) -> str:
     if a.kind == "deduction":
         return "deduction"
+    if a.kind == "addon":
+        return "addon"
     if a.kind == "salary":
         return "salary"
     if a.wo_work_id:
@@ -252,7 +258,7 @@ def summary(db: Session, users, date_from: date, date_to: date) -> dict:
         r = out[a.user_id]
         r[column_of(a)] += a.amount
         r["accrued"] += a.amount
-        if a.work_order_id:
+        if a.work_order_id and a.kind != "addon":   # доплаты с чужих нарядов — не «его наряды»
             r["orders"].add(a.work_order_id)
     for p in payouts(db, ids, date_from, date_to):
         out[p.user_id]["paid"] += p.amount

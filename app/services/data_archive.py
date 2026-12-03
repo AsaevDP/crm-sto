@@ -65,7 +65,7 @@ SECTIONS: dict[str, dict] = {
         "tables": ["roles", "role_permissions", "users", "user_permissions", "staff_cards", "access_points",
                    "attendance_events", "attendance_acks", "attendance_decisions", "attendance_leaves",
                    "pay_schemes", "pay_scheme_lines", "user_pay_schemes", "part_groups", "part_group_items",
-                   "pay_weeks", "pay_week_people", "payroll_accruals", "payroll_payouts", "payroll_access",
+                   "pay_bonuses", "pay_weeks", "pay_week_people", "payroll_accruals", "payroll_payouts", "payroll_access",
                    "cash_handovers"],
         "summary": "people_summary",
         "check": "итоги зарплаты каждого сотрудника и сдачи обеих касс",
@@ -161,6 +161,8 @@ HEAD = {
     "tool_line_id": "Строка проверки инструмента", "until": "До", "pay_account": "Реквизиты", "pay_bank": "Банк",
     "works_with_id": "Работает в паре с", "checked_by": "Проверил", "checked_at": "Проверено — когда",
     "pay_mode": "Как платим",
+    "pay_bonus_id": "Доплата", "used_sale_id": "Продажа", "calc": "От чего", "scope": "Чьё",
+    "filter_section": "Раздел склада", "filter_category": "Категория",
     "price_car": "Легковая", "price_suv": "Кроссовер", "price_bus": "Бус", "minutes": "Минут", "city": "Город",
 }
 VALUES = {
@@ -182,7 +184,9 @@ VALUES = {
              "post": "служба доставки (ТТН)", "courier": "курьер", "percent": "процент", "per_unit": "за штуку",
              "salary": "оклад", "deduction": "удержание", "bonus": "премия", "fine": "штраф", "advance": "аванс",
              "late": "опоздание", "absent": "неявка", "no_out": "не отметил уход", "early": "ранний уход",
-             "over": "задержался", "gate": "проходная", "login": "вход в CRM"},
+             "over": "задержался", "gate": "проходная", "login": "вход в CRM", "addon": "доплата"},
+    "calc": {"profit": "от прибыли", "sum": "от суммы", "unit": "за штуку"},
+    "scope": {"all": "всё по СТО", "own": "только его"},
     "desk": {"sto": "касса СТО", "razbor": "касса разбора"},
     "pay_mode": {"": "процент + оклад", "percent": "только процент", "salary": "только оклад"},
     "salary_period": {"day": "в день", "week": "в неделю", "month": "в месяц"},

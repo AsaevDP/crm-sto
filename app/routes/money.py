@@ -466,15 +466,29 @@ def _payroll_user_data(ctx: Ctx, target: User, d1: date, d2: date) -> dict:
     for a in rows:
         dd = days.setdefault(a.on_date, {"day": a.on_date, "sum": Decimal(0), "wos": {}, "other": 0})
         dd["sum"] += a.amount
-        g = dd["wos"].setdefault(a.work_order_id, {"o": orders.get(a.work_order_id), "lines": [], "sum": Decimal(0)})
+        if a.kind == "addon":   # 03.12.2026: доплаты — одной группой дня, не «его наряды»
+            g = dd["wos"].setdefault("addon", {"o": None, "addon": True, "lines": [], "sum": Decimal(0)})
+        else:
+            g = dd["wos"].setdefault(a.work_order_id, {"o": orders.get(a.work_order_id), "lines": [], "sum": Decimal(0)})
         g["lines"].append(a)
         g["sum"] += a.amount
-        if not a.work_order_id:
+        if not a.work_order_id and a.kind != "addon":
             dd["other"] += 1
+        if a.kind == "addon":
+            dd["addon"] = dd.get("addon", 0) + 1
     day_groups = []
     for dd in sorted(days.values(), key=lambda x: x["day"], reverse=True):
-        wos = sorted(dd["wos"].values(), key=lambda g: (g["o"] is None, g["o"].number if g["o"] else ""))
+        wos = sorted(dd["wos"].values(), key=lambda g: (g["o"] is None, bool(g.get("addon")), g["o"].number if g["o"] else ""))
         day_groups.append({**dd, "wos": wos, "n_wo": sum(1 for g in wos if g["o"] is not None)})
+    from ..models import PayBonus
+    from ..services import pay_bonus as bsvc
+    my_bonuses = db.scalars(select(PayBonus).where(PayBonus.user_id == target.id, PayBonus.active.is_(True))
+                            .order_by(PayBonus.created_at)).all()
+    gnames = {g.id: g.name for g in db.scalars(select(PartGroup).where(PartGroup.branch_id == ctx.branch.id))}
+    bcats = {c.id: c.name for c in db.scalars(select(PartCatalog).where(PartCatalog.id.in_(
+        [b.filter_catalog_id for b in my_bonuses if b.filter_catalog_id])))} if my_bonuses else {}
+    calc_of = {b.id: b.calc for b in db.scalars(select(PayBonus).where(PayBonus.id.in_(
+        {a.pay_bonus_id for a in rows if a.pay_bonus_id})))} if any(a.pay_bonus_id for a in rows) else {}
     pend = wsvc._pending(db, [target], d1, d2).get(target.id, [])
     for _w, wo, _e in pend:
         orders.setdefault(wo.id, wo)
@@ -483,6 +497,7 @@ def _payroll_user_data(ctx: Ctx, target: User, d1: date, d2: date) -> dict:
                 payouts=psvc.payouts(db, [target.id], d1, d2), COLS=psvc.COLS, column_of=psvc.column_of,
                 today_sum=sum((a.amount for a in rows if a.on_date == date.today()), Decimal(0)),
                 lines=[psvc.describe(l, {}) for l in (psvc.lines_for(db, target) or psvc.default_lines(db, target))],
+                addon_lines=[bsvc.describe(b, gnames, bcats) for b in my_bonuses], calc_of=calc_of,
                 fmt_plate=osvc.fmt_plate, PAY_METHODS=PAY_METHODS)
 
 
@@ -619,6 +634,7 @@ def _weeks_page(ctx: Ctx, d: str, open_user: str, mine: bool, flt: str = "", sin
     for r in data["rows"].values():
         all_ids |= r["orders"]
         all_ids |= {x[1].id for x in r["pending"]}
+        all_ids |= {a.work_order_id for a in r["items"] if a.kind == "addon" and a.work_order_id}
     orders = {o.id: o for o in db.scalars(select(WorkOrder).where(WorkOrder.id.in_(list(all_ids))))}
     vehicles = {v.id: v for v in db.scalars(select(Vehicle).where(Vehicle.id.in_([o.vehicle_id for o in orders.values()])))}
     works = {w.id: w for w in db.scalars(select(WoWork).where(WoWork.id.in_(
@@ -634,7 +650,16 @@ def _weeks_page(ctx: Ctx, d: str, open_user: str, mine: bool, flt: str = "", sin
     # 24.11.2026 (брат): что в табеле ещё ждёт решения директора — проверить такого сотрудника нельзя
     from ..services import lateness as late_svc
     att_wait = {u.id: late_svc.undecided(db, ctx.branch.id, u.id, start, data["end"]) for u in users} if all_view else {}
-    return ctx.render("money/payroll_weeks.html", att_wait=att_wait, att_kind=late_svc.KIND_NAME, title="Моя зарплата" if mine else "Зарплата сотрудников",
+    # 03.12.2026: доплаты — подпись каждой строки доплаты
+    from ..models import PayBonus
+    from ..services import pay_bonus as bsvc
+    b_ids = {a.pay_bonus_id for r in data["rows"].values() for a in r["items"] if a.pay_bonus_id}
+    bl = db.scalars(select(PayBonus).where(PayBonus.id.in_(b_ids))).all() if b_ids else []
+    gnames = {g.id: g.name for g in db.scalars(select(PartGroup).where(PartGroup.branch_id == ctx.branch.id))} if bl else {}
+    bcats = {c.id: c.name for c in db.scalars(select(PartCatalog).where(PartCatalog.id.in_(
+        [b.filter_catalog_id for b in bl if b.filter_catalog_id])))} if bl else {}
+    addon_desc = {b.id: bsvc.describe(b, gnames, bcats) for b in bl}
+    return ctx.render("money/payroll_weeks.html", att_wait=att_wait, addon_desc=addon_desc, att_kind=late_svc.KIND_NAME, title="Моя зарплата" if mine else "Зарплата сотрудников",
                       all_view=all_view, mine=mine, base="/payroll/my" if mine else "/payroll/weeks",
                       can_approve=can_approve, start=start, end=data["end"], data=data,
                       users=users, orders=orders, vehicles=vehicles, works=works, people=people, hist=hist,
@@ -1024,6 +1049,27 @@ def payroll_settings(ctx: Ctx = Depends(get_ctx), role: str = ""):
     from ..services.attendance import days_present
     t = date.today()
     present = {u.id: days_present(db, ctx.branch.id, u.id, t.year, t.month) for u in staff}
+    # 03.12.2026 (брат): доплаты — сверх основной, у каждого свои; пример «за 30 дней было бы»
+    from ..models import PayBonus
+    from ..services import pay_bonus as bsvc
+    ids = [u.id for u in staff]
+    blist = db.scalars(select(PayBonus).where(PayBonus.user_id.in_(ids)).order_by(PayBonus.created_at)).all() if ids else []
+    bcats = {c.id: c.name for c in db.scalars(select(PartCatalog).where(PartCatalog.id.in_(
+        [b.filter_catalog_id for b in blist if b.filter_catalog_id])))} if blist else {}
+    sample = bsvc.sample_items(db, ctx.branch.id) if blist else []
+    bonuses = {}
+    for b in blist:
+        amt, n = bsvc.sample(b, sample)
+        bonuses.setdefault(b.user_id, []).append({"b": b, "desc": bsvc.describe(b, gnames, bcats),
+                                                  "period": bsvc.period_text(b), "sample": amt, "n": n})
+    n_addon = {}   # на плитке должности — сколько человек с доплатами
+    for b in db.scalars(select(PayBonus).where(PayBonus.branch_id == ctx.branch.id, PayBonus.active.is_(True))):
+        n_addon[b.user_id] = n_addon.get(b.user_id, 0) + 1
+    for u in everyone:
+        if n_addon.get(u.id):
+            roles[u.role.code]["addon"] = roles[u.role.code].get("addon", 0) + 1
+    cat_names = sorted({c for c in db.scalars(select(PartCatalog.category).where(
+        PartCatalog.branch_id == ctx.branch.id, PartCatalog.category != "").distinct()) if c}, key=str.lower)
     order = ["mechanic", "electrician", "motorist", "washer", "detailer", "partsman", "manager", "headkeeper", "storekeeper", "content", "accountant", "director", "admin"]
     role_list = sorted(roles.values(), key=lambda x: (order.index(x["role"].code) if x["role"].code in order else 99, x["role"].name))
     return ctx.render("money/payroll_settings.html", title="Зарплата: схемы", staff=staff, schemes=schemes, groups=groups,
@@ -1031,7 +1077,9 @@ def payroll_settings(ctx: Ctx = Depends(get_ctx), role: str = ""):
                       role_name=roles[role]["role"].name if role in roles else "",
                       group_items=group_items, defaults=st.get(db, ctx.branch.id, "payroll"), is_admin=_is_admin(ctx),
                       KINDS=psvc.KINDS, BASES=psvc.BASES, SOURCES=psvc.SOURCES, PERIODS=psvc.PERIODS,
-                      PAY_MODES=psvc.PAY_MODES,
+                      PAY_MODES=psvc.PAY_MODES, bonuses=bonuses, cat_names=cat_names, today=t,
+                      B_SOURCES=bsvc.SOURCES, B_CALCS=bsvc.CALCS, B_SECTIONS=bsvc.SECTIONS, B_PART_SOURCES=bsvc.PART_SOURCES,
+                      B_OWN=bsvc.OWN_HINT, B_PART_LIKE=sorted(bsvc.PART_LIKE),
                       default_desc={u.id: [psvc.describe(l, gnames) for l in psvc.default_lines(db, u)] for u in staff})
 
 
@@ -1154,6 +1202,124 @@ def payroll_line_delete(line_id: str, ctx: Ctx = Depends(get_ctx), role: str = F
         ctx.db.commit()
         flash(ctx.request, "Строка схемы убрана. Уже начисленное остаётся в зарплате.")
     return _to("/settings/payroll" + (f"?role={role}" if role.isidentifier() else ""))
+
+
+# ---------- 03.12.2026 (брат): доплаты — мотивация сверх основной зарплаты ----------
+def _bonus_back(ctx: Ctx, b) -> RedirectResponse:
+    u = ctx.db.get(User, b.user_id)
+    return _to(f"/settings/payroll?role={u.role.code}#u-{u.id}")
+
+
+@router.post("/settings/payroll/{user_id}/bonuses")
+def bonus_add(user_id: str, ctx: Ctx = Depends(get_ctx), source: str = Form(...), calc: str = Form("profit"),
+              rate: str = Form("0"), scope: str = Form("all"), filter_section: str = Form(""),
+              filter_category: str = Form(""), filter_group_id: str = Form(""), filter_catalog_id: str = Form(""),
+              filter_source: str = Form(""), valid_from: str = Form(""), valid_to: str = Form(""), note: str = Form("")):
+    """Добавить доплату. Только админ. Задним числом не начисляем: «с какого числа» не раньше сегодня."""
+    from ..models import PayBonus
+    from ..services import pay_bonus as bsvc
+    _admin_only(ctx)
+    u = ctx.db.get(User, _uuid(user_id))
+    if not u or u.branch_id != ctx.branch.id or source not in bsvc.SOURCES or calc not in bsvc.CALCS \
+            or scope not in bsvc.SCOPES:
+        raise Forbidden()
+    r = max(_dec(rate), Decimal(0))
+    if calc != "unit":
+        r = min(r, Decimal(100))
+    if r <= 0:
+        flash(ctx.request, "Впишите процент или сумму доплаты", "error")
+        return _to(f"/settings/payroll?role={u.role.code}#u-{u.id}")
+    today = date.today()
+    try:
+        d1 = max(date.fromisoformat(valid_from), today) if valid_from else today
+    except ValueError:
+        d1 = today
+    try:
+        d2 = date.fromisoformat(valid_to) if valid_to else None
+    except ValueError:
+        d2 = None
+    if d2 and d2 < d1:
+        d2 = None
+    part = source in bsvc.PART_LIKE
+    g = ctx.db.get(PartGroup, _uuid(filter_group_id)) if (part and filter_group_id) else None
+    c = ctx.db.get(PartCatalog, _uuid(filter_catalog_id)) if (part and filter_catalog_id) else None
+    b = PayBonus(user_id=u.id, source=source, calc=calc, rate=r, scope=scope,
+                 filter_section=filter_section if (part and filter_section in bsvc.SECTIONS) else "",
+                 filter_category=filter_category.strip()[:60] if part else "",
+                 filter_group_id=g.id if g and g.branch_id == ctx.branch.id else None,
+                 filter_catalog_id=c.id if c and c.branch_id == ctx.branch.id else None,
+                 filter_source=filter_source if (source == "parts_new" and filter_source in bsvc.PART_SOURCES) else "",
+                 valid_from=d1, valid_to=d2, active=True, note=note.strip()[:200])
+    ctx.db.add(b)
+    ctx.db.commit()
+    flash(ctx.request, f"{u.short_name}: доплата добавлена — {bsvc.describe(b, {g.id: g.name} if g else {}, {c.id: c.name} if c else {})}")
+    return _bonus_back(ctx, b)
+
+
+@router.post("/settings/payroll/bonuses/{bonus_id}")
+def bonus_edit(bonus_id: str, ctx: Ctx = Depends(get_ctx), rate: str = Form(...)):
+    """Исправить ставку доплаты. Уже начисленное, но не выданное — пересчитывается (как у строк схемы)."""
+    from ..models import PayBonus, PayrollPayout
+    from ..services import payweek as wsvc
+    from ..web import num
+    _admin_only(ctx)
+    b = ctx.db.get(PayBonus, _uuid(bonus_id))
+    if not b or b.branch_id != ctx.branch.id:
+        raise Forbidden()
+    r = max(_dec(rate), Decimal(0))
+    if b.calc != "unit":
+        r = min(r, Decimal(100))
+    old, b.rate = b.rate, r
+    fixed = 0
+    if old != r:
+        for a in ctx.db.scalars(select(PayrollAccrual).where(PayrollAccrual.pay_bonus_id == b.id,
+                                                             PayrollAccrual.status == "accrued")):
+            wk = wsvc.get_week(ctx.db, ctx.branch.id, wsvc.monday(a.on_date))
+            if wk and ctx.db.scalar(select(PayrollPayout.id).where(PayrollPayout.week_id == wk.id,
+                                                                   PayrollPayout.user_id == a.user_id)):
+                continue
+            new = msvc.money(a.base_amount * r) if b.calc == "unit" else msvc.money(a.base_amount * r / 100)
+            if new != a.amount:
+                a.amount, a.rate = new, r
+                a.note = f"{a.note} · ставка исправлена: было {num(old)}"[:300]
+                fixed += 1
+    ctx.db.commit()
+    flash(ctx.request, f"Доплата: было {num(old)}, стало {num(r)}" + (f". Пересчитано начислений: {fixed}" if fixed else ""))
+    return _bonus_back(ctx, b)
+
+
+@router.post("/settings/payroll/bonuses/{bonus_id}/toggle")
+def bonus_toggle(bonus_id: str, ctx: Ctx = Depends(get_ctx)):
+    """Выключить / включить доплату. Уже начисленное остаётся."""
+    from ..models import PayBonus
+    _admin_only(ctx)
+    b = ctx.db.get(PayBonus, _uuid(bonus_id))
+    if not b or b.branch_id != ctx.branch.id:
+        raise Forbidden()
+    b.active = not b.active
+    if b.active and b.valid_from < date.today():
+        b.valid_from = date.today()   # включили снова — действует с сегодня (задним числом не начисляем)
+    ctx.db.commit()
+    flash(ctx.request, "Доплата включена" if b.active else "Доплата выключена — уже начисленное остаётся")
+    return _bonus_back(ctx, b)
+
+
+@router.post("/settings/payroll/bonuses/{bonus_id}/delete")
+def bonus_delete(bonus_id: str, ctx: Ctx = Depends(get_ctx)):
+    """Удалить доплату совсем — только если по ней ничего не начисляли (иначе — «Выключить»)."""
+    from ..models import PayBonus
+    _admin_only(ctx)
+    b = ctx.db.get(PayBonus, _uuid(bonus_id))
+    if not b or b.branch_id != ctx.branch.id:
+        raise Forbidden()
+    if ctx.db.scalar(select(PayrollAccrual.id).where(PayrollAccrual.pay_bonus_id == b.id).limit(1)):
+        flash(ctx.request, "По доплате уже начисляли — её можно только выключить", "error")
+        return _bonus_back(ctx, b)
+    back = _bonus_back(ctx, b)
+    ctx.db.delete(b)
+    ctx.db.commit()
+    flash(ctx.request, "Доплата удалена")
+    return back
 
 
 @router.post("/settings/payroll/groups")

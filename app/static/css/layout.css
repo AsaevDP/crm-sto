@@ -1339,6 +1339,16 @@ a.dt-tile:hover { box-shadow: inset 0 0 0 2px var(--accent); }
 .pl-acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .pl-acts form { display: flex; gap: 6px; align-items: center; margin: 0; }
 .pl-edit .mini { width: 80px; }
+/* Основная и доплаты (03.12.2026) */
+.pl-h { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 6px 0 2px; }
+.pl-h2 { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--separator); }
+.pl-bonus { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 10px;
+  padding: 6px 0; border-bottom: 1px solid var(--separator); }
+.pl-b-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 280px; }
+.pl-bonus.pl-off .pl-b-main { opacity: .55; text-decoration: none; }
+.pl-b-sample b { color: var(--text); }
+.bonus-form label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--text-2); min-width: 0; }
+.bonus-form .bf-parts { display: grid; gap: 8px; }
 .pw-list > *, .pw-body > *, .pw-orders > * { min-width: 0; }   /* таблица внутри наряда листается сама, страницу не растягивает */
 .pw-payform { flex-wrap: wrap; }
 .pw-ord { border: 0.5px solid var(--separator); border-radius: 10px; padding: 0 10px; }

@@ -3,7 +3,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Date, ForeignKey, Integer, Numeric, String, Text, Uuid
+from sqlalchemy import Boolean, Date, ForeignKey, Integer, Numeric, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..db import Entity, UTCDateTime
@@ -51,6 +51,28 @@ class PartGroupItem(Entity):
     catalog_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("parts_catalog.id"))
 
 
+class PayBonus(Entity):
+    """Доплата (03.12.2026, брат): мотивационная строка СВЕРХ основной зарплаты — небольшая доля от заработка СТО.
+    Основная (по умолчанию или своя схема) не меняется. Работы: база — доля СТО (сумма работ минус основная зарплата
+    мастера за них); запчасти — прибыль (цена − закупка − основная зарплата запчастиста). Чужие доплаты базу не уменьшают.
+    Начисляется при оплате наряда / продаже; отмена наряда или возврат продажи — доплата отменяется."""
+    __tablename__ = "pay_bonuses"
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"), index=True)
+    source: Mapped[str] = mapped_column(String(20))                 # services/pay_bonus.SOURCES
+    calc: Mapped[str] = mapped_column(String(10), default="profit")  # profit / sum / unit
+    rate: Mapped[Decimal] = mapped_column(Numeric(12, 4))            # % или ₴ за штуку
+    scope: Mapped[str] = mapped_column(String(10), default="all")    # all — всё по СТО / own — только его
+    filter_section: Mapped[str | None] = mapped_column(String(10), default="", nullable=True)
+    filter_category: Mapped[str | None] = mapped_column(String(60), default="", nullable=True)
+    filter_group_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("part_groups.id"), nullable=True)
+    filter_catalog_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("parts_catalog.id"), nullable=True)
+    filter_source: Mapped[str | None] = mapped_column(String(20), default="", nullable=True)   # purchased / from_stock
+    valid_from: Mapped[date] = mapped_column(Date)
+    valid_to: Mapped[date | None] = mapped_column(Date, nullable=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    note: Mapped[str | None] = mapped_column(String(200), default="", nullable=True)   # за что
+
+
 class PayrollAccrual(Entity):
     __tablename__ = "payroll_accruals"
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"), index=True)
@@ -67,6 +89,9 @@ class PayrollAccrual(Entity):
     note: Mapped[str] = mapped_column(String(300), default="")
     # 11.11.2026: удержание за инструмент — строка проверки (за что и в какой проверке)
     tool_line_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True, index=True)
+    # 03.12.2026: доплата (kind="bonus") — какая и с какой продажи разбора / склада
+    pay_bonus_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("pay_bonuses.id"), nullable=True, index=True)
+    used_sale_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("used_sales.id"), nullable=True, index=True)
 
 
 class PayrollPayout(Entity):

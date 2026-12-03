@@ -417,6 +417,15 @@ def populate():
         db.add(UserPayScheme(user_id=users["igor"].id, scheme_id=sch.id, valid_from=date.today()))
         db.add(PaySchemeLine(scheme_id=sch.id, kind="salary", salary_period="day", rate=Decimal("600")))
         db.add(PaySchemeLine(scheme_id=sch.id, kind="percent", base="works", rate=Decimal("25")))
+        # 03.12.2026: доплаты — мотивация сверх основной (пример: Игорю 3 % с его работ, директору доля от всего СТО)
+        from .models import PayBonus
+        d0 = date.today() - timedelta(days=60)
+        db.add(PayBonus(user_id=users["igor"].id, source="works_repair", calc="profit", rate=Decimal("3"), scope="own",
+                        valid_from=d0, note="За хорошую работу"))
+        if users.get("director"):
+            for src, rate in (("works_repair", "5"), ("parts_new", "2"), ("razbor_sale", "1"), ("works_wash", "3")):
+                db.add(PayBonus(user_id=users["director"].id, source=src, calc="profit", rate=Decimal(rate),
+                                scope="all", valid_from=d0, note="Курирует СТО"))
 
         # ---- Инструмент (шаг 6а) ----
         from .models import ToolCheckLine

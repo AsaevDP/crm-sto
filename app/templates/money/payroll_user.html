@@ -54,16 +54,17 @@
 {% endif %}
 <div class="pay-top">
   {# 26.11.2026 (брат): «Из чего сложилось» — по строке, словами (было «Работы нарядов» плашками вперемешку) #}
-  {% set WHY = {"works": "Работы в нарядах", "parts": "Запчасти (процент)", "salary": "Оклад", "other": "Премии и прочее",
-                "deduction": "Удержания (инструмент, табель, штрафы)"} %}
+  {% set WHY = {"works": "Работы в нарядах", "parts": "Запчасти (процент)", "addon": "Доплаты от заработка СТО",
+                "salary": "Оклад", "other": "Премии и прочее", "deduction": "Удержания (инструмент, табель, штрафы)"} %}
   <div class="card compact pay-sum">
     <div class="card-h"><span class="headline">Из чего сложилось</span></div>
-    {% for k in ["works", "parts", "salary", "other", "deduction"] %}{% if s[k] %}
+    {% for k in ["works", "parts", "addon", "salary", "other", "deduction"] %}{% if s[k] %}
     <div class="pay-why {{ 'neg' if s[k] < 0 }}"><span>{{ WHY[k] }}{% if k == "works" %} <span class="caption">· нарядов {{ s.n_orders }}{% if s.hours %} · {{ s.hours|num }} н/ч{% endif %}</span>{% endif %}</span>
       <b class="nowrap">{{ s[k]|money }} ₴</b></div>
     {% endif %}{% endfor %}
     <div class="pay-why total"><span>Заработал</span><b class="nowrap">{{ s.accrued|money }} ₴</b></div>
     <p class="caption" style="margin:8px 0 0">Ставка: {{ lines|join(" · ") or "не задана" }}</p>
+    {% if addon_lines %}<p class="caption" style="margin:4px 0 0">Доплаты: {{ addon_lines|join(" · ") }}</p>{% endif %}
   </div>
   <div class="card compact pay-outs">
       <div class="card-h"><span class="headline">Выплаты за период</span></div>
@@ -97,18 +98,18 @@
   <details class="pay-day">
     <summary class="pay-day-sum">
       <span class="pay-day-d"><b>{{ WD[day.weekday()] }}, {{ day.strftime("%d.%m.%Y") }}</b>
-        <span class="caption">{% if dg.n_wo %}нарядов {{ dg.n_wo }}{% endif %}{% if dg.other %}{{ " · " if dg.n_wo }}без наряда {{ dg.other }}{% endif %}</span></span>
+        <span class="caption">{% if dg.n_wo %}нарядов {{ dg.n_wo }}{% endif %}{% if dg.addon %}{{ " · " if dg.n_wo }}доплат {{ dg.addon }}{% endif %}{% if dg.other %}{{ " · " if dg.n_wo or dg.addon }}без наряда {{ dg.other }}{% endif %}</span></span>
       <b class="nowrap {{ 'neg' if dg.sum < 0 }}">{{ dg.sum|money }} ₴</b>
       <span class="btn btn-sm btn-plain pay-day-open">Открыть</span>
     </summary>
     <div class="pay-day-body">
       {% for g in dg.wos %}{% set o = g.o %}{% set v = vehicles.get(o.vehicle_id) if o else none %}
       <div class="pay-wo">
-        <div class="pay-wo-h"><span>{% if o %}<a href="/orders/{{ o.id }}"><b>{{ o.number[-6:] }}</b></a>{% if v %} · {{ v.make }} {{ v.model }} <span class="nowrap">{{ fmt_plate(v.plate) }}</span>{% endif %}{% else %}<b>Без наряда</b> <span class="caption">оклад, премии, удержания</span>{% endif %}</span>
+        <div class="pay-wo-h"><span>{% if o %}<a href="/orders/{{ o.id }}"><b>{{ o.number[-6:] }}</b></a>{% if v %} · {{ v.make }} {{ v.model }} <span class="nowrap">{{ fmt_plate(v.plate) }}</span>{% endif %}{% elif g.addon %}<b>Доплаты</b> <span class="caption">от заработка СТО</span>{% else %}<b>Без наряда</b> <span class="caption">оклад, премии, удержания</span>{% endif %}</span>
           <b class="nowrap {{ 'neg' if g.sum < 0 }}">{{ g.sum|money }} ₴</b></div>
         {% for a in g.lines %}{% set w = works.get(a.wo_work_id) %}
         <div class="pay-wl">
-          <span>{{ a.note }} <span class="caption">· {{ COLS[column_of(a)]|lower }}{% if a.kind == "percent" %} · {{ a.rate|num }} % от {{ a.base_amount|money }} ₴{% elif a.kind == "per_unit" %} · {{ a.base_amount|num }} шт × {{ a.rate|money }} ₴{% endif %}{% if w and w.hours %} · {{ (w.hours * w.qty)|num }} н/ч{% endif %}</span></span>
+          <span>{{ a.note }} <span class="caption">· {{ COLS[column_of(a)]|lower }}{% if a.kind == "percent" %} · {{ a.rate|num }} % от {{ a.base_amount|money }} ₴{% elif a.kind == "per_unit" or (a.kind == "addon" and calc_of.get(a.pay_bonus_id) == "unit") %} · {{ a.base_amount|num }} шт × {{ a.rate|money }} ₴{% elif a.kind == "addon" %} · {{ a.rate|num }} % {{ "от суммы" if calc_of.get(a.pay_bonus_id) == "sum" else "от прибыли" }} {{ a.base_amount|money }} ₴{% endif %}{% if w and w.hours %} · {{ (w.hours * w.qty)|num }} н/ч{% endif %}</span></span>
           <span class="nowrap {{ 'neg' if a.amount < 0 }}">{{ a.amount|money }} ₴</span>
         </div>
         {% endfor %}

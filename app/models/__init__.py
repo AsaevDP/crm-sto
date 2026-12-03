@@ -5,7 +5,7 @@ from .staff import (  # noqa: F401
     StaffCard, AccessPoint, AttendanceEvent, AttendanceAck, AttendanceDecision, AttendanceLeave,
 )
 from .payroll import (  # noqa: F401
-    PayScheme, PaySchemeLine, UserPayScheme, PartGroup, PartGroupItem,
+    PayScheme, PaySchemeLine, UserPayScheme, PartGroup, PartGroupItem, PayBonus,
     PayrollAccrual, PayrollPayout, PayWeek, PayWeekPerson, PayrollAccess,
 )
 from .orders import (  # noqa: F401
