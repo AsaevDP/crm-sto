@@ -216,11 +216,21 @@ def populate():
             return out
 
         def approve(wo, findings, answers):
+            """С 23.11.2026 клиент согласует РАБОТЫ: менеджер пишет работу по каждой проблеме, звонит — «Да / Нет»
+            по работам, «Согласовал с клиентом» (запчасти в демо добавляются потом, как «после согласования»)."""
+            from .models import WoWork as _W
             as_user("irina")
             for fnd, a in zip(findings, answers):
                 fnd.approval = a
+                osvc.work_for_finding(db, wo, fnd, True)
+            for fnd, a in zip(findings, answers):
+                w = db.scalar(select(_W).where(_W.work_order_id == wo.id, _W.finding_id == fnd.id))
+                if w:
+                    w.approval = "yes" if a == "yes" else "no"
             db.flush()
-            osvc.finish_approval(db, wo)
+            err = osvc.finish_approval(db, wo, no_parts=True)
+            if err:
+                raise RuntimeError(f"Демо: не согласован наряд {wo.number}: {err}")
             db.flush()
 
         def add_part(wo, name, qty=1, markup=40, order=False, new=None):
