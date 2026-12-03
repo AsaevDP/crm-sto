@@ -91,6 +91,19 @@ SECTIONS: dict[str, dict] = {
         "check": "записи клиентов, таймеры работ мастеров, переписка по нарядам, передачи и доступы",
         "note": "Восстанавливать после «Архива клиентов» (записи и таймеры привязаны к клиентам и нарядам).",
     },
+    # 03.12.2026 (брат): вся бухгалтерия в одном Excel — по месяцам (выручка, закупки, зарплата, расходы, прибыль),
+    # оплаты, продажи разбора, закупки, зарплата по людям, кассы, расходы. Своя таблица — только «Расходы СТО»;
+    # остальное лежит в других архивах (восстанавливается оттуда), здесь — копия «для глаз», открыть без CRM.
+    # always — Excel переписывается каждый раз (цифры берутся и из других разделов).
+    "books": {
+        "title": "Бухгалтерия", "folder": "Бухгалтерия",
+        "tables": ["expenses"],
+        "summary": "books_summary",
+        "always": True,
+        "check": "расходы СТО поле в поле; в Excel — итоги по месяцам, как в «Кабинете»",
+        "note": "Из этого архива восстанавливаются расходы СТО. Оплаты — из «Архива клиентов», зарплата и кассы — "
+                "из «Люди и деньги», закупки — из «Склада», продажи — из «Разбора»: в Excel они для просмотра.",
+    },
 }
 # Чего нет ни в одном архиве — и почему (карта данных: новая таблица без строки здесь или в разделе — тест упадёт)
 NOT_ARCHIVED = {"permissions": "справочник прав — берётся из самой программы"}
@@ -163,6 +176,8 @@ HEAD = {
     "pay_mode": "Как платим",
     "pay_bonus_id": "Доплата", "used_sale_id": "Продажа", "calc": "От чего", "scope": "Чьё",
     "filter_section": "Раздел склада", "filter_category": "Категория",
+    "spent_on": "Когда потратили", "from_desk": "Из кассы", "removed_at": "Убран — когда", "removed_by": "Убрал",
+    "removed_reason": "Почему убран", "out_cash": "Расходы из кассы",
     "price_car": "Легковая", "price_suv": "Кроссовер", "price_bus": "Бус", "minutes": "Минут", "city": "Город",
 }
 VALUES = {
@@ -186,6 +201,8 @@ VALUES = {
              "late": "опоздание", "absent": "неявка", "no_out": "не отметил уход", "early": "ранний уход",
              "over": "задержался", "gate": "проходная", "login": "вход в CRM", "addon": "доплата"},
     "calc": {"profit": "от прибыли", "sum": "от суммы", "unit": "за штуку"},
+    "method": {"cash": "наличные", "card": "карта / безнал", "terminal": "терминал", "transfer": "перевод со счёта"},
+    "from_desk": {"sto": "касса СТО", "razbor": "касса разбора"},
     "scope": {"all": "всё по СТО", "own": "только его"},
     "desk": {"sto": "касса СТО", "razbor": "касса разбора"},
     "pay_mode": {"": "процент + оклад", "percent": "только процент", "salary": "только оклад"},
@@ -280,7 +297,8 @@ def export_section(db: Session, branch_id, key: str, force: bool = False) -> dic
     text = json.dumps(data, ensure_ascii=False, default=str)
     js = base / JSON_NAME
     xl = base / f"{SECTIONS[key]['folder']}.xlsx"
-    changed = force or not js.exists() or not xl.exists() or js.read_text(encoding="utf-8") != text
+    changed = (force or SECTIONS[key].get("always") or not js.exists() or not xl.exists()
+               or js.read_text(encoding="utf-8") != text)
     base.mkdir(parents=True, exist_ok=True)
     if changed:
         tmp = base / (JSON_NAME + ".tmp")
@@ -539,7 +557,7 @@ def people_summary(db: Session, branch_id, data: dict, labels: dict):
     SHORT = {"": "", "pending": "ждёт решения директора", "ok": "списано на СТО", "charge": "удержано с кассира"}
     cash = []
     for h in sorted(T.get("cash_handovers", []), key=lambda r: r.get("closed_at") or "", reverse=True):
-        expect = D(h.get("opening")) + D(h.get("in_cash"))
+        expect = D(h.get("opening")) + D(h.get("in_cash")) - D(h.get("out_cash"))
         diff = D(h.get("fact_cash")) - expect
         cash.append([DESK.get(h.get("desk"), h.get("desk") or ""), _cell(Base.metadata.tables["cash_handovers"].c.opened_at,
                      h.get("opened_at"), labels), _cell(Base.metadata.tables["cash_handovers"].c.closed_at, h.get("closed_at"), labels),
@@ -556,6 +574,133 @@ def people_summary(db: Session, branch_id, data: dict, labels: dict):
             ("Кассы", ["Касса", "Смена с", "Сдана", "Кассир", "Размен, ₴", "Наличные за смену, ₴", "Терминал, ₴",
                        "Факт наличных, ₴", "Факт терминал, ₴", "Разница наличных, ₴", "Оставил на размен, ₴", "Статус",
                        "Принял", "Недостача", "Причина"], cash)]
+
+
+def books_summary(db: Session, branch_id, data: dict, labels: dict):
+    """03.12.2026 (брат): вся бухгалтерия для глаз — «По месяцам» (как «Кабинет»), «Оплаты», «Продажи разбора»,
+    «Закупки», «Зарплата по месяцам», «Кассы», «Расходы». Цифры — из базы (все разделы), не только из этого архива."""
+    from sqlalchemy import func as F
+    from ..models import (CashHandover, Client, Expense, Payment, PayrollAccrual, PayrollPayout, PartCatalog, Purchase,
+                          PurchaseLine, StockItem, Supplier, UsedSale, User, WorkOrder)
+    from ..models.money import PAY_METHODS, PAY_PURPOSES
+    from . import expenses as esvc
+    from . import reports as rsvc
+    from .attendance import local_tz
+    tz = local_tz()
+    f = lambda v: float(Decimal(str(v or 0)))   # noqa: E731
+
+    def loc(dt, fmt="%d.%m.%Y %H:%M"):
+        if not dt:
+            return ""
+        from datetime import timezone as _tz
+        return (dt if dt.tzinfo else dt.replace(tzinfo=_tz.utc)).astimezone(tz).strftime(fmt)
+
+    people = {u.id: u.full_name for u in db.scalars(select(User).where(User.branch_id == branch_id))}
+    # --- По месяцам: с первого месяца, где были деньги, по текущий ---
+    firsts = [db.scalar(select(F.min(Payment.created_at)).where(Payment.branch_id == branch_id)),
+              db.scalar(select(F.min(UsedSale.sold_at)).where(UsedSale.branch_id == branch_id, UsedSale.status == "sold")),
+              db.scalar(select(F.min(Expense.spent_on)).where(Expense.branch_id == branch_id)),
+              db.scalar(select(F.min(Purchase.created_at)).where(Purchase.branch_id == branch_id))]
+    pa = db.scalar(select(F.min(PayrollAccrual.on_date)).where(PayrollAccrual.branch_id == branch_id))
+    days = [x.date() if isinstance(x, datetime) else x for x in firsts if x] + ([pa] if pa else [])
+    today = date.today()
+    y, m = (min(days).year, min(days).month) if days else (today.year, today.month)
+    months = []
+    while (y, m) <= (today.year, today.month) and len(months) < 120:
+        months.append((y, m))
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    by_month = []
+    for y, m in reversed(months):
+        d1, d2 = date(y, m, 1), rsvc._month_end(y, m)
+        d = rsvc.directions(db, branch_id, d1, d2)
+        mo = rsvc.money_for(db, branch_id, d1, d2)
+        S, R, A = d["sto"], d["razbor"], d["all"]
+        by_month.append([f"{rsvc.MONTHS_FULL[m - 1].capitalize()} {y}", f(mo.revenue), f(S["revenue"]), f(R["revenue"]),
+                         S["n_orders"], f(S["parts_cost"] + S["side_cost"]), f(mo.purchases), f(S["payroll"] + R["payroll"]),
+                         f(mo.payroll_paid), f(S["losses"]), f(R["invested"]), f(A["expenses"]), f(S["profit"]),
+                         f(R["profit"]), f(A["profit"])])
+    # --- Оплаты нарядов и возвраты ---
+    pays = db.scalars(select(Payment).where(Payment.branch_id == branch_id).order_by(Payment.created_at.desc())).all()
+    wos = {w.id: w for w in db.scalars(select(WorkOrder).where(WorkOrder.branch_id == branch_id))}
+    cls = {c.id: c.full_name for c in db.scalars(select(Client).where(Client.branch_id == branch_id))}
+    pay_rows = [[loc(p.created_at), wos[p.work_order_id].number if p.work_order_id in wos else "",
+                 cls.get(wos[p.work_order_id].client_id, "") if p.work_order_id in wos else "",
+                 PAY_PURPOSES.get(p.purpose, p.purpose), PAY_METHODS.get(p.method, p.method), f(p.amount),
+                 people.get(p.created_by, ""), p.receipt_no or "", p.comment or ""] for p in pays]
+    # --- Продажи разбора (и новые запчасти на сторону) ---
+    sales = db.scalars(select(UsedSale).where(UsedSale.branch_id == branch_id, UsedSale.status.in_(("sold", "returned")))
+                       .order_by(UsedSale.sold_at.desc())).all()
+    items = {i.id: i for i in db.scalars(select(StockItem).where(StockItem.id.in_({s.stock_item_id for s in sales})))} if sales else {}
+    cats = {c.id: c for c in db.scalars(select(PartCatalog).where(PartCatalog.id.in_({i.catalog_id for i in items.values()})))} if items else {}
+    sale_rows = []
+    for s in sales:
+        i = items.get(s.stock_item_id)
+        c = cats.get(i.catalog_id) if i else None
+        new = bool(s.site_new_id) or bool(c and c.kind != "used")
+        sale_rows.append([loc(s.sold_at), (i.code + " ") if i and i.code else "", c.name if c else "",
+                          "новая (выручка СТО)" if new else "б/у (разбор)", f(s.qty), f(s.price),
+                          VALUES["pay_method"].get(s.pay_method or "", s.pay_method or ""), s.buyer_name or "",
+                          "возврат" if s.status == "returned" else "продано", people.get(s.created_by, "")])
+    # --- Закупки у поставщиков ---
+    sups = {x.id: x.name for x in db.scalars(select(Supplier))}
+    purch = db.scalars(select(Purchase).where(Purchase.branch_id == branch_id, Purchase.status != "draft")
+                       .order_by(Purchase.created_at.desc())).all()
+    sums = dict(db.execute(select(PurchaseLine.purchase_id, F.sum(PurchaseLine.price * PurchaseLine.qty))
+                           .group_by(PurchaseLine.purchase_id)).all())
+    pur_rows = [[p.ordered_on.strftime("%d.%m.%Y") if p.ordered_on else loc(p.created_at, "%d.%m.%Y"),
+                 sups.get(p.supplier_id, ""), p.supplier_invoice or "", wos[p.work_order_id].number if p.work_order_id in wos else "",
+                 f(sums.get(p.id)), VALUES["status"].get(p.status, p.status), people.get(p.created_by, "")] for p in purch]
+    # --- Зарплата по месяцам и людям ---
+    pm: dict = {}
+    for a in db.scalars(select(PayrollAccrual).where(PayrollAccrual.branch_id == branch_id,
+                                                     PayrollAccrual.status != "cancelled")):
+        r = pm.setdefault((a.on_date.year, a.on_date.month, a.user_id), [Decimal(0)] * 4)
+        amt = Decimal(a.amount or 0)
+        if a.kind == "deduction" or amt < 0:
+            r[2] += abs(amt)
+        elif a.kind == "addon":
+            r[1] += amt
+        else:
+            r[0] += amt
+    for p in db.scalars(select(PayrollPayout).where(PayrollPayout.branch_id == branch_id, PayrollPayout.paid_on.is_not(None))):
+        r = pm.setdefault((p.paid_on.year, p.paid_on.month, p.user_id), [Decimal(0)] * 4)
+        r[3] += Decimal(p.amount or 0)
+    pay_people = [[f"{rsvc.MONTHS_FULL[mm - 1].capitalize()} {yy}", people.get(uid, ""), f(v[0]), f(v[1]), f(v[2]),
+                   f(v[0] + v[1] - v[2]), f(v[3])]
+                  for (yy, mm, uid), v in sorted(pm.items(), key=lambda x: (x[0][0], x[0][1], people.get(x[0][2], "")),
+                                                 reverse=True)]
+    # --- Кассы ---
+    DESK = {"sto": "Касса СТО", "razbor": "Касса разбора"}
+    cash = []
+    for h in db.scalars(select(CashHandover).where(CashHandover.branch_id == branch_id).order_by(CashHandover.closed_at.desc())):
+        cash.append([DESK.get(h.desk, h.desk), loc(h.opened_at), loc(h.closed_at), people.get(h.created_by, ""),
+                     f(h.opening), f(h.in_cash), f(h.out_cash), f(h.exp_cash), f(h.fact_cash), f(h.in_terminal),
+                     f(h.fact_terminal), f(h.diff), f(h.float_left),
+                     "принята" if h.status == "accepted" else "ждёт приёма", people.get(h.accepted_by, ""), h.reason or ""])
+    # --- Расходы ---
+    exp_rows = []
+    for e in db.scalars(select(Expense).where(Expense.branch_id == branch_id).order_by(Expense.spent_on.desc())):
+        exp_rows.append([loc(e.spent_on, "%d.%m.%Y"), esvc.CATEGORIES.get(e.category, e.category), e.title or "",
+                         esvc.DIRECTIONS.get(e.direction, e.direction), esvc.METHODS.get(e.method, e.method),
+                         esvc.DESKS.get(e.from_desk or "", ""), f(e.amount), people.get(e.created_by, ""), e.note or "",
+                         "убран: " + (e.removed_reason or "") if e.removed_at else "", "есть" if e.photo else ""])
+    return [
+        ("По месяцам", ["Месяц", "Пришло денег (обе кассы), ₴", "Выручка СТО, ₴", "Выручка разбора, ₴", "Нарядов оплачено",
+                        "Себестоимость запчастей, ₴", "Закупки у поставщиков, ₴", "Зарплата начислена, ₴",
+                        "Зарплата выдана, ₴", "Списания, ₴", "Вложено в машины разбора, ₴", "Расходы СТО, ₴",
+                        "Прибыль СТО, ₴", "Прибыль разбора, ₴", "Прибыль всего, ₴"], by_month),
+        ("Оплаты", ["Когда", "Наряд", "Клиент", "Назначение", "Способ", "Сумма, ₴", "Принял", "Чек", "Комментарий"], pay_rows),
+        ("Продажи разбора", ["Когда", "Код", "Деталь", "Что", "Кол-во", "Сумма, ₴", "Оплата", "Покупатель", "Статус",
+                             "Оформил"], sale_rows),
+        ("Закупки", ["Заказано", "Поставщик", "Накладная", "Наряд", "Сумма, ₴", "Статус", "Заказал"], pur_rows),
+        ("Зарплата по месяцам", ["Месяц", "Сотрудник", "Начислено, ₴", "Доплаты, ₴", "Удержано, ₴", "Итого, ₴",
+                                 "Выдано, ₴"], pay_people),
+        ("Кассы", ["Касса", "Смена с", "Сдана", "Кассир", "Размен, ₴", "Наличные за смену, ₴", "Расходы из кассы, ₴",
+                   "Наличных должно быть, ₴", "Факт наличных, ₴", "Терминал, ₴", "Факт терминал, ₴", "Разница, ₴",
+                   "Оставил на размен, ₴", "Статус", "Принял", "Причина"], cash),
+        ("Расходы", ["Когда", "Категория", "На что", "Чей", "Как платили", "Из кассы", "Сумма, ₴", "Записал",
+                     "Комментарий", "Убран", "Фото чека"], exp_rows),
+    ]
 
 
 SETTING_NAMES = {
@@ -1079,7 +1224,7 @@ def restore_photos(doc: dict, base: Path) -> int:
 
 
 # Порядок восстановления (и показа): настройки → люди → склад → разбор → инструмент (клиенты и журнал — свои экраны)
-RESTORE_ORDER = ["settings", "people", "stock", "razbor", "tools", "work"]
+RESTORE_ORDER = ["settings", "people", "stock", "razbor", "tools", "work", "books"]
 
 
 def status(db: Session, branch_id) -> list[dict]:

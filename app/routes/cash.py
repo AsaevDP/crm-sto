@@ -9,6 +9,7 @@ from sqlalchemy import select
 from ..models import CashHandover, User
 from ..models.money import PAY_METHODS
 from ..services import cashbox as svc
+from ..services import expenses as esvc
 from ..web import Ctx, Forbidden, flash, get_ctx
 
 router = APIRouter()
@@ -73,7 +74,8 @@ def cash_page(ctx: Ctx = Depends(get_ctx), v: str = ""):
             hs = [h for h in hs if h.desk in desks]
     people = {u.id: u for u in db.scalars(select(User).where(User.branch_id == bid))}
     return ctx.render("money/cash.html", title="Касса", v=v, tiles=tiles, cur=cur.get(v), hs=hs, people=people,
-                      DESKS=svc.DESKS, PAY_METHODS=PAY_METHODS, can_hand=(v in svc.DESKS and ctx.can(svc.DESK_PERM.get(v, "-"))),
+                      DESKS=svc.DESKS, PAY_METHODS=PAY_METHODS, EXP_CATS=esvc.CATEGORIES,
+                      can_hand=(v in svc.DESKS and ctx.can(svc.DESK_PERM.get(v, "-"))),
                       od=(v in svc.DESKS and svc.overdue(db, bid, v, cur[v])) if v in cur else False)
 
 

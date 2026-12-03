@@ -17,6 +17,7 @@
   <div>Выручка СТО<b>{{ S.revenue|money }} ₴</b></div><div>Нарядов оплачено<b>{{ m.orders_paid }}</b></div>
   <div>Средний чек<b>{{ m.avg_check|money }} ₴</b></div><div>Принято / выдано<b>{{ m.orders_created }} / {{ m.orders_closed }}</b></div>
   {% if fin %}<div>Себестоимость запчастей<b>{{ (S.parts_cost + S.side_cost + S.used_in)|money }} ₴</b></div><div>Зарплата СТО<b>{{ S.payroll|money }} ₴</b></div>
+  <div>Расходы СТО<b>{{ S.expenses|money }} ₴</b></div>
   <div>Прибыль СТО<b>{{ S.profit|money }} ₴</b></div>{% endif %}
 </div>
 {{ month_table("sto", "СТО") }}
@@ -47,6 +48,7 @@
 <table><thead><tr><th></th><th class="num">СТО</th><th class="num">Разбор</th><th class="num">Всего</th></tr></thead>
   <tr><td>Выручка</td><td class="num">{{ S.revenue|money }}</td><td class="num">{{ R.revenue|money }}</td><td class="num">{{ A.revenue|money }}</td></tr>
   {% if fin %}<tr><td>Зарплата</td><td class="num">{{ S.payroll|money }}</td><td class="num">{{ R.payroll|money }}</td><td class="num">{{ A.payroll|money }}</td></tr>
+  <tr><td>Расходы СТО</td><td class="num">{{ S.expenses|money }}</td><td class="num">{{ R.expenses|money }}</td><td class="num">{{ A.expenses|money }}</td></tr>
   <tr class="total"><td>Прибыль</td><td class="num">{{ S.profit|money }}</td><td class="num">{{ R.profit|money }}</td><td class="num">{{ A.profit|money }}</td></tr>{% endif %}
 </table>
 {% if fin %}

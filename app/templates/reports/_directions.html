@@ -18,6 +18,8 @@
       <tr><td>Вложено в машины разбора</td><td class="num">—</td><td class="num">{{ neg(R.invested) }}</td><td class="num">{{ neg(R.invested) }}</td></tr>
       <tr><td>Зарплата сотрудников направления</td><td class="num">{{ neg(S.payroll) }}</td><td class="num">{{ neg(R.payroll) }}</td><td class="num">{{ neg(A.payroll) }}</td></tr>
       <tr><td>Списания (утверждённые)</td><td class="num">{{ neg(S.losses) }}</td><td class="num caption">{{ R.losses|money(0) }} по цене продажи</td><td class="num">{{ neg(S.losses) }}</td></tr>
+      <tr><td>Расходы СТО (аренда, коммуналка, налоги…) <a class="caption" href="/expenses?p=custom&f={{ p.d1 }}&t={{ p.d2 }}">открыть</a></td>
+        <td class="num">{{ neg(S.expenses) }}</td><td class="num">{{ neg(R.expenses) }}</td><td class="num">{{ neg(A.expenses) }}</td></tr>
       <tr class="cab-dirs-sum"><td><b>Прибыль</b></td>
         <td class="num {{ 'neg' if S.profit < 0 }}"><b>{{ S.profit|money(0) }}</b></td>
         <td class="num {{ 'neg' if R.profit < 0 }}"><b>{{ R.profit|money(0) }}</b></td>

@@ -18,6 +18,7 @@
   <div class="cash-sums">
     <div><span class="caption">Размен с прошлой смены</span><b>{{ cur.opening|money }} ₴</b></div>
     <div><span class="caption">Наличные за смену</span><b>{{ s.cash|money }} ₴</b></div>
+    {% if cur.out_cash %}<div><span class="caption">Расходы из кассы</span><b class="neg">−{{ cur.out_cash|money }} ₴</b></div>{% endif %}
     <div class="cash-main"><span class="caption">Наличных должно быть</span><b>{{ cur.exp_cash|money }} ₴</b></div>
     <div><span class="caption">Терминал</span><b>{{ s.terminal|money }} ₴</b></div>
     <div><span class="caption">Безнал (перевод, наложка)</span><b>{{ s.card|money }} ₴</b></div>
@@ -46,6 +47,10 @@
     <div class="kv"><span>{{ r.at.astimezone().strftime("%d.%m %H:%M") }} · <a href="{{ r.url }}">{{ r.what }}</a> · {{ PAY_METHODS.get(r.method, r.method) }}</span>
       <b class="nowrap">{{ r.amount|money }} ₴</b></div>
     {% else %}<p class="footnote" style="margin:6px 0 0">За эту смену денег не было.</p>{% endfor %}
+    {% for e in cur.spent|reverse %}
+    <div class="kv"><span>{{ e.spent_on.astimezone().strftime("%d.%m %H:%M") }} · <a href="/expenses#e-{{ e.id }}">Расход: {{ e.title or EXP_CATS.get(e.category, "") }}</a> · наличные из кассы</span>
+      <b class="nowrap neg">−{{ e.amount|money }} ₴</b></div>
+    {% endfor %}
   </div>
 </section>
 {% endif %}
@@ -61,7 +66,7 @@
     <div class="cash-diff {{ 'neg' if h.diff < 0 else 'pos' if h.diff > 0 }}">{% if h.diff %}{{ "недостача" if h.diff < 0 else "излишек" }} {{ h.diff|money }} ₴{% else %}без разницы{% endif %}</div>
   </div>
   <div class="cash-sums sm">
-    <div><span class="caption">Наличных должно</span><b>{{ h.exp_cash|money }}</b></div>
+    <div><span class="caption">Наличных должно</span><b>{{ h.exp_cash|money }}</b>{% if h.out_cash %}<span class="caption">в т. ч. расходы −{{ h.out_cash|money }}</span>{% endif %}</div>
     <div><span class="caption">Наличных по факту</span><b>{{ h.fact_cash|money }}</b></div>
     <div><span class="caption">Терминал / по чеку</span><b>{{ h.in_terminal|money }} / {{ h.fact_terminal|money }}</b></div>
     <div><span class="caption">Безнал</span><b>{{ h.in_card|money }}</b></div>

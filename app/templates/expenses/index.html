@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% from "_period.html" import period_bar %}
+{% from "_tiles.html" import tiles as tiles_m with context %}
+{# Расходы СТО (03.12.2026, брат): аренда, коммуналка, налоги, хозтовары — всё, что не закупка запчастей и не зарплата.
+   «＋ Добавить расход», у каждого «Повторить» и «Убрать» (с причиной; убранное — в «Убранных», можно «Вернуть»).
+   Входит в прибыль «Кабинета» и в архив «Бухгалтерия». Наличными из кассы — касса при сдаче ждёт на эту сумму меньше. #}
+{% block content %}
+<header class="page-head">
+  <div><a class="back" href="/money">{{ icon("back") }}Деньги</a>
+    <h1 class="large-title">Расходы СТО</h1>
+    <p class="footnote" style="margin:0">Аренда, коммуналка, налоги, хозтовары — всё, что не закупка запчастей и не зарплата.
+      Попадает в прибыль в «Кабинете» и в архив «Бухгалтерия».</p></div>
+  <div class="ov-actions">{{ period_bar(bar) }}</div>
+</header>
+
+<details class="card compact exp-new" id="new" {{ 'open' if open_new }}>
+  <summary class="btn exp-add-btn" id="btn-exp-add">＋ Добавить расход</summary>
+  <form class="form dense one-shot exp-form" method="post" action="/expenses" enctype="multipart/form-data">
+    <input type="hidden" name="back" value="{{ back }}">
+    <div class="form-row three">
+      <label>Сумма, ₴<input class="field num" name="amount" inputmode="decimal" placeholder="например 12000" required autocomplete="off"></label>
+      <label>Когда<input class="field" type="date" name="spent_on" value="{{ today }}" max="{{ today }}"></label>
+      <label>Категория<select class="field" name="category">{% for k, v in CATS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+    </div>
+    <div class="form-row">
+      <label>На что<input class="field" name="title" maxlength="200" placeholder="например «Аренда за декабрь», «Свет за ноябрь»"></label>
+      <label>Чей расход<select class="field" name="direction">{% for k, v in DIRS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+    </div>
+    <div class="form-row">
+      <label>Как платили<select class="field" name="method">{% for k, v in METHODS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+      <label class="exp-desk">Наличные взяли<select class="field" name="from_desk">
+        <option value="">не из кассы (свои / из сейфа)</option>
+        <option value="sto">из кассы СТО</option><option value="razbor">из кассы разбора</option></select></label>
+      <label>Фото чека (по желанию)<input class="field" type="file" name="photo" accept="image/*"></label>
+    </div>
+    <input class="field" name="note" maxlength="300" placeholder="Комментарий (по желанию)">
+    <p class="hint exp-desk-hint" style="margin:0">Из кассы — только сегодняшним числом: кассир при сдаче кассы увидит, что наличных должно быть на эту сумму меньше.</p>
+    <button class="btn">Записать расход</button>
+  </form>
+</details>
+
+{{ tiles_m(tiles, "exp-tiles", base="/expenses?" ~ per.qs) }}
+
+<section class="card compact exp-list">
+  <div class="card-h"><span class="headline">{% if keep.v %}Убранные{% elif keep.c %}{{ CATS[keep.c] }}{% else %}Все расходы{% endif %} · {{ per.label }}</span>
+    <b class="nowrap">{{ shown_sum|money }} ₴</b></div>
+  {% for e in rows %}{% set who = people.get(e.created_by) %}
+  <div class="exp-row {{ 'exp-off' if e.removed_at }}" id="e-{{ e.id }}">
+    <span class="exp-day caption nowrap">{{ e.spent_on.astimezone().strftime("%d.%m.%Y") }}</span>
+    <div class="exp-main">
+      <b>{{ e.title or CATS.get(e.category, e.category) }}</b>
+      <span class="caption">{{ CATS.get(e.category, e.category) }} · {{ DIRS.get(e.direction, "") }} · {{ METHODS.get(e.method, e.method) }}{% if e.from_desk %} · {{ DESKS[e.from_desk] }}{% endif %}
+        · записал {{ who.short_name if who else "—" }}{% if e.note %} · {{ e.note }}{% endif %}
+        {% if e.photo %} · <a href="/expenses/files/{{ e.photo.split('/')[-1] }}" target="_blank">📷 чек</a>{% endif %}</span>
+      {% if e.removed_at %}{% set rm = people.get(e.removed_by) %}<span class="caption exp-rm">Убрал {{ rm.short_name if rm else "" }} {{ e.removed_at.astimezone().strftime("%d.%m %H:%M") }} · «{{ e.removed_reason }}»</span>{% endif %}
+    </div>
+    <b class="exp-sum nowrap">{{ e.amount|money }} ₴</b>
+    <span class="exp-acts">
+      {% if e.removed_at %}
+        {% if not e.from_desk %}<form method="post" action="/expenses/{{ e.id }}/restore"><input type="hidden" name="back" value="{{ back }}"><button class="btn btn-plain btn-sm">Вернуть</button></form>{% endif %}
+      {% else %}
+        <form method="post" action="/expenses/{{ e.id }}/repeat"><input type="hidden" name="back" value="{{ back }}"><button class="btn btn-plain btn-sm" title="Тот же расход сегодняшним числом">Повторить</button></form>
+        {% if e.id in locked %}<span class="caption" title="Касса за эту смену уже сдана">касса сдана</span>
+        {% else %}
+        <details class="exp-rm-d"><summary class="btn btn-plain btn-sm" style="color:var(--red)">Убрать</summary>
+          <form method="post" action="/expenses/{{ e.id }}/remove" class="exp-rm-f"><input type="hidden" name="back" value="{{ back }}">
+            <input class="field" name="reason" maxlength="300" placeholder="Почему убираете" required>
+            <button class="btn btn-sm btn-gray">Убрать</button></form></details>
+        {% endif %}
+      {% endif %}
+    </span>
+  </div>
+  {% else %}
+  <p class="footnote" style="margin:0">{% if keep.v %}Убранных расходов за этот период нет.{% else %}Расходов за этот период нет — нажмите «＋ Добавить расход».{% endif %}</p>
+  {% endfor %}
+</section>
+<script>
+// «Наличные взяли» — только когда платили наличными
+document.querySelectorAll('.exp-form').forEach(f => {
+  const sync = () => { const cash = f.method.value === 'cash';
+    f.querySelector('.exp-desk').hidden = !cash; f.querySelector('.exp-desk-hint').hidden = !cash;
+    if (!cash) f.from_desk.value = ''; };
+  f.method.addEventListener('change', sync); sync();
+});
+</script>
+{% endblock %}

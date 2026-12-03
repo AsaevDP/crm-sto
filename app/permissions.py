@@ -76,6 +76,8 @@ PERMISSIONS = [
     ("cash.accept", "Принимать кассу у кассира", "Деньги"),
     ("cash.decide", "Недостача в кассе: списать или удержать с кассира", "Деньги"),
     ("money.accept", "Принимать оплату и оформлять возврат клиенту", "Деньги"),
+    # 03.12.2026 (брат): расходы СТО — аренда, коммуналка, налоги… (добавлять, убирать, видеть список)
+    ("expenses.manage", "Расходы СТО: добавлять и убирать (аренда, коммуналка, налоги…)", "Деньги"),
     # «Закрывать наряд с долгом» убрано 11.11.2026: в долг не работаем, машина выдаётся только после полной оплаты
     ("prices.view_purchase", "Видеть закупочные цены", "Деньги"),
     ("prices.view_sale", "Видеть цены продажи", "Деньги"),
@@ -170,18 +172,18 @@ DEFAULT_ROLES = {
         "tools.view", "audit.view", "staff.dismiss", "orders.grant_access",
         "payroll.advance", "payroll.approve", "payroll.grant",
         "wash.view", "wash.buy", "wash.prices", "razbor.price", "purchases.all", "stock.keep", "site.orders",
-        "stock.loss", "cash.accept", "cash.decide", *_OWN]),
+        "stock.loss", "cash.accept", "cash.decide", "expenses.manage", *_OWN]),
     # Заместитель: операционные отчёты и загрузка, без прибыли/себестоимости; может записывать и согласовывать
     "deputy": ("Заместитель директора", "yellow", [
         "dashboard.view", "reports.view", "orders.view_all", "orders.approve", "parts.offer", "orders.assign", "clients.view",
         "schedule.view", "schedule.manage", "schedule.queue", "purchases.view", "stock.view", "razbor.view", "money.view",
         "prices.view_sale", "attendance.view_all", "attendance.edit", "attendance.alerts", "attendance.decide", "tools.view", "orders.grant_access", "payroll.advance", "wash.view", "wash.buy", "wash.prices", "razbor.price",
         "payroll.approve",   # 20.11.2026: утверждать — когда директор дал доступ к «Зарплате сотрудников» (на срок)
-        "purchases.all", "stock.keep", "site.orders", "stock.loss", "cash.accept", "cash.decide", *_OWN]),
+        "purchases.all", "stock.keep", "site.orders", "stock.loss", "cash.accept", "cash.decide", "expenses.manage", *_OWN]),
     # Бухгалтер (11.11.2026): в выходные проверяет неделю и выдаёт зарплату. Суммы править — только с разрешения админа
     "accountant": ("Бухгалтер", "teal", [
         "reports.view", "money.view", "attendance.view_all", "attendance.edit", "attendance.alerts", "payroll.view_all", "payroll.check", "payroll.pay",
-        "orders.view_all", "cash.accept", *_OWN]),
+        "orders.view_all", "cash.accept", "expenses.manage", *_OWN]),
     "admin": ("Админ", "graphite", ALL_CODES),
 }
 ADMIN_ROLE = "admin"
@@ -227,6 +229,8 @@ MENU = [
     ("/money", "Деньги", "money", ["money.view"]),
     # 28.11.2026 (брат): две кассы (СТО и разбор) и сдача кассы
     ("/cash", "Касса", "money", ["cash.sto", "cash.razbor", "cash.accept", "cash.decide"]),
+    # 03.12.2026 (брат): расходы СТО — аренда, коммуналка, налоги… (директор, зам, бухгалтер, админ)
+    ("/expenses", "Расходы СТО", "money", ["expenses.manage"]),
     ("/timesheet", "Табель", "clock", ["attendance.view_all", "attendance.view_own"]),
     # 20.11.2026 (брат): два пункта — «Моя зарплата» (у каждого, кто получает зарплату) и «Зарплата сотрудников»
     # (бухгалтер; директор — по галочке админа; зам — по доступу от директора на срок; без доступа — экран «как открыть»)

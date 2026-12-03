@@ -437,6 +437,16 @@ def populate():
                 db.add(PayBonus(user_id=users["director"].id, source=src, calc="profit", rate=Decimal(rate),
                                 scope="all", valid_from=d0, note="Курирует СТО"))
 
+        # 03.12.2026: расходы СТО — аренда, коммуналка, интернет, хозтовары (идут в прибыль «Кабинета»)
+        from .services import expenses as esvc
+        for days_ago, amt, cat, title, dir_, meth in ((2, "25000", "rent", "Аренда бокса за месяц", "sto", "transfer"),
+                                                      (5, "6400", "utilities", "Свет и вода", "sto", "transfer"),
+                                                      (7, "450", "internet", "Интернет", "sto", "card"),
+                                                      (1, "1200", "household", "Перчатки, ветошь, мыло", "sto", "cash"),
+                                                      (3, "3000", "rent", "Аренда площадки разбора", "razbor", "transfer")):
+            esvc.add(db, spent_on=date.today() - timedelta(days=days_ago), amount=amt, category=cat, title=title,
+                     direction=dir_, method=meth)
+
         # ---- Инструмент (шаг 6а) ----
         from .models import ToolCheckLine
         from .services import tools as tsvc

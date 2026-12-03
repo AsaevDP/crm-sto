@@ -81,6 +81,7 @@ class Money:
     payroll: Decimal = D0                         # начислено зарплаты за период
     payroll_paid: Decimal = D0
     purchases: Decimal = D0                       # закуплено у поставщиков
+    expenses: Decimal = D0                        # 03.12.2026: расходы СТО (аренда, коммуналка, налоги…)
     orders_created: int = 0
     orders_closed: int = 0
 
@@ -90,8 +91,8 @@ class Money:
 
     @property
     def gross(self) -> Decimal:
-        """Валовая прибыль: продажи по нарядам − себестоимость запчастей − зарплата + разбор."""
-        return money(self.billed - self.parts_cost - self.payroll + self.used_sales)
+        """Прибыль: продажи по нарядам − себестоимость запчастей − зарплата + разбор − расходы СТО."""
+        return money(self.billed - self.parts_cost - self.payroll + self.used_sales - self.expenses)
 
     @property
     def margin_pct(self) -> int:
@@ -126,6 +127,8 @@ def money_for(db: Session, bid, d1: date, d2: date, light: bool = False) -> Mone
     r.payroll = money(db.scalar(select(func.sum(PayrollAccrual.amount)).where(
         PayrollAccrual.branch_id == bid, PayrollAccrual.status != "cancelled", PayrollAccrual.on_date >= d1,
         PayrollAccrual.on_date <= d2)) or 0)
+    from . import expenses as esvc
+    r.expenses = money(sum(esvc.total_by_direction(db, bid, d1, d2).values(), D0))
     if light:
         return r
     r.payroll_paid = money(db.scalar(select(func.sum(PayrollPayout.amount)).where(
@@ -202,13 +205,18 @@ def directions(db: Session, bid, d1: date, d2: date) -> dict:
             rz["losses"] += money(x.amount)
         else:
             sto["losses"] += money(x.amount)
+    # 03.12.2026 (брат): расходы СТО (аренда, коммуналка, налоги…) — по направлению
+    from . import expenses as esvc
+    ex = esvc.total_by_direction(db, bid, d1, d2)
+    sto["expenses"], rz["expenses"] = money(ex["sto"]), money(ex["razbor"])
     sto["revenue"] = sto["orders"] + sto["side"]
-    sto["profit"] = sto["revenue"] - sto["parts_cost"] - sto["used_in"] - sto["side_cost"] - sto["payroll"] - sto["losses"]
+    sto["profit"] = (sto["revenue"] - sto["parts_cost"] - sto["used_in"] - sto["side_cost"] - sto["payroll"]
+                     - sto["losses"] - sto["expenses"])
     rz["revenue"] = rz["sales"] + rz["internal"]
-    rz["profit"] = rz["revenue"] - rz["invested"] - rz["payroll"]
+    rz["profit"] = rz["revenue"] - rz["invested"] - rz["payroll"] - rz["expenses"]
     # «Всего»: внутренняя продажа б/у сокращается (у СТО расход, у разбора доход)
     allv = {"revenue": sto["revenue"] + rz["sales"], "payroll": sto["payroll"] + rz["payroll"],
-            "profit": sto["profit"] + rz["profit"]}
+            "expenses": sto["expenses"] + rz["expenses"], "profit": sto["profit"] + rz["profit"]}
     return {"sto": sto, "razbor": rz, "all": allv}
 
 

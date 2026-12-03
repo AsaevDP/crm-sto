@@ -20,7 +20,8 @@ SECTIONS = {
                                   "suppliers", "purchases", "purchase_lines", "issue_requests", "issue_request_lines")),
     "razbor": ("Разбор", ("donors", "donor_photos", "used_sales")),
     "money": ("Деньги и зарплата", ("payments", "payroll_accruals", "payroll_payouts", "pay_schemes",
-                                     "pay_scheme_lines", "user_pay_schemes", "part_groups", "part_group_items")),
+                                     "pay_scheme_lines", "user_pay_schemes", "part_groups", "part_group_items",
+                                     "pay_bonuses", "expenses", "cash_handovers")),
     "staff": ("Сотрудники и табель", ("users", "roles", "role_permissions", "user_permissions", "staff_cards",
                                        "attendance_events", "access_points")),
     "tools": ("Инструмент", ("tools", "tool_moves", "tool_checks", "tool_check_lines")),
@@ -46,6 +47,7 @@ TABLE_NAMES = {
     # 02.12.2026: архивы и копии
     "archive": "Архив клиентов", "audit_archive": "Архив журнала", "photo_copy": "Копия фото",
     "cash_handovers": "Сдача кассы", "data_archive": "Архив раздела",
+    "expenses": "Расход СТО", "pay_bonuses": "Доплата",
     "brands": "Бренд", "stock_categories": "Категория склада", "part_fits": "Подходит для",
     "stock_keep": "Всегда в наличии", "stock_losses": "Списание и недостача", "chem_requests": "Запрос химии",
     "part_leftovers": "Лишнее после отказов",

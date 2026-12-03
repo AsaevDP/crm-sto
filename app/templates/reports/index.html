@@ -78,6 +78,7 @@
   {% if fin %}
   {{ kpi("Запчасти обошлись, ₴", (S.parts_cost + S.side_cost + S.used_in)|money(0), "новые + б/у у разбора") }}
   {{ kpi("Зарплата СТО, ₴", S.payroll|money(0)) }}
+  {% if S.expenses %}{{ kpi("Расходы СТО, ₴", S.expenses|money(0), "аренда, коммуналка…") }}{% endif %}
   {{ kpi("Прибыль СТО, ₴", S.profit|money(0), "", "tone-ok" if S.profit >= 0 else "tone-bad") }}
   {% endif %}
 </div>
@@ -158,10 +159,12 @@
   {{ kpi("Зарплата начислена, ₴", m.payroll|money(0)) }}
   {{ kpi("Зарплата выдана, ₴", m.payroll_paid|money(0)) }}
   {{ kpi("Закупки, ₴", m.purchases|money(0), "у поставщиков") }}
+  {{ kpi("Расходы СТО, ₴", m.expenses|money(0), "аренда, коммуналка, налоги…") }}
   {% endif %}
 </div>
 <p class="caption cab-hint">Плитки сверху — сколько денег пришло за период по способам оплаты: оплаты нарядов (касса СТО) и продажи разбора (касса разбора).
-  {% if ctx.can("cash.sto", "cash.razbor", "cash.accept") %}Сдача кассы — в разделе <a href="/cash">«Касса»</a>.{% endif %}</p>
+  {% if ctx.can("cash.sto", "cash.razbor", "cash.accept") %}Сдача кассы — в разделе <a href="/cash">«Касса»</a>.{% endif %}
+  {% if ctx.can("expenses.manage") %}<a class="btn btn-sm btn-tinted" href="/expenses?new=1#new">＋ Добавить расход</a>{% endif %}</p>
 {% include "reports/_directions.html" %}
 {% if fin %}
 <div class="rep-grid">

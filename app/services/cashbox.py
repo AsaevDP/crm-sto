@@ -111,7 +111,12 @@ def current(db: Session, bid, desk: str) -> dict:
     a, opening = start_of(db, bid, desk)
     rows = entries(db, bid, desk, a)
     s = sums(rows)
-    return {"desk": desk, "start": a, "opening": opening, "rows": rows, "sums": s, "exp_cash": opening + s["cash"]}
+    # 03.12.2026: расходы СТО наличными из этой кассы — в кассе должно быть на столько меньше
+    from . import expenses as esvc
+    spent = esvc.desk_spent(db, bid, desk, a)
+    out_cash = sum((Decimal(e.amount) for e in spent), D0)
+    return {"desk": desk, "start": a, "opening": opening, "rows": rows, "sums": s, "spent": spent, "out_cash": out_cash,
+            "exp_cash": opening + s["cash"] - out_cash}
 
 
 def _day_end(db: Session, bid) -> int:
@@ -124,6 +129,7 @@ def overdue(db: Session, bid, desk: str, cur: dict | None = None) -> bool:
     cur = cur or current(db, bid, desk)
     if not cur["rows"]:
         return False
+    # (расходы из кассы сами по себе «сдайте кассу» не зажигают — только деньги, которые пришли)
     first = min(_utc(r["at"]) for r in cur["rows"]).astimezone(LOCAL)
     deadline = datetime.combine(first.date(), time(_day_end(db, bid)), tzinfo=LOCAL) + timedelta(hours=1)
     return datetime.now(LOCAL) >= deadline
@@ -159,7 +165,8 @@ def hand_over(db: Session, bid, desk: str, user: User, fact_cash, fact_terminal,
     s = cur["sums"]
     h = CashHandover(desk=desk, opened_at=cur["start"], closed_at=now(), opening=cur["opening"], in_cash=s["cash"],
                      in_terminal=s["terminal"], in_card=s["card"], side_sto=s["side_sto"] if desk == "razbor" else D0,
-                     fact_cash=fc, fact_terminal=ft, float_left=fl, reason=reason.strip()[:500])
+                     fact_cash=fc, fact_terminal=ft, float_left=fl, reason=reason.strip()[:500],
+                     out_cash=cur["out_cash"])
     if h.diff != 0 and not h.reason:
         return (f"Разница {h.diff:+.2f} ₴ — напишите причину (пересчитайте ещё раз; если так и есть — что случилось)"), None
     db.add(h)
