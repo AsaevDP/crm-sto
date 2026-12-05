@@ -1339,6 +1339,30 @@ a.dt-tile:hover { box-shadow: inset 0 0 0 2px var(--accent); }
 .pl-acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .pl-acts form { display: flex; gap: 6px; align-items: center; margin: 0; }
 .pl-edit .mini { width: 80px; }
+/* Места для копий (05.12.2026) */
+.cp-card { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.cp-card > * { min-width: 0; }
+.cp-card > .card-h { flex-wrap: wrap; gap: 6px 10px; }
+.cp-card > .card-h form { margin: 0; }
+.cp-top .chip { white-space: normal; height: auto; }
+.cp-dbs > summary { overflow-wrap: anywhere; }
+.cp-place { display: grid; gap: 6px; padding: 12px 14px; border-radius: 12px; background: var(--bg-2, var(--bg)); }
+.cp-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.cp-path { font-size: 13px; overflow-wrap: anywhere; }
+.cp-text.neg { color: var(--red); font-weight: 600; }
+.cp-warn { color: var(--orange); }
+.cp-facts { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.cp-facts .mono { overflow-wrap: anywhere; }
+.cp-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
+.cp-btns form { margin: 0; }
+.cp-more > summary, .cp-add > summary { list-style: none; display: inline-flex; width: max-content; }
+.cp-more > summary::-webkit-details-marker, .cp-add > summary::-webkit-details-marker { display: none; }
+.cp-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 8px; }
+.cp-form label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--text-2); min-width: 0; }
+.cp-form .field.mono { min-width: min(360px, 100%); }
+.cp-form label.cp-now { flex-direction: row; align-items: center; gap: 6px; }
+.cp-remind .field { min-width: 0; max-width: 100%; }
+.cp-db-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 /* Расходы СТО (03.12.2026) */
 .exp-new { margin-bottom: 12px; }
 .exp-new > summary { list-style: none; display: inline-flex; width: max-content; max-width: 100%; }

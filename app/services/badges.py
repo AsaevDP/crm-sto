@@ -661,6 +661,14 @@ def _compute(ctx, out: "_Out") -> "_Out":
                                                                              ToolCheck.status == "done")) or 0
         _add(out, "/tools", "red", n_chk, "проверка инструмента — решить, что удержать из зарплаты",
              "/tools?view=staff#checks", alone=True, owner=True, sel=[("/tools", "#checks .kv")], tile=['Проверки'])
+        # 05.12.2026 (брат): места для копий — диск не подключён дольше срока, копии нет, ошибка, мало места
+        try:
+            from . import copy_places
+            bad = copy_places.alerts(db, bid)
+        except Exception:
+            bad = []
+        _add(out, "/settings", "red", len(bad), "копия данных на второй диск / флешку — нужно внимание",
+             "/settings/data#places", alone=True, owner=True, sel=[("/settings/data", ".cp-place.rim-red")])
 
     # ---------- Инструмент после закрытия наряда (24.11.2026, брат) ----------
     # Общий инструмент под наряд, наряд закрыт / отменён, а инструмент у мастера. Мастеру: 🔴 сдать (красная «Сдаю»),

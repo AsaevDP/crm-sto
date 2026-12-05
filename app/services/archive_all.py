@@ -36,9 +36,12 @@ def export_everything(db: Session, branch_id) -> dict:
 HOWTO_NAME = "КОПИИ — КАК УСТРОЕНО.txt"
 
 
-def howto_text(archive_root: Path, data_dir: Path) -> str:
-    """Простыми словами: что копируется, когда, где лежит, что делать при поломке. Пути — этой установки."""
+def howto_text(archive_root: Path, data_dir: Path, places: list[str] | None = None) -> str:
+    """Простыми словами: что копируется, когда, где лежит, что делать при поломке. Пути — этой установки.
+    places — адреса «Мест для копий» (второй диск, флешка)."""
     from . import backup
+    places_text = ("\n" + "\n".join(f"      {i}. {p}\\CRM-СТО копия" for i, p in enumerate(places, start=2))
+                   if places else "пока нет — добавьте второй диск или флешку")
     return f"""КОПИИ CRM — КАК УСТРОЕНО
 (файл пишет сама CRM и обновляет каждую ночь; здесь настоящие папки этого компьютера)
 
@@ -72,11 +75,15 @@ def howto_text(archive_root: Path, data_dir: Path) -> str:
   CRM → Настройки → «Данные и восстановление» (видит только владелец). Там же: «Обновить всё сейчас»,
   «Скачать всё (zip)» и «Восстановить всё».
 
-3. ВТОРАЯ КОПИЯ — НА ФЛЕШКУ ИЛИ ВТОРОЙ ДИСК
-  Пока всё лежит на том же диске, что и CRM. Если сломается сам диск — пропадёт и копия.
-  Раз в неделю: «Данные и восстановление» → «⬇ Скачать всё (zip)» → сохранить на флешку.
-  И скопировать на флешку папку {backup.folder().resolve()} (там копии базы и фото).
-  (Чтобы CRM сама дублировала всё на флешку / второй диск — настроим при установке на СТО.)
+3. ВТОРАЯ КОПИЯ — НА ВТОРОЙ ДИСК ИЛИ ФЛЕШКУ («МЕСТА ДЛЯ КОПИЙ»)
+  Основное место — внутри программы, его не трогаем. Второй диск / флешка добавляются в «Данные и восстановление» →
+  «Места для копий» → «＋ Добавить место». Каждую ночь CRM сама кладёт туда КОПИЮ, в папку «CRM-СТО копия»:
+      База\\        — копии базы, сжатые (crm-ГГГГ-ММ-ДД.zip): 14 дней + по одной на неделю за 2 месяца + на месяц за год
+      Архивы\\      — все архивы (клиенты, разделы, «Бухгалтерия», журнал)
+      Копия фото\\  — все фото
+  Флешку вынули — копия сделается, когда вставите. Копии нет дольше выбранного срока, мало места, ошибка — у админа
+  красный кружок с «!» у «Настроек».
+  Сейчас места для копий: {places_text}
 
 4. ЕСЛИ ЧТО-ТО СЛОМАЛОСЬ
 
@@ -90,12 +97,15 @@ def howto_text(archive_root: Path, data_dir: Path) -> str:
      3. Из папки {backup.folder().resolve()} взять самую свежую копию crm-….db, положить в {data_dir} и назвать crm.db.
      4. Запустить run.bat. Войти — всё как было на момент копии.
      5. Если чего-то после копии не хватает — пункт А («Восстановить всё» из архивов).
+     Нет копий в {backup.folder().resolve()} (сломался диск) — взять со второго диска / флешки:
+     «CRM-СТО копия\\База\\crm-ГГГГ-ММ-ДД.zip» → распаковать → внутри crm.db → дальше с шага 2.
 
   В) Компьютер сломался, копий базы нет, но есть архив (флешка)
      1. Установить CRM заново (по инструкции установки).
      2. Войти админом (пароль новой установки).
-     3. Скопировать папку архива с флешки на компьютер.
-     4. Настройки → «Данные и восстановление» → вписать путь к этой папке → «Проверить» → «Восстановить всё».
+     3. Вставить флешку / подключить второй диск (или скопировать с него папку «CRM-СТО копия»).
+     4. Настройки → «Данные и восстановление» → вписать путь к папке, где лежит «CRM-СТО копия» → «Проверить» →
+        «Восстановить всё» (архивы и фото возьмутся оттуда).
         Порядок CRM ведёт сама: настройки → люди → клиенты и наряды → склад → разбор → инструмент → работа СТО →
         журнал → фото. Тот же логин = тот же человек: сотрудники и должности не задвоятся.
      5. Настройки → Сотрудники → задать каждому пароль (и PIN), выдать сотрудникам.
@@ -113,7 +123,9 @@ def howto_text(archive_root: Path, data_dir: Path) -> str:
 def write_howto(db: Session, branch_id) -> list[Path]:
     """Положить «КОПИИ — КАК УСТРОЕНО.txt» в папку архива и в папку программы (если туда можно писать)."""
     from ..config import DATA_DIR, ROOT
-    text = howto_text(ca.root(db, branch_id).resolve(), DATA_DIR.resolve())
+    from . import copy_places as cp
+    text = howto_text(ca.root(db, branch_id).resolve(), DATA_DIR.resolve(),
+                      [p["path"] for p in cp.places(db, branch_id) if p.get("active", True)])
     out = []
     folders = [ca.root(db, branch_id)]
     if DATA_DIR.resolve() == (ROOT / "data").resolve():   # обычная работа (не тесты и не проверочная копия)
@@ -164,6 +176,17 @@ def restore_everything(db: Session, branch_id, user_id, base: Path | None = None
     """Восстановить всё по порядку. base — общая папка архива (с флешки); пусто — папка архива этой CRM.
     Возвращает строки «шаг · что добавлено». dry — только посчитать (у последующих шагов — примерно: они
     рассчитывают на то, что вернут предыдущие)."""
+    # 05.12.2026: указали папку «CRM-СТО копия» (место для копий, флешка) — архивы и фото берём из неё
+    photos_base = None
+    if base is not None:
+        from . import copy_places as cp
+        if (base / cp.FOLDER / cp.ARCH_DIR).exists():
+            base = base / cp.FOLDER
+        if (base / cp.ARCH_DIR).exists():
+            photos_base = base / cp.PHOTO_DIR if (base / cp.PHOTO_DIR).exists() else None
+            base = base / cp.ARCH_DIR
+        elif base.name == cp.ARCH_DIR and (base.parent / cp.PHOTO_DIR).exists():
+            photos_base = base.parent / cp.PHOTO_DIR
     root = base or ca.root(db, branch_id)
     out = []
 
@@ -212,8 +235,8 @@ def restore_everything(db: Session, branch_id, user_id, base: Path | None = None
             r = aa.restore(db, jdocs, branch_id, dry=dry)
             out.append({"title": title, "text": f"записей {r['added']} (месяцев {r['months']})", "n": r["added"]})
         elif key == "photos":
-            p = pc.plan(db)
-            n = p["n"] if dry else pc.restore(db)["restored"]
+            p = pc.plan(db, photos_base)
+            n = p["n"] if dry else pc.restore(db, photos_base)["restored"]
             out.append({"title": title, "text": f"фото {n}", "n": n})
     # Второй проход: связи, которые ждали разделы, восстановленные позже (деталь → донор, инструмент → наряд …)
     if not dry:

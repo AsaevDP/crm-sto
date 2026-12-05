@@ -31,15 +31,8 @@
       <form method="post" action="/settings/archive/run"><button class="btn btn-sm btn-tinted">Обновить сейчас</button></form>
       <a class="btn btn-sm btn-gray" href="/settings/archive/zip">⬇ Скачать архив (zip) — на флешку</a>
     </div>
-    <details class="work-edit">
-      <summary class="caption">Другая папка (второй диск, сетевая папка сервера)…</summary>
-      <form method="post" action="/settings/archive/folder" class="form dense">
-        <label>Путь к папке<input class="field mono" name="folder" value="{{ s.folder or '' }}" placeholder="D:\CRM-архив"></label>
-        <button class="btn btn-sm">Сохранить</button>
-        <p class="hint" style="margin:0">Пусто — папка по умолчанию <span class="mono">data/archive</span>. Лучше — на другом диске:
-          если сломается диск с CRM, архив останется.</p>
-      </form>
-    </details>
+    <p class="hint" style="margin:0">Копия на второй диск или флешку — «Данные и восстановление» →
+      <a href="/settings/data#places">«Места для копий»</a>.</p>
     {% endif %}
   </div>
 </div>

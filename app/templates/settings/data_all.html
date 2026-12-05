@@ -25,13 +25,83 @@
     {% endfor %}
     </tbody>
   </table></div>
-  <p class="caption">Папка архива: <span class="mono">{{ root }}</span> (меняется в «Архиве клиентов»). Копия базы целиком —
-    при каждом запуске и раз в сутки{% if backups %}, последняя {{ backups[0].at.strftime("%d.%m.%Y %H:%M") }}{% endif %}.</p>
+  <p class="caption">Папка архива: <span class="mono">{{ root }}</span> — внутри программы. Копия базы целиком —
+    при каждом запуске и раз в сутки{% if backups %}, последняя {{ backups[0].at.strftime("%d.%m.%Y %H:%M") }}{% endif %}.
+    Копия на второй диск или флешку — ниже, «Места для копий».</p>
   {% if is_admin %}
   <div class="arch-btns">
     <form method="post" action="/settings/data/run"><button class="btn btn-sm btn-tinted">Обновить всё сейчас</button></form>
     <a class="btn btn-sm btn-gray" href="/settings/data/zip">⬇ Скачать всё (zip) — на флешку</a>
   </div>
+  {% endif %}
+</div>
+
+{# 05.12.2026 (брат): места для копий — второй, третий диск, флешка. Туда только КОПИЯ, основное не переносится. #}
+<div class="card compact cp-card" id="places">
+  <div class="card-h"><span class="headline">Места для копий</span>
+    {% if is_admin and cp.places %}<form method="post" action="/settings/data/places/run"><button class="btn btn-sm btn-tinted">Сделать копию во все места</button></form>{% endif %}</div>
+  <p class="footnote" style="margin:0">Основное место — внутри программы, его не трогаем. Сюда добавьте второй диск или флешку:
+    каждую ночь туда сама кладётся <b>копия</b> всего — база (сжатая), все архивы, все фото. Если сломается диск с программой,
+    данные останутся во втором месте.</p>
+
+  <div class="cp-place cp-main rim rim-gray">
+    <div class="cp-top"><b>Место 1 · основное</b><span class="chip">внутри программы — не меняется</span></div>
+    <div class="cp-path mono">{{ cp.main.path }}</div>
+    <div class="cp-facts caption"><span>Архивы: <span class="mono">{{ cp.main.archive }}</span></span>
+      <span>Копии базы и фото: <span class="mono">{{ cp.main.copies }}</span></span>
+      {% if cp.main.total %}<span>Свободно на диске: <b>{{ gb(cp.main.free) }}</b> из {{ gb(cp.main.total) }}</span>{% endif %}</div>
+  </div>
+
+  {% for x in cp.places %}{% set p, s = x.p, x.s %}
+  {% set rim = {"ok": "green", "wait": "gray", "bad": "red", "off": "gray"}[s.st] %}
+  <div class="cp-place rim rim-{{ rim }}" id="cp-{{ p.id }}" data-st="{{ s.st }}">
+    <div class="cp-top"><b>Место {{ x.n }}</b>
+      <span class="chip" data-s="{{ {'ok': 'done', 'wait': 'created', 'bad': 'cancel', 'off': 'created'}[s.st] }}">{{ {"ok": "в порядке", "wait": "ждём диск", "bad": "нужно внимание", "off": "выключено"}[s.st] }}</span>
+      {% if s.same_disk %}<span class="chip cp-warn">тот же диск, что программа — от поломки диска не спасёт</span>{% endif %}</div>
+    <div class="cp-path mono">{{ p.path }}\{{ CP_FOLDER }}</div>
+    <div class="cp-text {{ 'neg' if s.st == 'bad' }}">{{ s.text }}</div>
+    <div class="cp-facts caption">
+      <span>Последняя копия: <b>{{ s.last.strftime("%d.%m.%Y %H:%M") if s.last else "ещё не было" }}</b></span>
+      {% if s.avail %}<span>Копия занимает: <b>{{ gb(x.size) }}</b></span>
+      <span>Свободно на диске: <b>{{ gb(s.free) }}</b>{% if s.total %} из {{ gb(s.total) }}{% endif %}</span>
+      <span>Места хватит: <b>{% if s.years is none %}посчитаем после недели копий{% elif s.years >= 50 %}больше 50 лет{% else %}≈ {{ "%.0f"|format(s.years) if s.years >= 2 else "%.1f"|format(s.years)|replace(".", ",") }} {{ "года" if s.years < 5 else "лет" }}{% endif %}</b></span>{% endif %}
+      <span>Напоминать, если копии нет дольше: <b>{{ p.remind }} дн.</b></span>
+    </div>
+    {% if x.dbs %}
+    <details class="cp-dbs"><summary class="caption">Копии базы · {{ x.dbs|length }} (14 дней + недели за 2 месяца + месяцы за год)</summary>
+      <div class="cp-db-list">{% for d in x.dbs %}<a class="chip" href="/settings/data/places/{{ p.id }}/db/{{ d.name }}" title="Скачать · {{ gb(d.size) }}">{{ d.date.strftime("%d.%m.%Y") }}</a>{% endfor %}</div>
+      <p class="hint" style="margin:4px 0 0">Нажать дату — скачать копию базы за тот день. Как вернуть всю базу из копии — в инструкции
+        <a href="/settings/data/howto" target="_blank">«Как это устроено»</a>.</p>
+    </details>
+    {% endif %}
+    {% if is_admin %}
+    <div class="cp-btns">
+      {% if p.active %}<form method="post" action="/settings/data/places/{{ p.id }}/run"><button class="btn btn-sm {{ 'need-btn' if s.st == 'bad' }}">Сделать копию сейчас</button></form>{% endif %}
+      <details class="cp-more"><summary class="btn btn-sm btn-gray">Сменить папку</summary>
+        <form method="post" action="/settings/data/places/{{ p.id }}/change" class="cp-form" onsubmit="return confirm('Сменить папку? На новом месте сразу сделается полная копия, старая останется в прежней папке.')">
+          <input class="field mono" name="path" value="{{ p.path }}" required>
+          <button class="btn btn-sm">Сменить и сделать копию</button></form></details>
+      <form method="post" action="/settings/data/places/{{ p.id }}/set" class="cp-remind">
+        <select class="field" name="remind" onchange="this.form.submit()" aria-label="Напоминать">{% for k, v in REMIND.items() %}<option value="{{ k }}" {{ 'selected' if p.remind == k }}>{{ v }}</option>{% endfor %}</select></form>
+      <form method="post" action="/settings/data/places/{{ p.id }}/set"><input type="hidden" name="active" value="{{ '0' if p.active else '1' }}"><button class="btn btn-sm btn-plain">{{ "Выключить" if p.active else "Включить" }}</button></form>
+      <form method="post" action="/settings/data/places/{{ p.id }}/remove" onsubmit="return confirm('Убрать место из списка? Файлы копии на диске останутся.')"><button class="btn btn-sm btn-plain" style="color:var(--red)">Убрать из списка</button></form>
+    </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+
+  {% if is_admin %}
+  <details class="cp-add" {{ 'open' if open_add or not cp.places }}>
+    <summary class="btn btn-sm">＋ Добавить место</summary>
+    <form method="post" action="/settings/data/places" class="cp-form">
+      <label>Папка<input class="field mono" name="path" placeholder="D:\CRM-копия   или   E:\" required></label>
+      <label>Это<select class="field" name="remind">{% for k, v in REMIND.items() %}<option value="{{ k }}" {{ 'selected' if k == 14 }}>{{ v }}</option>{% endfor %}</select></label>
+      <label class="cp-now"><input type="checkbox" name="now" value="1" checked> Сразу сделать копию</label>
+      <button class="btn btn-sm">Добавить</button>
+      <p class="hint" style="margin:0">Внутри выбранной папки появится папка «{{ CP_FOLDER }}». Лучше — другой диск или флешка:
+        тот же диск от его поломки не спасёт.</p>
+    </form>
+  </details>
   {% endif %}
 </div>
 
@@ -44,9 +114,14 @@
     второй проход — дозаполнить связи. Что уже есть — не трогается и не дублируется. Перед восстановлением CRM сама
     сделает копию базы. Пароли сотрудников в архиве не хранятся — после восстановления задайте их в «Настройки → Сотрудники».</p>
   <form method="post" action="/settings/data/restore" class="arch-restore">
+    {% if cp.places %}<select class="field" name="place" aria-label="Откуда восстанавливать">
+      <option value="">Основное место (или папка справа)</option>
+      {% for x in cp.places %}<option value="{{ x.p.id }}">Место {{ x.n }} · {{ x.p.path }}</option>{% endfor %}
+    </select>{% endif %}
     <input class="field mono" name="folder" value="{{ (check or done or {}).get('folder', '') }}" placeholder="{{ root }}">
     <button class="btn btn-sm">Проверить</button>
   </form>
+  <p class="hint" style="margin:0">Новый компьютер: впишите папку с флешки или второго диска (ту, где лежит «{{ CP_FOLDER }}») — архивы и фото возьмутся оттуда.</p>
   {% set res = check or done %}
   {% if res %}
   <div class="arch-check" style="flex-direction:column;align-items:flex-start">

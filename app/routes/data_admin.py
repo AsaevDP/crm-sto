@@ -143,10 +143,134 @@ def data_all(ctx: Ctx = Depends(get_ctx)):
     ctx.need("data.archive")
     from ..services import archive_all as al
     from ..services import backup
+    from ..services import copy_places as cp
     return ctx.render("settings/data_all.html", title="Данные и восстановление", rows=al.status(ctx.db, ctx.branch.id),
                       root=str(ca.root(ctx.db, ctx.branch.id)), backups=backup.listing()[:3],
+                      cp=cp.overview(ctx.db, ctx.branch.id), REMIND=cp.REMIND, CP_FOLDER=cp.FOLDER,
+                      gb=cp._gb, open_add=ctx.request.query_params.get("add") == "1",
                       is_admin=ctx.user.role.code == ADMIN_ROLE, check=ctx.request.session.pop("all_check", None),
                       done=ctx.request.session.pop("all_done", None))
+
+
+# ---------- Места для копий (05.12.2026, брат): второй диск, флешка — КОПИЯ всех данных ----------
+def _cp_back(pid: str = ""):
+    return _to("/settings/data" + (f"#cp-{pid}" if pid else "#places"))
+
+
+def _cp_log(ctx: Ctx, pid: str, action: str, data: dict):
+    from .. import audit
+    audit.write(ctx.db, "copy_places", pid or "all", action, data)
+
+
+@router.post("/data/places")
+def places_add(ctx: Ctx = Depends(get_ctx), path: str = Form(""), remind: str = Form("14"), now: str = Form("")):
+    _admin(ctx)
+    from ..services import copy_places as cp
+    err = cp.add(ctx.db, ctx.branch.id, path, int(remind) if remind.isdigit() else cp.DEFAULT_REMIND)
+    if err:
+        flash(ctx.request, err, "error")
+        return _to("/settings/data?add=1#places")
+    pid = cp.places(ctx.db, ctx.branch.id)[-1]["id"]
+    _cp_log(ctx, pid, "create", {"path": path.strip()})
+    ctx.db.commit()
+    if now:
+        r = cp.run(ctx.db, ctx.branch.id, pid)[0]
+        flash(ctx.request, "Место добавлено, копия сделана" if r["ok"] else f"Место добавлено, но копия не сделана: {r['error']}",
+              "ok" if r["ok"] else "error")
+    else:
+        flash(ctx.request, "Место добавлено — копия сделается сама ночью")
+    return _cp_back(pid)
+
+
+@router.post("/data/places/run")
+def places_run_all(ctx: Ctx = Depends(get_ctx)):
+    _admin(ctx)
+    from ..services import copy_places as cp
+    res = cp.run(ctx.db, ctx.branch.id, force=True)
+    bad = [r for r in res if not r["ok"]]
+    _cp_log(ctx, "", "run", {"ok": len(res) - len(bad), "bad": len(bad)})
+    ctx.db.commit()
+    if not res:
+        flash(ctx.request, "Мест для копий нет — добавьте второй диск или флешку", "error")
+    elif bad:
+        flash(ctx.request, "Не везде получилось: " + "; ".join(f"{r['place']['path']} — {r['error']}" for r in bad), "error")
+    else:
+        flash(ctx.request, f"Копия сделана во все места: {len(res)}")
+    return _cp_back()
+
+
+@router.post("/data/places/{pid}/run")
+def places_run(pid: str, ctx: Ctx = Depends(get_ctx)):
+    _admin(ctx)
+    from ..services import copy_places as cp
+    res = cp.run(ctx.db, ctx.branch.id, pid)
+    if not res:
+        raise Forbidden()
+    r = res[0]
+    _cp_log(ctx, pid, "run", {"ok": r["ok"], "copied": r["copied"], "error": r["error"]})
+    ctx.db.commit()
+    flash(ctx.request, (f"Копия сделана: файлов обновлено {r['copied']}" if r["copied"] else "Копия сделана — всё уже было на месте")
+          if r["ok"] else r["error"], "ok" if r["ok"] else "error")
+    return _cp_back(pid)
+
+
+@router.post("/data/places/{pid}/change")
+def places_change(pid: str, ctx: Ctx = Depends(get_ctx), path: str = Form("")):
+    _admin(ctx)
+    from ..services import copy_places as cp
+    old = next((p["path"] for p in cp.places(ctx.db, ctx.branch.id) if p.get("id") == pid), "")
+    err = cp.change(ctx.db, ctx.branch.id, pid, path)
+    if err:
+        flash(ctx.request, err, "error")
+        return _cp_back(pid)
+    _cp_log(ctx, pid, "update", {"path": [old, path.strip()]})
+    ctx.db.commit()
+    r = cp.run(ctx.db, ctx.branch.id, pid)[0]
+    flash(ctx.request, ("Папка сменена, полная копия сделана. Старая копия осталась в прежней папке — удалить её можно вручную"
+                        if r["ok"] else f"Папка сменена, но копия не сделана: {r['error']}"), "ok" if r["ok"] else "error")
+    return _cp_back(pid)
+
+
+@router.post("/data/places/{pid}/set")
+def places_set(pid: str, ctx: Ctx = Depends(get_ctx), active: str = Form(""), remind: str = Form("")):
+    _admin(ctx)
+    from ..services import copy_places as cp
+    kw = {}
+    if active in ("0", "1"):
+        kw["active"] = active == "1"
+    if remind.isdigit():
+        kw["remind"] = int(remind)
+    err = cp.update(ctx.db, ctx.branch.id, pid, **kw)
+    if err:
+        raise Forbidden()
+    _cp_log(ctx, pid, "update", {k: v for k, v in kw.items()})
+    ctx.db.commit()
+    flash(ctx.request, {"1": "Место включено", "0": "Место выключено — копия туда не делается"}.get(active, "Сохранено"))
+    return _cp_back(pid)
+
+
+@router.post("/data/places/{pid}/remove")
+def places_remove(pid: str, ctx: Ctx = Depends(get_ctx)):
+    _admin(ctx)
+    from ..services import copy_places as cp
+    old = next((p["path"] for p in cp.places(ctx.db, ctx.branch.id) if p.get("id") == pid), "")
+    if cp.remove(ctx.db, ctx.branch.id, pid):
+        raise Forbidden()
+    _cp_log(ctx, pid, "delete", {"path": old})
+    ctx.db.commit()
+    flash(ctx.request, f"Место убрано из списка. Файлы копии остались на диске: {old}")
+    return _cp_back()
+
+
+@router.get("/data/places/{pid}/db/{name}")
+def places_db_file(pid: str, name: str, ctx: Ctx = Depends(get_ctx)):
+    """Скачать копию базы за выбранный день (zip) — для восстановления всей базы (см. инструкцию владельца)."""
+    _admin(ctx)
+    from ..services import copy_places as cp
+    p = cp.find_backup(ctx.db, ctx.branch.id, pid, name)
+    if p is None:
+        raise Forbidden()
+    return FileResponse(p, filename=p.name, media_type="application/zip")
 
 
 @router.get("/data/howto")
@@ -156,7 +280,9 @@ def data_all_howto(ctx: Ctx = Depends(get_ctx)):
     from fastapi.responses import PlainTextResponse
     from ..config import DATA_DIR
     from ..services import archive_all as al
-    return PlainTextResponse(al.howto_text(ca.root(ctx.db, ctx.branch.id).resolve(), DATA_DIR.resolve()))
+    from ..services import copy_places as cp
+    return PlainTextResponse(al.howto_text(ca.root(ctx.db, ctx.branch.id).resolve(), DATA_DIR.resolve(),
+                                           [p["path"] for p in cp.places(ctx.db, ctx.branch.id) if p.get("active", True)]))
 
 
 @router.post("/data/run")
@@ -176,10 +302,17 @@ def data_all_zip(ctx: Ctx = Depends(get_ctx)):
 
 
 @router.post("/data/restore")
-def data_all_restore(ctx: Ctx = Depends(get_ctx), folder: str = Form(""), go: str = Form("")):
-    """Проверить (сколько добавится по каждому шагу) или восстановить всё по порядку. Существующее не трогаем."""
+def data_all_restore(ctx: Ctx = Depends(get_ctx), folder: str = Form(""), go: str = Form(""), place: str = Form("")):
+    """Проверить (сколько добавится по каждому шагу) или восстановить всё по порядку. Существующее не трогаем.
+    place — из «Места для копий» (второй диск, флешка) вместо основной папки."""
     _admin(ctx)
     from ..services import archive_all as al
+    if place:
+        from ..services import copy_places as cp
+        x = next((p for p in cp.places(ctx.db, ctx.branch.id) if p.get("id") == place), None)
+        if not x:
+            raise Forbidden()
+        folder = str(Path(x["path"]))
     base = Path(folder.strip()) if folder.strip() else None
     if base is not None and not base.exists():
         flash(ctx.request, f"Папка не найдена: {base}", "error")
@@ -345,25 +478,6 @@ def archive_run(ctx: Ctx = Depends(get_ctx)):
     _admin(ctx)
     r = ca.export_all(ctx.db, ctx.branch.id)
     flash(ctx.request, f"Архив обновлён: клиентов {r['clients']}, изменилось {r['changed']}")
-    return _to("/settings/archive")
-
-
-@router.post("/archive/folder")
-def archive_folder(ctx: Ctx = Depends(get_ctx), folder: str = Form("")):
-    _admin(ctx)
-    f = folder.strip()
-    if f:
-        p = Path(f)
-        try:
-            p.mkdir(parents=True, exist_ok=True)
-            (p / ".check").write_text("ok", encoding="utf-8")
-            (p / ".check").unlink()
-        except OSError:
-            flash(ctx.request, "В эту папку нельзя записать — проверьте путь и доступ", "error")
-            return _to("/settings/archive")
-    st.put(ctx.db, ctx.branch.id, "client_archive", {"folder": f})
-    ctx.db.commit()
-    flash(ctx.request, "Папка архива сохранена" if f else "Папка архива — по умолчанию (data/archive)")
     return _to("/settings/archive")
 
 

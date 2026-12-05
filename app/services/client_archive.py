@@ -61,11 +61,9 @@ HOWTO = """КАК ВОССТАНОВИТЬ ИСТОРИЮ КЛИЕНТОВ ИЗ 
 
 # ---------- Папка ----------
 def root(db: Session | None = None, branch_id=None) -> Path:
-    folder = ""
-    if db is not None and branch_id is not None:
-        folder = (st.get(db, branch_id, "client_archive").get("folder") or "").strip()
-    p = Path(folder) if folder else Path(os.getenv("CLIENT_ARCHIVE_DIR") or DATA_DIR / "archive")
-    return p
+    """Основная папка архивов — всегда внутри программы (data/archive). 05.12.2026 (брат): «Другая папка» убрана —
+    второе / третье место — только КОПИЯ («Места для копий», services/copy_places.py), не перенос."""
+    return Path(os.getenv("CLIENT_ARCHIVE_DIR") or DATA_DIR / "archive")
 
 
 def _safe(s: str) -> str:

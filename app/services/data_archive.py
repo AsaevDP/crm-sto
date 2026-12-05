@@ -123,7 +123,7 @@ def coverage() -> dict[str, str]:
         out.setdefault(t, f"не храним: {why}")
     return {t.name: out.get(t.name, "") for t in Base.metadata.sorted_tables}
 # Строки настроек, которые относятся к этой установке, а не к данным СТО
-SKIP_SETTINGS = {"archive_ids"}
+SKIP_SETTINGS = {"archive_ids", "copy_places"}   # 05.12.2026: места для копий — диски этого компьютера
 
 
 # Заголовки и значения в Excel — по-русски (то, чего нет в audit_view.FIELD_NAMES)

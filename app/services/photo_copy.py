@@ -39,9 +39,11 @@ def _manifest_path() -> Path:
     return root() / "photos.json"
 
 
-def _load() -> dict:
+def _load(base: Path | None = None) -> dict:
+    """base — папка копии фото в другом месте («Места для копий» → «Копия фото»); пусто — своя (data/backups)."""
+    p = (base / "photos.json") if base is not None else _manifest_path()
     try:
-        return json.loads(_manifest_path().read_text(encoding="utf-8"))
+        return json.loads(p.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
 
@@ -148,13 +150,13 @@ def _referenced(db) -> set[str]:
     return out
 
 
-def plan(db=None) -> dict:
-    """Что вернёт «Восстановить фото»: недостающие файлы по папкам (без удалённых нарочно)."""
-    m = _load()
+def plan(db=None, base: Path | None = None) -> dict:
+    """Что вернёт «Восстановить фото»: недостающие файлы по папкам (без удалённых нарочно). base — копия в другом месте."""
+    m = _load(base)
     ref = _referenced(db) if db is not None else set()
     out = {"files": [], "n": 0, "size": 0}
     for name, src_fn in SOURCES:
-        src, dst = src_fn(), root() / name
+        src, dst = src_fn(), (base or root()) / name
         known = m.get("files", {}).get(name, {})
         gone = m.get("gone", {}).get(name, {})
         # Удалённое нарочно: пропало давно (отмечено «пропало») и в базе на него ссылки нет.
@@ -170,9 +172,9 @@ def plan(db=None) -> dict:
     return out
 
 
-def restore(db=None) -> dict:
-    """Вернуть недостающие фото из копии. Существующие файлы не трогаем."""
-    p = plan(db)
+def restore(db=None, base: Path | None = None) -> dict:
+    """Вернуть недостающие фото из копии (base — из другого места). Существующие файлы не трогаем."""
+    p = plan(db, base)
     done = 0
     for name, rel in p["files"]:
         src_fn = dict(SOURCES)[name]
@@ -181,7 +183,7 @@ def restore(db=None) -> dict:
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
         try:
-            shutil.copy2(root() / name / rel, target)
+            shutil.copy2((base or root()) / name / rel, target)
             done += 1
         except OSError:
             log.exception("Не восстановлено фото %s", rel)

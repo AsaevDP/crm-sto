@@ -5,7 +5,8 @@
 - архив журнала действий по месяцам (audit_archive.export_all, 02.12.2026);
 - архивы разделов: склад и дальше (data_archive.export_all, 02.12.2026);
 - копия фото — дописать новые (photo_copy.sync, 02.12.2026);
-- оклад за прошлую неделю (payweek.accrue_finished_weeks, 03.12.2026).
+- оклад за прошлую неделю (payweek.accrue_finished_weeks, 03.12.2026);
+- копия во все «Места для копий» — второй диск, флешка (copy_places.run, 05.12.2026).
 Отметка последнего запуска — файл data/nightly.txt.
 """
 import logging
@@ -83,6 +84,15 @@ def run_now() -> dict:
         out["photos_copied"] = r["copied"]
     except Exception:
         log.exception("Не удалась копия фото")
+    try:   # 05.12.2026: места для копий (второй диск, флешка) — после архивов и копии фото
+        from . import copy_places
+        with SessionLocal() as db:
+            for b in db.scalars(select(Branch)).all():
+                from ..db import current_branch_id
+                current_branch_id.set(b.id)
+                out["places"] = [r["ok"] for r in copy_places.run(db, b.id)]
+    except Exception:
+        log.exception("Не удалась копия в места для копий")
     MARK.write_text(datetime.now().isoformat(timespec="minutes"), encoding="utf-8")
     return out
 
