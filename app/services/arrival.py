@@ -21,7 +21,7 @@ def can_auto(db: Session, a: Appointment) -> bool:
     """Хватит ли данных записи, чтобы сразу завести наряд: телефон и госномер (или известные клиент и машина)."""
     if a.vehicle_id and a.client_id:
         return True
-    return len(osvc.norm_phone(a.phone or "")) >= 10 and bool(osvc.norm_plate(a.plate or ""))
+    return osvc.phone_ok(osvc.norm_phone(a.phone or "")) and bool(osvc.norm_plate(a.plate or ""))
 
 
 def lead_manager(db: Session, a: Appointment, presser: User) -> User:

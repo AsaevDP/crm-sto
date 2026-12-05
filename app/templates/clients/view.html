@@ -111,7 +111,7 @@
       {% endfor %}
       {% if can_edit %}
       <form class="form-row" method="post" action="/clients/{{ c.id }}/phones" style="margin-top:6px">
-        <input class="field" name="phone" inputmode="tel" placeholder="Ещё номер: 067 123 45 67" required>
+        <input class="field" name="phone" inputmode="tel" placeholder="Ещё номер: {{ phone_example() }}" required>
         <input class="field" name="note" placeholder="Чей / когда звонить (необязательно)" maxlength="60">
         <button class="btn btn-sm btn-tinted">＋ Добавить номер</button>
       </form>

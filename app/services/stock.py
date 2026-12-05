@@ -948,7 +948,8 @@ def delete_purchase(db: Session, p: Purchase):
 # ---------- Вставка списка (из Excel / счёта поставщика) ----------
 def _num(s: str):
     s = (s or "").strip().replace(" ", "").replace(" ", "").replace(",", ".")
-    for suf in ("шт", "грн", "₴", "uah"):
+    from .regional import CFG
+    for suf in ("шт", "грн", "₴", "uah", CFG["cur_sym"].lower(), CFG["cur_name"].lower(), CFG["cur"].lower()):
         if s.lower().endswith(suf):
             s = s[: -len(suf)]
     try:

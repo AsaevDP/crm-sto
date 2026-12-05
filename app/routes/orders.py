@@ -424,7 +424,7 @@ def intake_owner(ctx: Ctx = Depends(get_ctx), phone: str = "", plate: str = "", 
     ctx.need("orders.create")
     from ..services import clients_card as ccsvc
     ph = svc.norm_phone(phone)
-    if len(ph) < 12 or not (svc.norm_plate(plate) or vin.strip()):
+    if not svc.phone_ok(ph) or not (svc.norm_plate(plate) or vin.strip()):
         return {"conflict": False}
     v, _ = svc.find_vehicle(ctx.db, ctx.branch.id, svc.IntakeForm(plate=plate, vin=vin, vehicle_id=vehicle_id))
     if v is None:
@@ -1247,7 +1247,7 @@ def client_edit(client_id: str, ctx: Ctx = Depends(get_ctx), full_name: str = Fo
     if not c or c.branch_id != ctx.branch.id or not svc.can_see_client(ctx, c.id):
         raise Forbidden()
     ph = svc.norm_phone(phone)
-    if not full_name.strip() or len(ph) < 10:
+    if not full_name.strip() or not svc.phone_ok(ph):
         flash(ctx.request, "Нужны имя и телефон", "error")
         return _to(f"/clients/{c.id}")
     from ..services import clients_card as ccsvc   # 25.11.2026: любой номер любой карточки
@@ -1349,7 +1349,7 @@ def vehicle_owner(vid: str, ctx: Ctx = Depends(get_ctx), phone: str = Form(""), 
     _can_edit_clients(ctx)
     v = _vehicle(ctx, vid)
     ph = svc.norm_phone(phone)
-    if len(ph) < 10:
+    if not svc.phone_ok(ph):
         flash(ctx.request, "Телефон нового владельца", "error")
         return _to(f"/clients/{v.client_id}")
     old = ctx.db.get(Client, v.client_id)

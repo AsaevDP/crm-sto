@@ -129,6 +129,12 @@ def _exp_late(p):
 from .services.stock import EXPECT_TIMES  # noqa: E402
 templates.env.globals.update(exp_label=_exp_label, exp_late=_exp_late, EXPECT_TIMES=EXPECT_TIMES)
 
+# 05.12.2026 (брат): «Страна и форматы» — телефон, госномер, валюта (services/regional.py). «₴» в шаблонах меняется на
+# выбранную валюту при выдаче страницы (CurrencyMiddleware); в новых местах можно писать {{ cur() }}.
+from .services import regional as _rg  # noqa: E402
+templates.env.globals.update(fmt_phone=_rg.fmt_phone, fmt_plate=_rg.fmt_plate, cur=_rg.cur, cur_name=_rg.cur_name,
+                             phone_example=_rg.phone_example, plate_example=_rg.plate_example)
+
 
 @dataclass
 class Ctx:

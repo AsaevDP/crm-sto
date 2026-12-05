@@ -326,7 +326,7 @@ async def wash_create(request: Request, ctx: Ctx = Depends(get_ctx)):
                         scenario="A", complaint=g("note").strip()[:1000], mechanic_id=str(washer.id) if washer else "",
                         fuel_level=g("fuel_level"), intake_note=g("intake_note"), same_owner=g("same_owner") or "same")
     errors = []
-    if len(osvc.norm_phone(f.phone)) < 10:
+    if not osvc.phone_ok(osvc.norm_phone(f.phone)):
         errors.append("Телефон клиента")
     if not f.name.strip():
         errors.append("Имя клиента")

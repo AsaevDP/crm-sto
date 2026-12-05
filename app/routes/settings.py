@@ -45,7 +45,10 @@ def index(ctx: Ctx = Depends(get_ctx)):
     if not ctx.can("settings.access", "users.manage", "orders.grant_access"):
         return _back("/settings/users")  # только увольнение: сразу сотрудники и архив
     n_users = ctx.db.scalar(select(func.count()).select_from(User).where(User.branch_id == ctx.branch.id))
-    return ctx.render("settings/index.html", title="Настройки", n_users=n_users)
+    from ..services import countries as cn
+    from ..services import regional as rg
+    return ctx.render("settings/index.html", title="Настройки", n_users=n_users,
+                      locale_name=cn.COUNTRIES.get(rg.CFG["country"], {}).get("name", ""))
 
 
 # ---------- Мои настройки (27.11.2026, брат): кружки «для сведения» у директора, зама, админа ----------
@@ -146,6 +149,32 @@ def numbering_save(ctx: Ctx = Depends(get_ctx), template: str = Form(...), code:
     ctx.db.commit()
     flash(ctx.request, "Сохранено")
     return _back("/settings/numbering")
+
+
+# ---------- Страна и форматы (05.12.2026, брат): телефон, госномер, валюта. Язык CRM — всегда русский ----------
+@router.get("/locale")
+def locale_form(ctx: Ctx = Depends(get_ctx)):
+    ctx.need("settings.access")
+    from ..services import countries as cn
+    from ..services import regional as rg
+    presets = {c["iso"]: cn.preset(c["iso"]) for c in cn.sorted_list()}
+    return ctx.render("settings/locale.html", title="Страна и форматы", cfg=dict(rg.CFG), presets=presets,
+                      countries=cn.sorted_list(), popular=[cn.COUNTRIES[i] for i in cn.POPULAR],
+                      currencies=sorted(cn.CURRENCIES.items()))
+
+
+@router.post("/locale")
+async def locale_save(ctx: Ctx = Depends(get_ctx)):
+    ctx.need("settings.access")
+    from ..services import regional as rg
+    form = await ctx.request.form()
+    keys = ("country", "dial", "trunk", "nlen", "group", "disp", "sample", "plate_masks", "plate_example",
+            "plate_alpha", "cur", "cur_sym", "cur_name")
+    v = rg.save(ctx.db, ctx.branch.id, {k: str(form.get(k) or "").strip() for k in keys})
+    ctx.db.commit()
+    from ..services import countries as cn
+    flash(ctx.request, f"Сохранено: {cn.COUNTRIES[v['country']]['name']} · +{v['dial']} · {v['cur_sym']}")
+    return _back("/settings/locale")
 
 
 # ---------- Роли и права ----------

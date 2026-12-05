@@ -46,7 +46,7 @@ def check(data: dict, lines: list[dict]) -> list[str]:
     e = []
     if not (data.get("last_name") or "").strip() and not (data.get("first_name") or "").strip():
         e.append("Фамилия и имя покупателя")
-    if len(osvc.norm_phone(data.get("phone") or "")) < 10:
+    if not osvc.phone_ok(osvc.norm_phone(data.get("phone") or "")):
         e.append("Телефон покупателя")
     if not [l for l in lines if (l.get("code") or "").strip()]:
         e.append("Хотя бы одна деталь (код с сайта: Р-0001 или Н-0001)")

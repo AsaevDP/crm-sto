@@ -61,7 +61,7 @@
         <select class="field" name="supplier_id"><option value="">— выбрать —</option>
           {% for s in suppliers %}<option value="{{ s.id }}" {% if s.id == p.supplier_id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></label>
       <label class="caption">или новый<input class="field" name="supplier_new" placeholder="Название"></label>
-      <label class="caption">Телефон<input class="field" name="supplier_phone" value="{{ supplier.phone if supplier else '' }}" inputmode="tel" placeholder="+380…"></label>
+      <label class="caption">Телефон<input class="field" name="supplier_phone" value="{{ supplier.phone if supplier else '' }}" inputmode="tel" placeholder="{{ phone_example() }}"></label>
       <label class="caption">№ счёта / заказа<input class="field" name="supplier_invoice" value="{{ p.supplier_invoice }}" placeholder="у поставщика"></label>
       <label class="caption">Привезут<input class="field" type="date" name="expected_on" value="{{ p.expected_on.isoformat() if p.expected_on else '' }}"></label>
       <label class="caption">Во сколько{{ time_select(p.expected_time or "") }}</label>

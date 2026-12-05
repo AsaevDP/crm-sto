@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{# 05.12.2026 (брат): «Страна и форматы» — телефон, госномер, валюта по стране. Язык CRM не меняется.
+   Значки валют приходят в JSON (\u-коды): иначе CurrencyMiddleware заменил бы «₴» в списке на выбранную валюту. #}
+{% block content %}
+<header class="page-head">
+  <div><a class="back" href="/settings">{{ icon("back") }}Настройки</a><h1 class="large-title">Страна и форматы</h1></div>
+</header>
+
+<form class="form loc-form" method="post" id="loc">
+  <div class="card form">
+    <label>Страна
+      <select class="field" name="country" id="country">
+        <optgroup label="Часто выбирают">
+          {% for c in popular %}<option value="{{ c.iso }}" {% if c.iso == cfg.country %}selected{% endif %}>{{ c.name }} · +{{ c.dial }}</option>{% endfor %}
+        </optgroup>
+        <optgroup label="Все страны">
+          {% for c in countries %}<option value="{{ c.iso }}">{{ c.name }} · +{{ c.dial }}</option>{% endfor %}
+        </optgroup>
+      </select>
+    </label>
+    <p class="hint" style="margin:0">Выберите страну — ниже подставятся телефон, госномер и валюта. Любое поле можно поправить
+      вручную. Язык CRM остаётся русским.</p>
+  </div>
+
+  <div class="loc-grid">
+    <div class="card form">
+      <div class="headline">Телефон</div>
+      <div class="loc-prev"><span class="footnote">Так будет видно</span><b class="mono" id="ph-disp"></b>
+        <span class="footnote">Вводят так</span><b class="mono" id="ph-in"></b></div>
+      <div class="form-row">
+        <label>Код страны<input class="field mono" name="dial" id="dial" inputmode="numeric" maxlength="4" value="{{ cfg.dial }}"></label>
+        <label>Префикс внутри страны<input class="field mono" name="trunk" id="trunk" inputmode="numeric" maxlength="3" value="{{ cfg.trunk }}" placeholder="нет"></label>
+        <label>Цифр в номере<input class="field mono" name="nlen" id="nlen" type="number" min="4" max="13" value="{{ cfg.nlen }}"></label>
+      </div>
+      <label>Как делить цифры <span class="caption">— X = цифра</span><input class="field mono" name="group" id="group" value="{{ cfg.group }}"></label>
+      <input type="hidden" name="disp" id="disp" value="{{ cfg.disp }}">
+      <input type="hidden" name="sample" id="sample" value="{{ cfg.sample }}">
+      <p class="hint" style="margin:0">Номер своей страны вводят как привыкли — с префиксом или без. Иностранный — с «+» и кодом
+        страны (например +48 512 345 678): CRM сохранит его как есть и покажет по правилам той страны.</p>
+    </div>
+
+    <div class="card form">
+      <div class="headline">Госномер</div>
+      <div class="loc-prev"><span class="footnote">Образец</span><b class="mono" id="pl-prev"></b></div>
+      <label>Образец номера<input class="field mono" name="plate_example" id="plate_example" maxlength="20" value="{{ cfg.plate_example }}"></label>
+      <label>Виды номера <span class="caption">— A = буква, 9 = цифра, по одному в строке</span>
+        <textarea class="field mono" name="plate_masks" id="plate_masks" rows="3">{{ cfg.plate_masks|replace("|", "\n") }}</textarea></label>
+      <label>Буквы в номере
+        <select class="field" name="plate_alpha" id="plate_alpha">
+          <option value="lat" {% if cfg.plate_alpha != "cyr" %}selected{% endif %}>Латиница (AB 123)</option>
+          <option value="cyr" {% if cfg.plate_alpha == "cyr" %}selected{% endif %}>Кириллица (АВ 123)</option>
+        </select></label>
+      <p class="hint" style="margin:0">Номер вводят с пробелами или без, любыми буквами — поиск найдёт. Не подошёл ни под один
+        вид (иностранная машина) — показывается как ввели. Видов нет — все номера как ввели.</p>
+    </div>
+
+    <div class="card form">
+      <div class="headline">Валюта</div>
+      <div class="loc-prev"><span class="footnote">Сумма будет выглядеть так</span><b class="mono" id="cur-prev"></b></div>
+      <label>Валюта<select class="field" name="cur" id="cur"></select></label>
+      <div class="form-row">
+        <label>Значок<input class="field" name="cur_sym" id="cur_sym" maxlength="6"></label>
+        <label>Коротко<input class="field" name="cur_name" id="cur_name" maxlength="20"></label>
+      </div>
+      <p class="hint warn-hint" style="margin:0">Суммы по курсу не пересчитываются — меняется только подпись во всей CRM:
+        экраны, документы, сообщения, Excel.</p>
+    </div>
+  </div>
+  <button class="btn">Сохранить</button>
+</form>
+
+<style>
+  .loc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+  .loc-prev { display: grid; grid-template-columns: 1fr; gap: 2px; padding: 10px 12px; border-radius: 10px;
+              background: var(--surface-2); }
+  .loc-prev b { font-size: 20px; font-weight: 600; white-space: nowrap; overflow-wrap: normal; margin-bottom: 4px; }
+  .loc-prev b:last-child { margin-bottom: 0; }
+  @media (max-width: 600px) { .loc-grid { grid-template-columns: 1fr; } .loc-prev b { font-size: 17px; } }
+</style>
+
+<script>
+(function () {
+  const P = {{ presets|tojson }}, CUR = {{ currencies|tojson }}, start = {{ cfg|tojson }};
+  const $ = id => document.getElementById(id);
+  const curSel = $('cur');
+  CUR.forEach(([code, [sym, name]]) => curSel.add(new Option(code + ' · ' + sym + ' · ' + name, code)));
+  function fill(pat, d) { let i = 0; return pat.replace(/X/g, () => d[i++] ?? '·'); }
+  function upd() {
+    const iso = $('country').value, pr = P[iso] || {}, dial = $('dial').value.replace(/\D/g, ''),
+          n = +$('nlen').value || 0, grp = $('group').value, trunk = $('trunk').value.replace(/\D/g, '');
+    let sample = $('sample').value.replace(/\D/g, '');
+    if (sample.length !== n) sample = (pr.nlen === n && pr.sample) || Array.from({length: n}, (_, i) => (i + 1) % 10).join('');
+    $('sample').value = sample;
+    const disp = (pr.dial === dial && pr.group === grp) ? pr.disp : '+' + 'X'.repeat(dial.length) + ' ' + grp;
+    $('disp').value = disp;
+    $('ph-disp').textContent = fill(disp, dial + sample);
+    $('ph-in').textContent = (trunk.length > 1 ? trunk + ' ' : trunk) + fill(grp, sample);
+    $('pl-prev').textContent = $('plate_example').value || 'как на машине';
+    $('cur-prev').textContent = '12 345,50 ' + ($('cur_sym').value || curSel.value);
+  }
+  function setCur(code, keepText) {
+    curSel.value = code;
+    const c = CUR.find(x => x[0] === code);
+    if (c && !keepText) { $('cur_sym').value = c[1][0]; $('cur_name').value = c[1][1]; }
+  }
+  function apply(iso) {
+    const p = P[iso]; if (!p) return;
+    ['dial', 'trunk', 'nlen', 'group', 'disp', 'sample', 'plate_example', 'plate_alpha'].forEach(k => $(k).value = p[k]);
+    $('plate_masks').value = (p.plate_masks || '').split('|').filter(Boolean).join('\n');
+    setCur(p.cur);
+    upd();
+  }
+  setCur(start.cur, true);
+  $('cur_sym').value = start.cur_sym; $('cur_name').value = start.cur_name;
+  $('country').addEventListener('change', e => apply(e.target.value));
+  curSel.addEventListener('change', () => { setCur(curSel.value); upd(); });
+  $('loc').addEventListener('input', upd);
+  upd();
+})();
+</script>
+{% endblock %}

@@ -39,7 +39,7 @@
         <button type="button" class="btn btn-plain btn-sm" id="unpick">Новый клиент</button>
       </div>
       <div class="form-row">
-        <label>Телефон *<input class="field" name="phone" type="tel" inputmode="tel" placeholder="067 123 45 67" required></label>
+        <label>Телефон *<input class="field" name="phone" type="tel" inputmode="tel" placeholder="{{ phone_example() }}" required></label>
         <label>Имя *<input class="field" name="name" placeholder="Олег Коваленко" required autocapitalize="words"></label>
       </div>
     </div>
@@ -51,7 +51,7 @@
     <div class="card form">
       <div class="vehicles" id="vehicles" hidden></div>
       <div class="form-row">
-        <label>Госномер *<input class="field mono plate" name="plate" placeholder="АА 1234 ВС" required autocapitalize="characters"></label>
+        <label>Госномер *<input class="field mono plate" name="plate" placeholder="{{ plate_example() }}" required autocapitalize="characters"></label>
         <label>Марка *<input class="field" name="make" list="makes" placeholder="Toyota" required></label>
         <label>Модель *<input class="field" name="model" placeholder="Camry" required></label>
       </div>

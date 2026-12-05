@@ -292,12 +292,12 @@
       {% for l in lifts %}<option value="{{ l.id }}" {% if e and e.lift_id == l.id %}selected{% endif %}>{{ l.full_label }}</option>{% endfor %}</select></label>
   </div>
   <div class="form-row">
-    <label>Телефон<input class="field" name="phone" type="tel" inputmode="tel" placeholder="067 123 45 67" value="{{ fmt_phone(e.phone) if e else '' }}"></label>
+    <label>Телефон<input class="field" name="phone" type="tel" inputmode="tel" placeholder="{{ phone_example() }}" value="{{ fmt_phone(e.phone) if e else '' }}"></label>
     <label>Имя клиента<input class="field" name="client_name" placeholder="Иван" value="{{ e.client_name if e else '' }}"></label>
   </div>
   <div class="form-row">
     <label>Авто<input class="field" name="car" placeholder="Toyota Camry" value="{{ e.car if e else '' }}"></label>
-    <label>Госномер<input class="field mono" name="plate" placeholder="АА 1234 ВВ" value="{{ fmt_plate(e.plate) if e else '' }}"></label>
+    <label>Госномер<input class="field mono" name="plate" placeholder="{{ plate_example() }}" value="{{ fmt_plate(e.plate) if e else '' }}"></label>
   </div>
   <label>Что делать<textarea class="field" name="work" rows="2" placeholder="ТО, стук спереди…">{{ e.work if e else '' }}</textarea></label>
   <label>Заметка<input class="field" name="note" placeholder="необязательно" value="{{ e.note if e else '' }}"></label>

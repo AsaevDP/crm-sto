@@ -65,6 +65,8 @@ async def lifespan(_app):
             from .services import places as places_svc
             places_svc.ensure(db, b.id)   # 21.11.2026: рабочие места — вид и номер, всего 40 (лишние выключены)
         db.commit()
+        from .services import regional
+        regional.load(db)   # 05.12.2026: «Страна и форматы» — телефон, госномер, валюта
     if DEMO:
         from .demo_data import populate
         populate()  # демо: выдуманные клиенты, наряды на всех этапах, склад
@@ -85,6 +87,9 @@ async def lifespan(_app):
 
 
 app = FastAPI(title="CRM СТО", lifespan=lifespan, docs_url=None, redoc_url=None)
+from .services.regional import CurrencyMiddleware, patch_openpyxl  # noqa: E402
+app.add_middleware(CurrencyMiddleware)   # 05.12.2026: «₴» → выбранная валюта (если не гривна)
+patch_openpyxl()                         # и в Excel
 app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY, session_cookie="crm_session",
                    max_age=14 * 24 * 3600, same_site="lax", https_only=COOKIE_SECURE)
 

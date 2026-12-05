@@ -17,31 +17,9 @@ MAX_PHOTOS = 20
 MAX_PHOTO_BYTES = 8 * 1024 * 1024
 
 # ---------- Нормализация ----------
-# На укр. номерах буквы кириллические, но выглядят как латинские. Люди вводят и так, и так —
-# приводим всё к кириллице, чтобы «AA1234BC» и «АА 1234 ВС» были одним номером.
-_LAT2CYR = str.maketrans("ABCEHIKMOPTXY", "АВСЕНІКМОРТХУ")
-
-
-def norm_plate(s: str) -> str:
-    return re.sub(r"[\s\-]", "", (s or "").upper()).translate(_LAT2CYR)
-
-
-def norm_phone(s: str) -> str:
-    """Храним только цифры с кодом страны: 0671234567 / 671234567 / +38 (067)… → 380671234567."""
-    from .clients_card import norm_phone as _n
-    return _n(s)
-
-
-def fmt_phone(d: str) -> str:
-    if len(d) == 12 and d.startswith("380"):
-        return f"+38 {d[2:5]} {d[5:8]} {d[8:10]} {d[10:]}"
-    return f"+{d}" if d else ""
-
-
-def fmt_plate(p: str) -> str:
-    """АА1234ВС → АА 1234 ВС (стандартный укр. формат), иначе как есть."""
-    m = re.fullmatch(r"([А-ЯІЇЄ]{2})(\d{4})([А-ЯІЇЄ]{2})", p or "")
-    return " ".join(m.groups()) if m else (p or "")
+# 05.12.2026 (брат): телефон и госномер — по «Настройки → Страна и форматы» (services/regional.py).
+# Госномер храним кириллицей там, где латиница похожа: «AA1234BC» и «АА 1234 ВС» — один номер.
+from .regional import fmt_phone, fmt_plate, norm_phone, norm_plate, phone_ok  # noqa: E402,F401
 
 
 # ---------- Видимость ----------
@@ -491,7 +469,7 @@ class IntakeForm:
 
     def errors(self, n_photos: int) -> list[str]:
         e = []
-        if len(norm_phone(self.phone)) < 10:
+        if not phone_ok(norm_phone(self.phone)):
             e.append("Телефон клиента")
         if not self.name.strip():
             e.append("Имя клиента")

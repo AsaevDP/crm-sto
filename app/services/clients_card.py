@@ -18,32 +18,14 @@ _CODE = re.compile(r"^\s*[кКkK]\s*[-–—]?\s*0*(\d{1,7})\s*$")
 
 
 # ---------------------------------------------------------------- телефон
-def norm_phone(s: str) -> str:
-    """Только цифры с кодом страны: 0671234567 / 671234567 / +38 (067) 123-45-67 → 380671234567."""
-    d = re.sub(r"\D", "", s or "")
-    if len(d) == 10 and d.startswith("0"):
-        d = "38" + d
-    elif len(d) == 9 and not d.startswith("0"):
-        d = "380" + d
-    elif len(d) == 11 and d.startswith("80"):
-        d = "3" + d
-    return d
-
-
-def phone_key(q: str) -> str:
-    """Кусок для поиска «содержит»: цифры без кода страны и без ведущего 0 (+380 63 12… и 063 12… → 6312…)."""
-    d = re.sub(r"\D", "", q or "")
-    for p in ("380", "80"):
-        if d.startswith(p) and len(d) > len(p) + 1:
-            return d[len(p):]
-    return d[1:] if d.startswith("0") and len(d) > 2 else d
+from .regional import norm_phone, phone_key, phone_ok  # noqa: E402,F401 — 05.12.2026: по «Стране и форматам»
 
 
 def client_ids_by_phone(db: Session, branch_id, q: str, exact: bool = False) -> set:
     """Клиенты по телефону (все номера карточки). exact — полный номер (9+ цифр), иначе — кусок от 3 цифр."""
     if exact:
         full = norm_phone(q)
-        if len(full) < 12:
+        if not phone_ok(full):
             return set()
         conds_p, conds_c = [ClientPhone.phone == full], [Client.phone == full]
     else:
@@ -70,8 +52,9 @@ def phones(db: Session, c: Client) -> list[ClientPhone]:
 def add_phone(db: Session, c: Client, phone: str, note: str = "") -> str:
     """Добавить номер в карточку. Ошибка — текст. Номер у другого клиента — ошибка (сначала объединить карточки)."""
     p = norm_phone(phone)
-    if len(p) < 12:
-        return "Номер телефона: 10 цифр, например 067 123 45 67"
+    if not phone_ok(p):
+        from .regional import phone_hint
+        return phone_hint()
     other = client_ids_by_phone(db, c.branch_id, p, exact=True) - {c.id}
     if other:
         o = db.get(Client, next(iter(other)))
@@ -191,7 +174,7 @@ def duplicate_groups(db: Session, branch_id) -> list[set]:
                       .where(ClientPhone.branch_id == branch_id, Client.merged_into.is_(None))).all()
     by: dict = {}
     for ph, cid in rows:
-        if len(ph) >= 12:
+        if phone_ok(ph):
             by.setdefault(("p", ph), set()).add(cid)
     for v in db.scalars(select(Vehicle).join(Client, Client.id == Vehicle.client_id)
                         .where(Vehicle.branch_id == branch_id, Client.merged_into.is_(None))):
