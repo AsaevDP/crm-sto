@@ -31,14 +31,15 @@
     <p class="footnote" style="margin:2px 0 0">Кто кому подчиняется и кто с кем работает. {{ "Нажмите на человека, чтобы поменять." if can_edit else "Менять может только админ (владелец)." }}</p></div>
 </header>
 
-{# 06.12.2026 (брат): четыре варианта развития СТО. Нажали — окошко «Как будет»: схема-пример, команды, что
-   изменится в настройках, кого не хватает. «Применить» меняет только разделы и кто ведёт склад — людей не трогает. #}
+
+{# 06.12.2026 (брат): четыре варианта развития СТО. Нажали — СВОЁ окно поверх страницы «Как будет»: схема-пример,
+   команды, что изменится в настройках, кого не хватает. «Применить» меняет только разделы и кто ведёт склад. #}
 <p class="footnote og-looks">Сейчас ваша СТО похожа на: <b>{{ presets[looks][0] }}</b> — по тем, кто работает.
   {% if cur_preset and cur_preset != looks %}Настройки — как у «{{ presets[cur_preset][0] }}».{% endif %}</p>
 <div class="st-presets og-presets">
-  {% for k, (name, sub, _, _) in presets.items() %}
-  <a class="st-preset {{ 'on' if (pv and pv.key == k) or (not pv and cur_preset == k) }}" href="/settings/structure?v={{ v }}&preset={{ k }}#og-pv">
-    <b>{{ loop.index }}. {{ name }}{% if k == looks %} <span class="og-now">похожа</span>{% endif %}</b><span class="caption">{{ sub }}</span></a>
+  {% for x in pvs %}
+  <a class="st-preset {{ 'on' if cur_preset == x.key }}" href="/settings/structure?v={{ v }}&preset={{ x.key }}" data-pv="{{ x.key }}">
+    <b>{{ loop.index }}. {{ x.name }}{% if x.key == looks %} <span class="og-now">похожа</span>{% endif %}</b><span class="caption">{{ x.sub }}</span></a>
   {% endfor %}
 </div>
 
@@ -55,9 +56,10 @@
   {% endif %}
 </div>
 {% endmacro %}
-{% if pv %}
-<div class="card compact st-preview og-pv" id="og-pv">
-  <div class="card-h"><span class="headline">{{ pv.name }} — как будет</span><a class="caption" href="/settings/structure?v={{ v }}">Закрыть</a></div>
+{% for pv in pvs %}
+<dialog class="sheet og-pv-dlg" id="pv-{{ pv.key }}" aria-label="{{ pv.name }} — как будет">
+  <div class="card-h"><span class="headline">{{ loop.index }}. {{ pv.name }} — как будет</span>
+    <form method="dialog"><button class="btn btn-plain btn-sm" aria-label="Закрыть">✕ Закрыть</button></form></div>
   <div class="og-pv-in">
     <div class="og-pv-tree">
       <div class="caption" style="margin-bottom:8px">Пример: кто кому подчиняется · оранжевая рамка — старший</div>
@@ -78,12 +80,27 @@
         и не переводит — это в карточке сотрудника. Открытые наряды доходят как шли, данные не удаляются.</p>
       {% if can_edit and pv.changes %}
       <div class="st-acts"><form method="post" action="/settings/structure/preset" class="one-shot"><input type="hidden" name="key" value="{{ pv.key }}">
-        <button class="btn btn-sm">Применить</button></form><a class="btn btn-sm btn-gray" href="/settings/structure?v={{ v }}">Отмена</a></div>
+        <button class="btn btn-sm">Применить</button></form><form method="dialog"><button class="btn btn-sm btn-gray">Отмена</button></form></div>
       {% endif %}
     </div></div>
   </div>
-</div>
-{% endif %}
+</dialog>
+{% endfor %}
+<script>
+// Кнопка варианта открывает своё окно; ?preset=… в адресе — сразу открыто. Закрыли — адрес без ?preset.
+(function () {
+  const open = k => { const d = document.getElementById('pv-' + k); if (d && !d.open) d.showModal(); };
+  document.querySelectorAll('[data-pv]').forEach(a => a.addEventListener('click', e => {
+    e.preventDefault(); open(a.dataset.pv);
+    const u = new URL(location.href); u.searchParams.set('preset', a.dataset.pv); history.replaceState(null, '', u);
+  }));
+  document.querySelectorAll('.og-pv-dlg').forEach(d => {
+    d.addEventListener('close', () => { const u = new URL(location.href); u.searchParams.delete('preset'); history.replaceState(null, '', u); });
+    d.addEventListener('click', e => { if (e.target === d) d.close(); });   // нажали мимо окна — закрыть
+  });
+  {% if open_pv %}open({{ open_pv|tojson }});{% endif %}
+})();
+</script>
 
 <nav class="sn-switch mq-switch og-switch">
   <a href="/settings/structure?v=tree" class="{{ 'on' if v == 'tree' }}"><span class="sn-sw-ic">🔽</span><span class="sn-sw-t"><b>Подчинение</b></span></a>

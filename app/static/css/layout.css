@@ -2148,7 +2148,12 @@ tr.low td { background: color-mix(in srgb, var(--red) 5%, transparent); }
 .og-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
 .og-presets .st-preset { max-width: none; }
 .og-now { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 6px; background: color-mix(in srgb, var(--green) 18%, transparent); }
-.st-preview.og-pv { max-width: none; }
+/* Окно варианта поверх страницы: широкое, прокручивается внутри, если не помещается по высоте */
+dialog.sheet.og-pv-dlg { width: min(1160px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; }
+.og-pv-dlg .card-h { position: sticky; top: -22px; margin: -22px -22px 12px; padding: 16px 22px 10px; background: var(--surface); z-index: 1;
+  display: flex; justify-content: space-between; align-items: center; }
+.og-pv-dlg .card-h form { margin: 0; }
+.og-pv-dlg .st-acts form { margin: 0; }
 .og-pv-in { display: grid; gap: 16px; }
 .og-pv-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px 24px; align-items: start;
   padding-top: 12px; border-top: 0.5px solid var(--separator); }

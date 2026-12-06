@@ -336,12 +336,14 @@ def structure_page(ctx: Ctx = Depends(get_ctx), t: str = "", preset: str = "", v
                       "team_role": u.role.code in hs.TEAM_ROLES,
                       "team_with": org.by_id.get(u.works_with_id) if u.works_with_id else None}
     sec = next((s for s in data["sections"] if f"sec-{s['key']}" == t), None)
-    pv = None
-    if preset in ss.PRESETS:
-        name, sub, _, _ = ss.PRESETS[preset]
-        pv = {"key": preset, "name": name, "sub": sub, "changes": ss.preset_changes(ctx.db, ctx.branch.id, preset),
-              "example": ss.EXAMPLES[preset], "teams": ss.EXAMPLE_TEAMS[preset], "missing": ss.missing(ctx.db, ctx.branch.id, preset)}
-    return ctx.render("settings/structure.html", title="Как устроена СТО", d=data, t=t, sel=sel, sec=sec, pv=pv, v=v,
+    # Каждый вариант — своё окно поверх страницы (06.12.2026, брат); ?preset=… открывает его сразу
+    pvs = []
+    for key, (name, sub, _, _) in ss.PRESETS.items():
+        pvs.append({"key": key, "name": name, "sub": sub, "changes": ss.preset_changes(ctx.db, ctx.branch.id, key),
+                    "example": ss.EXAMPLES[key], "teams": ss.EXAMPLE_TEAMS[key], "missing": ss.missing(ctx.db, ctx.branch.id, key)})
+    open_pv = preset if preset in ss.PRESETS else ""
+    return ctx.render("settings/structure.html", title="Как устроена СТО", d=data, t=t, sel=sel, sec=sec, pvs=pvs,
+                      open_pv=open_pv, v=v,
                       tree=tr, teams=hs.teams(ctx.db, ctx.branch.id), person=person, ROLE_COLOR=ss.ROLE_COLOR,
                       presets=ss.PRESETS, looks=ss.looks_like(ctx.db, ctx.branch.id), can_edit=ctx.user.role.code == ADMIN_ROLE and not ctx.viewing_as,
                       cur_preset=st.get(ctx.db, ctx.branch.id, ss.KEY).get("preset", ""))
