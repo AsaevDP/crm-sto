@@ -2164,7 +2164,16 @@ tr.low td { background: color-mix(in srgb, var(--red) 5%, transparent); }
 .og-t-list { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .og-team .og-card { width: 150px; }
 .og-self, .og-none { font-size: 12px; padding: 6px 10px; border-radius: 10px; border: 1px dashed var(--separator); color: var(--text-2); }
-.og-free { border: 1.5px dashed var(--separator); background: transparent; box-shadow: none; }
+.og-free { border: 1.5px dashed var(--separator); background: transparent; box-shadow: none; margin: 0 0 14px; }
+/* Перетаскивание плиток между командами (06.12.2026): плитка «в руке», окно-цель подсвечено, на телефоне — палец */
+[data-drag] { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+body.og-dragging, body.og-dragging * { cursor: grabbing !important; user-select: none; }
+.og-card.og-lifted { opacity: .35; }
+.og-ghost { position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; opacity: .95;
+  box-shadow: inset 0 4px 0 var(--tc), 0 12px 28px rgba(0, 0, 0, .22); }
+body.og-dragging .og-drop { transition: background .12s, box-shadow .12s; }
+.og-drop.og-over { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); box-shadow: inset 0 0 0 2px var(--accent); }
+.og-drop.og-saving { opacity: .6; }
 @media (max-width: 700px) {
   .og-switch { grid-template-columns: 1fr 1fr 1fr; }
   .og-switch .sn-sw-ic { display: none; }

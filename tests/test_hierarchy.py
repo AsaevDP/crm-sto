@@ -152,3 +152,27 @@ def test_tree_page_renders(client):
     page = client.get("/settings/structure").text
     assert "og-tree" in page and "Виктор Директоров" in page and "Подчинение" in page
     assert client.get("/settings/structure?v=teams").status_code == 200
+
+
+def test_drag_team_endpoint(client):
+    try:
+        _as(client, "admin")
+        with SessionLocal() as db:
+            aid, iid, did = _u(db, "andrey").id, _u(db, "irina").id, _u(db, "director").id
+        r = client.post("/settings/structure/team", data={"user_id": str(aid), "team": str(iid)})
+        assert r.json()["ok"]
+        with SessionLocal() as db:
+            assert _u(db, "andrey").works_with_id == iid
+        page = client.get("/settings/structure?v=teams").text
+        assert f'data-drag="{aid}"' in page and 'data-team=""' in page and "teams-drag.js" in page
+        r = client.post("/settings/structure/team", data={"user_id": str(aid), "team": ""})   # в «Без команды»
+        with SessionLocal() as db:
+            assert _u(db, "andrey").works_with_id is None
+        # менеджера и директора не таскают; в команду можно только к менеджеру
+        assert client.post("/settings/structure/team", data={"user_id": str(iid), "team": ""}).status_code == 400
+        assert client.post("/settings/structure/team", data={"user_id": str(aid), "team": str(did)}).status_code == 400
+        _as(client, "director")
+        assert client.post("/settings/structure/team", data={"user_id": str(aid), "team": str(iid)}).status_code == 403
+        assert "teams-drag.js" not in client.get("/settings/structure?v=teams").text
+    finally:
+        _clean()

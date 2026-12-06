@@ -3,8 +3,9 @@
    «Команды» — менеджер + запчастист + мастера, «Должности» — плитки и разделы. Нажали на человека — справа окошко:
    старший, кому подчиняется, в паре с каким менеджером (меняет только админ). Данные — services/hierarchy.py,
    services/structure.py. #}
-{% macro card(u, extra="") %}
+{% macro card(u, extra="", drag=False) %}
 <a class="og-card {{ extra }} {{ 'on' if t == 'u-' ~ u.id }} {{ 'og-sr' if u.senior }}" href="/settings/structure?v={{ v }}&t=u-{{ u.id }}"
+   {% if drag and can_edit %}data-drag="{{ u.id }}" data-kind="{{ 'parts' if u.role.code == 'partsman' else 'masters' }}" draggable="false"{% endif %}
    style="--tc:{{ color_css(ROLE_COLOR.get(u.role.code, 'gray')) }}">
   <span class="og-pos">{{ u.position }}</span><b>{{ u.full_name }}</b>
   {% if u.boss_id and tree.boss.get(u.id) and tree.boss[u.id].id == u.boss_id %}<span class="og-man" title="Начальник выбран вручную">вручную</span>{% endif %}
@@ -105,26 +106,26 @@
       {% for n in tree.roots %}{{ node(n) }}{% else %}<p class="footnote">Сотрудников нет</p>{% endfor %}
     </div></div>
   {% elif v == "teams" %}
-    <p class="footnote" style="margin:0 0 10px">Команда — менеджер, его запчастист и мастера, с которыми он обычно работает. В нарядах мастер
-      выбирается как раньше; команда подставляет запчастиста при приёмке и видна на схеме.</p>
+    <p class="footnote" style="margin:0 0 10px">Команда — менеджер, его запчастисты и мастера. {% if can_edit %}<b>Плитку можно перетащить мышкой
+      (или пальцем)</b> в другую команду или в «Без команды». {% endif %}Меню и права от команды не меняются; запчастист команды
+      подставляется сам при приёмке новых машин у этого менеджера.</p>
+    <div class="card compact og-team og-free og-drop" data-team="">
+      <div class="og-t-h"><b>Без команды</b><span class="caption">{{ teams.free|length }} · {{ "перетащите в команду" if can_edit else "ни с кем не в паре" }}</span></div>
+      <div class="og-t-list">{% for p in teams.free %}{{ card(p, drag=True) }}{% else %}<span class="og-none">все в командах</span>{% endfor %}</div>
+    </div>
     <div class="og-teams">
       {% for x in teams.teams %}
-      <div class="card compact og-team">
+      <div class="card compact og-team og-drop" data-team="{{ x.m.id }}">
         <div class="og-t-h">{{ card(x.m) }}</div>
         <div class="og-t-row"><span class="caption">Запчасти</span>
-          <div class="og-t-list">{% for p in x.parts %}{% if p.id == x.m.id %}<span class="og-self">сам себе запчастист</span>{% else %}{{ card(p) }}{% endif %}{% else %}<span class="og-none">нет запчастиста</span>{% endfor %}
+          <div class="og-t-list">{% for p in x.parts %}{% if p.id == x.m.id %}<span class="og-self">сам себе запчастист</span>{% else %}{{ card(p, drag=not x.by_head) }}{% endif %}{% else %}<span class="og-none">нет запчастиста</span>{% endfor %}
             {% if x.by_head %}<span class="caption">подбирает главный менеджер</span>{% endif %}</div></div>
         <div class="og-t-row"><span class="caption">Мастера</span>
-          <div class="og-t-list">{% for p in x.masters %}{{ card(p) }}{% else %}<span class="og-none">не закреплены</span>{% endfor %}</div></div>
+          <div class="og-t-list">{% for p in x.masters %}{{ card(p, drag=True) }}{% else %}<span class="og-none">не закреплены</span>{% endfor %}</div></div>
       </div>
       {% else %}<p class="footnote">Нет ни одного менеджера.</p>{% endfor %}
-      {% if teams.free %}
-      <div class="card compact og-team og-free">
-        <div class="og-t-h"><b>Без команды</b><span class="caption">нажмите — и выберите менеджера</span></div>
-        <div class="og-t-list">{% for p in teams.free %}{{ card(p) }}{% endfor %}</div>
-      </div>
-      {% endif %}
     </div>
+    {% if can_edit %}<script src="{{ asset('/static/js/teams-drag.js') }}"></script>{% endif %}
   {% else %}
   <div class="st-pyr">
     {% for row in d.rows %}

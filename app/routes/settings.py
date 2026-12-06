@@ -346,6 +346,29 @@ def structure_page(ctx: Ctx = Depends(get_ctx), t: str = "", preset: str = "", v
                       cur_preset=st.get(ctx.db, ctx.branch.id, ss.KEY).get("preset", ""))
 
 
+@router.post("/structure/team")
+def structure_team(ctx: Ctx = Depends(get_ctx), user_id: str = Form(...), team: str = Form("")):
+    """«Команды» (06.12.2026, брат): перетащили плитку запчастиста / мастера в команду менеджера или в «Без команды».
+    Меняется только пара (works_with_id): подчинение, права и меню — нет. Только админ."""
+    _structure_admin(ctx)
+    from ..services import hierarchy as hs
+    u = _user(ctx, user_id)
+    if u.role.code not in hs.TEAM_ROLES or not u.active:
+        return JSONResponse({"ok": False, "error": "Эту плитку не перетаскивают"}, status_code=400)
+    try:
+        m = ctx.db.get(User, uuid.UUID(team)) if team else None
+    except ValueError:
+        m = None
+    if team and not (m and m.branch_id == ctx.branch.id and m.active and m.role.code in ("manager", "headmanager")):
+        return JSONResponse({"ok": False, "error": "Команда не найдена"}, status_code=400)
+    if (m.id if m else None) != u.works_with_id:
+        u.works_with_id = m.id if m else None
+        ctx.db.commit()
+    msg = f"{u.short_name} — в команде {m.full_name}" if m else f"{u.short_name} — без команды"
+    flash(ctx.request, msg)
+    return JSONResponse({"ok": True, "msg": msg})
+
+
 @router.post("/structure/person/{user_id}")
 def structure_person(user_id: str, ctx: Ctx = Depends(get_ctx), senior: str = Form(""), boss: str = Form(""),
                      team: str = Form(""), v: str = Form("tree")):
