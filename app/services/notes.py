@@ -32,6 +32,27 @@ def _count(db, q) -> int:
     return db.scalar(select(func.count()).select_from(q.subquery())) or 0
 
 
+def link_for(ctx, n: Notification) -> str:
+    """06.12.2026 (брат): ссылка уведомления — только туда, что этот человек может открыть.
+    «Запросы на выдачу» (экран менеджера) мастеру → «Мои запросы»; очередь мойки не мойщику → наряд;
+    наряд, который ему уже не виден (передали другому мастеру), — без ссылки ("")."""
+    url = n.url or ""
+    if url.startswith("/ready") and not ctx.can("stock.pickup", "stock.issue"):
+        url = "/my-requests" if ctx.can("stock.request_issue", "chem.ask") else ""
+    if url.startswith("/wash/queue") and not ctx.can("chem.ask"):
+        from ..routes.wash import queue_ok
+        if not queue_ok(ctx):
+            url = ""
+    if not url and n.work_order_id:
+        url = f"/orders/{n.work_order_id}"
+    if url.startswith("/orders/") and n.work_order_id:
+        from . import orders as osvc
+        wo = ctx.db.get(WorkOrder, n.work_order_id)
+        if not wo or not osvc.can_view(ctx, wo):
+            return ""
+    return url
+
+
 def is_done(db: Session, n: Notification, user) -> bool:
     """Дело, о котором уведомление, уже сделано (или наряд закрыт). Сообщения «для сведения» — False."""
     k, wid, bid = n.kind, n.work_order_id, n.branch_id

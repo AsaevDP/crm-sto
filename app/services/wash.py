@@ -407,7 +407,11 @@ def _wash_go(db: Session, wo: WorkOrder, car: str, by=None):
     from . import notify as nsvc
     left = [w for w in db.scalars(select(WoWork).where(WoWork.work_order_id == wo.id)) if w.status != "done"]
     pos = next((c.pos for c in board(db, wo.branch_id)["queue"] if c.o.id == wo.id), None)
-    nsvc.send(db, list(dict.fromkeys(w.mechanic_id for w in left if w.mechanic_id)), "wash_go",
+    from ..models import User
+    from ..permissions import WASHERS
+    who = list(dict.fromkeys(w.mechanic_id for w in left if w.mechanic_id))
+    who = [u.id for u in db.scalars(select(User).where(User.id.in_(who))) if u.role and u.role.code in WASHERS]
+    nsvc.send(db, who, "wash_go",   # 06.12.2026: только мойщику / детейлеру — слесарю очередь мойки не открывается
               "Машина в очереди мойки — можно мыть", f"{car}" + (f" · №{pos}" if pos else ""), "/wash/queue#queue", wo, skip=by)
 
 

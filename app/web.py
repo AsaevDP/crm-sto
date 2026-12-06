@@ -1,4 +1,5 @@
 """Общее для всех экранов: шаблоны, текущий пользователь, проверка прав, цвета."""
+import re
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -132,6 +133,27 @@ templates.env.globals.update(exp_label=_exp_label, exp_late=_exp_late, EXPECT_TI
 # 05.12.2026 (брат): «Страна и форматы» — телефон, госномер, валюта (services/regional.py). «₴» в шаблонах меняется на
 # выбранную валюту при выдаче страницы (CurrencyMiddleware); в новых местах можно писать {{ cur() }}.
 from .services import regional as _rg  # noqa: E402
+def _order_open(ctx, wo) -> bool:   # 06.12.2026: ссылка на наряд — только если он откроется (иначе «Нет доступа»)
+    from .services.orders import can_view
+    return bool(wo) and can_view(ctx, wo)
+
+
+from jinja2 import pass_context  # noqa: E402
+from markupsafe import Markup, escape  # noqa: E402
+
+
+@pass_context
+def _olink(context, wo, text, anchor: str = "", cls: str = ""):
+    """Номер / название наряда: ссылка, если наряд у смотрящего откроется, иначе просто текст (06.12.2026)."""
+    ctx = context.get("ctx")
+    c = f' class="{escape(cls)}"' if cls else ""
+    if wo is not None and (ctx is None or _order_open(ctx, wo)):
+        return Markup(f'<a{c} href="/orders/{wo.id}{escape(anchor)}">{escape(text)}</a>')
+    return Markup(f"<span{c}>{escape(text)}</span>")
+
+
+templates.env.globals["order_open"] = _order_open
+templates.env.globals["olink"] = _olink
 templates.env.globals.update(fmt_phone=_rg.fmt_phone, fmt_plate=_rg.fmt_plate, cur=_rg.cur, cur_name=_rg.cur_name,
                              phone_example=_rg.phone_example, plate_example=_rg.plate_example)
 
@@ -160,11 +182,45 @@ class Ctx:
 
     def render(self, template: str, **kw):
         kw.setdefault("active", self.request.url.path)
-        return templates.TemplateResponse(self.request, template, {
+        resp = templates.TemplateResponse(self.request, template, {
             "ctx": self, "user": self.user, "branding": self.branding, "menu": self.menu,
             "accent": accent_style(self.user.role.color), "role_code": self.user.role.code,
             "flash": self.request.session.pop("flash", None), **kw,
         })
+        return _closed_order_links(self, resp)
+
+
+_PURCHASE_HREF = re.compile(r'href="/purchases(?!/by-partsman|/[0-9a-f-]{36}/print)[^"]*"')
+_ORDER_HREF = re.compile(r'href="/orders/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})[^"]*"')
+
+
+def _closed_order_links(ctx: "Ctx", resp):
+    """06.12.2026 (брат: «что-то не открывается»): ссылка на наряд, который у этого человека не откроется (чужой
+    менеджер, наряд передали другому мастеру…), становится обычным текстом — без перехода на «Нет доступа».
+    Одно правило на все экраны: шаблоны могут ставить ссылку на наряд как раньше."""
+    from .services import orders as osvc
+    body = resp.body.decode("utf-8", "replace") if resp.body else ""
+    if not ctx.can("purchases.view") and 'href="/purchases' in body:   # «Закупки» — так же (кладовщик разбора)
+        body = _PURCHASE_HREF.sub('data-closed="1"', body)
+        resp.body = body.encode("utf-8")
+        resp.headers["content-length"] = str(len(resp.body))
+    ids = set(_ORDER_HREF.findall(body))
+    if not ids or osvc.sees_all_orders(ctx):
+        return resp
+    from .models import WorkOrder
+    closed = set()
+    for s in ids:
+        wo = ctx.db.get(WorkOrder, uuid.UUID(s))
+        if wo is None or not osvc.can_view(ctx, wo):
+            closed.add(s)
+    if not closed:
+        return resp
+    # без href ссылка не нажимается (кнопки внутри карточки работают как прежде); вид — a[data-closed] в layout.css
+    body = _ORDER_HREF.sub(lambda m: 'data-closed="1" title="Наряд у вас не открывается"'
+                           if m.group(1) in closed else m.group(0), body)
+    resp.body = body.encode("utf-8")
+    resp.headers["content-length"] = str(len(resp.body))
+    return resp
 
 
 def flash(request: Request, text: str, kind: str = "ok"):

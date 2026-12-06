@@ -306,7 +306,7 @@
     <div class="kv"><span>{{ p.name }}{% if cat and cat.brand %} <span class="tag">{{ cat.brand }}</span>{% endif %}
       <span class="caption" style="display:block">{{ p.qty|num }} шт{% if show_price and p.price %} · {{ p.price|money }} ₴{% endif %}
         {% set ab = people.get(p.archived_by) %}{% if p.archived_at %} · {{ "отказ клиента" if p.refuse_reason else "убрал" }}{% if ab %} {{ ab.short_name }}{% endif %} {{ p.archived_at.astimezone().strftime("%d.%m %H:%M") }}{% endif %}</span>
-      {% if p.refuse_reason %}<span class="caption part-refused">Причина: {{ p.refuse_reason }}{% if lo %} · <a href="/stock/leftovers">{{ LEFT_STATUS[lo.status][0] }}</a>{% endif %}</span>{% endif %}</span>
+      {% if p.refuse_reason %}<span class="caption part-refused">Причина: {{ p.refuse_reason }}{% if lo %} · {% if ctx.can("parts.pick", "stock.manage", "purchases.by_partsman") %}<a href="/stock/leftovers">{{ LEFT_STATUS[lo.status][0] }}</a>{% else %}{{ LEFT_STATUS[lo.status][0] }}{% endif %}{% endif %}</span>{% endif %}</span>
       {% if can_archive %}<form method="post" action="/orders/{{ wo.id }}/parts/{{ p.id }}/restore"><button class="btn btn-sm btn-tinted">Вернуть</button></form>{% endif %}</div>
     {% endfor %}
   </details>

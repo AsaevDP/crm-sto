@@ -1104,8 +1104,12 @@ def mark_ready(db: Session, req: IssueRequest, user) -> bool:
     req.status, req.ready_at, req.ready_by = "ready", now(), user.id
     wo = db.get(WorkOrder, req.work_order_id)
     where = "у кладовщика разбора (б/у)" if req.zone == "razbor" else "у кладовщика"
-    nsvc.send(db, [wo.manager_id, req.created_by], "issue_ready", f"Запчасти готовы к выдаче — {where}",
-              f"{nsvc.car(db, wo)} · наряд {wo.number}", "/ready", wo, skip=user.id)
+    # 06.12.2026: менеджеру — его «Запросы на выдачу», мастеру, который просил, — «Мои запросы» (у него /ready нет)
+    text = f"{nsvc.car(db, wo)} · наряд {wo.number}"
+    nsvc.send(db, [wo.manager_id], "issue_ready", f"Запчасти готовы к выдаче — {where}", text, "/ready", wo, skip=user.id)
+    if req.created_by and req.created_by != wo.manager_id:
+        nsvc.send(db, [req.created_by], "issue_ready", f"Запчасти готовы к выдаче — {where}", text, "/my-requests",
+                  wo, skip=user.id)
     return True
 
 

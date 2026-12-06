@@ -4,7 +4,7 @@
 <div class="card compact issue ask-card rim rim-red {{ 'stuck' if x.stuck }}" id="ask-{{ m.id }}">
   <div class="card-h"><span class="headline">🙋 {{ x.who.short_name if x.who else "Мастер" }} просит со склада</span>
     <span class="caption nowrap">{{ m.created_at.astimezone().strftime("%d.%m %H:%M") }}</span></div>
-  {% if not compact and x.wo %}<div class="subhead"><a href="/orders/{{ x.wo.id }}#parts">{{ x.wo.number }}</a>{% if x.v %} · {{ x.v.make }} {{ x.v.model }} · {{ fmt_plate(x.v.plate) }}{% endif %}</div>{% endif %}
+  {% if not compact and x.wo %}<div class="subhead">{{ olink(x.wo, x.wo.number, "#parts") }}{% if x.v %} · {{ x.v.make }} {{ x.v.model }} · {{ fmt_plate(x.v.plate) }}{% endif %}</div>{% endif %}
   <div class="kv"><span>{{ x.cat.name if x.cat else "" }}{% if x.cat and x.cat.brand %} <span class="caption">· {{ x.cat.brand }}</span>{% endif %}</span><b class="nowrap">{{ m.qty|num }} шт</b></div>
   {% if m.text %}<p class="ov-text" style="margin:0">«{{ m.text }}»</p>{% endif %}
   {% if x.can %}

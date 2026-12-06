@@ -252,7 +252,8 @@
       <div class="card-h"><span class="headline">Инструмент под наряд · {{ wo_tools|length }}</span></div>
       {% for t in wo_tools %}{% set h = tool_holders.get(t.holder_id) %}{% set w = works_by_id.get(t.wo_work_id) %}{% set pr = tool_pending_ids.get(t.id) %}
       <div class="kv tool-kv">
-        <span><a href="/tools/{{ t.id }}">{{ t.name }}</a> <span class="caption mono">{{ t.inv_no }}</span>
+        {# 06.12.2026: карточка инструмента — кто видит весь инструмент или у кого он на руках (иначе «Нет доступа») #}
+        <span>{% if ctx.can("tools.view") or (ctx.can("tools.view_own") and t.holder_id == ctx.user.id) %}<a href="/tools/{{ t.id }}">{{ t.name }}</a>{% else %}<b>{{ t.name }}</b>{% endif %} <span class="caption mono">{{ t.inv_no }}</span>
           <div class="caption">{{ h.full_name if h else "" }}{% if w %} · {{ w.name }}{% endif %}</div></span>
         {% set ur = tool_unrecv.get(t.id) if tool_unrecv else none %}
         {% if pr %}<span class="chip" data-s="waiting">сдаёт · ждёт кладовщика</span>

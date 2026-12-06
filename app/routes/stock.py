@@ -2376,7 +2376,7 @@ def notify(ctx: Ctx = Depends(get_ctx)):
                        and not ctx.db.scalar(select(IssueRequest.id).where(IssueRequest.work_order_id == wo.id,
                                                                             IssueRequest.status == "new"))
                        and ctx.db.scalar(select(WoPart.id).where(WoPart.work_order_id == wo.id, WoPart.status == "reserved")))
-        notes.append({"id": str(n.id), "kind": n.kind, "title": n.title, "text": n.text, "url": n.url,
+        notes.append({"id": str(n.id), "kind": n.kind, "title": n.title, "text": n.text, "url": notes_svc.link_for(ctx, n),
                       "request_url": f"/orders/{wo.id}/issue-request" if can_req else ""})
     unread_n = len(opens)
     razbor_n = 0
@@ -2468,6 +2468,7 @@ def notifications(ctx: Ctx = Depends(get_ctx), order: str = "", f: str = ""):
     stuck_ids = {m.id for m in pend if orders.get(m.work_order_id) and orders[m.work_order_id].status not in msg.ASK_STATUSES}
     return ctx.render("notifications.html", title="Сообщения", rows=shown, msgs=mine, pend_ids={m.id for m in pend},
                       new_ids=new_ids, done_ids=done_ids, f=f, GROUPS=notes_svc.GROUPS, tiles_n=tiles_n,
+                      links={n.id: notes_svc.link_for(ctx, n) for n in shown},
                       all_new=sum(1 for n in rows if n.id in new_ids and n.id not in done_ids),
                       stuck_ids=stuck_ids,
                       to_names={m.id: _names(m) for m in mine},

@@ -9,11 +9,13 @@
   {% if rcv %}<a class="chip chip-say" data-s="receipt" href="/orders/{{ c.o.id }}#recv" style="margin-bottom:6px">Подтвердить получение · {{ me.short_name if me is defined else "" }}</a>{% endif %}
   <div class="wq-top">
     {% if mode == "queue" %}<span class="wq-pos" title="Место в очереди">{{ c.pos }}</span>{% endif %}
-    <a class="wq-car" href="/orders/{{ c.o.id }}">
+    {# 06.12.2026: чужой наряд (не открывается этому мойщику) — карточка без ссылки #}
+    {% set op = ctx is not defined or order_open(ctx, c.o) %}
+    <{{ 'a' if op else 'div' }} class="wq-car"{% if op %} href="/orders/{{ c.o.id }}"{% endif %}>
       <b>{{ c.v.make if c.v else "" }} {{ c.v.model if c.v else "" }} {{ key_tag(c.o) }}</b>
       <span class="mono wq-plate">{{ fmt_plate(c.v.plate) if c.v else "" }}</span>
       <span class="caption">{% if c.repair %}🔧 с ремонта · наряд {{ c.o.number }}{% else %}🫧 мойка{% if c.o.car_class %} · {{ CLASSES.get(c.o.car_class, "") }}{% endif %}{% endif %}{% if c.box %} · {{ c.box.name or ("бокс " ~ c.box.number) }}{% endif %}{% if not c.repair %} · приехал {{ c.o.created_at.astimezone().strftime("%H:%M") }}{% endif %}</span>
-    </a>
+    </{{ 'a' if op else 'div' }}>
     <div class="wq-eta">
       {% if mode == "queue" and c.blocked %}
         <span class="chip" data-s="created">мыть пока нельзя</span>

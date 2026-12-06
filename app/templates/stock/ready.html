@@ -6,7 +6,8 @@
 {# 24.11.2026 (брат, наряд 27): «забрать у окошка» по своим нарядам — 🔴 (дело менеджера), по чужим — серая #}
 {% macro req_card(x, rim="red") %}
 <div class="card compact issue rim rim-{{ rim }}">
-  <div class="card-h"><span class="headline"><a href="/orders/{{ x.wo.id }}#parts">{{ x.wo.number }}</a></span>
+  {# 06.12.2026: номер наряда — ссылкой, только если наряд у вас откроется (по чужим нарядам — текстом) #}
+  <div class="card-h"><span class="headline">{{ olink(x.wo, x.wo.number, "#parts") }}</span>
     <span class="caption nowrap">готово {{ x.r.ready_at.astimezone().strftime("%d.%m %H:%M") if x.r.ready_at else "" }}</span></div>
   <div class="subhead">{{ x.v.make }} {{ x.v.model }} · {{ fmt_plate(x.v.plate) }}</div>
   {# 20.11.2026 (брат): два окошка — склад новых и разбор (б/у) #}
@@ -21,7 +22,7 @@
 <div class="card compact issue rim rim-{{ rim }}">
   <div class="card-h"><span class="headline">🔧 {{ x.tool.name if x.tool else "" }}</span>
     <span class="caption nowrap">готово {{ x.r.ready_at.astimezone().strftime("%d.%m %H:%M") if x.r.ready_at else "" }}</span></div>
-  {% if x.wo %}<div class="subhead"><a href="/orders/{{ x.wo.id }}#tools">{{ x.wo.number }}</a>{% if x.v %} · {{ x.v.make }} {{ x.v.model }} · {{ fmt_plate(x.v.plate) }}{% endif %}</div>{% endif %}
+  {% if x.wo %}<div class="subhead">{{ olink(x.wo, x.wo.number, "#tools") }}{% if x.v %} · {{ x.v.make }} {{ x.v.model }} · {{ fmt_plate(x.v.plate) }}{% endif %}</div>{% endif %}
   <div class="caption">📦 инструмент у окошка кладовщика{% set rb = people.get(x.r.ready_by) %}{% if rb %} · подготовил {{ rb.full_name }}{% endif %}</div>
   <div class="kv"><span>Отнести мастеру</span><b>{{ x.who.full_name if x.who else "" }}</b></div>
   <form method="post" action="/tool-requests/{{ x.r.id }}/pickup"
@@ -74,7 +75,7 @@
     <div class="mr-grid">
       {% for x in waiting %}
       <div class="card compact issue rim rim-purple">
-        <div class="card-h mr-h"><span class="headline"><a href="/orders/{{ x.wo.id }}#parts">{{ x.wo.number }}</a></span>
+        <div class="card-h mr-h"><span class="headline">{{ olink(x.wo, x.wo.number, "#parts") }}</span>
           <span class="caption nowrap">с {{ x.r.created_at.astimezone().strftime("%d.%m %H:%M") }}</span></div>
         <div class="subhead">{{ x.v.make }} {{ x.v.model }} · {{ fmt_plate(x.v.plate) }}</div>
         <div class="caption">⏳ {{ "б/у — ждёт кладовщика разбора" if x.r.zone == "razbor" else "ждёт кладовщика склада" }}
@@ -86,7 +87,7 @@
       <div class="card compact issue rim rim-purple">
         <div class="card-h mr-h"><span class="headline">🔧 {{ x.tool.name if x.tool else "" }}</span>
           <span class="caption nowrap">с {{ x.r.created_at.astimezone().strftime("%d.%m %H:%M") }}</span></div>
-        {% if x.wo %}<div class="subhead"><a href="/orders/{{ x.wo.id }}#tools">{{ x.wo.number }}</a>{% if x.v %} · {{ x.v.make }} {{ x.v.model }} · {{ fmt_plate(x.v.plate) }}{% endif %}</div>{% endif %}
+        {% if x.wo %}<div class="subhead">{{ olink(x.wo, x.wo.number, "#tools") }}{% if x.v %} · {{ x.v.make }} {{ x.v.model }} · {{ fmt_plate(x.v.plate) }}{% endif %}</div>{% endif %}
         <div class="caption">⏳ инструмент — ждёт кладовщика · просит {{ x.who.full_name if x.who else "" }}</div>
       </div>
       {% endfor %}
@@ -100,10 +101,10 @@
       {% for d in done %}{% set x = d.x %}
       {% if d.kind == "tool" %}
       {# 21.11.2026 (брат): дата и время — перед номером наряда (справа уезжали за рамку) #}
-      <div class="rd-row"><span class="rd-what"><b class="nowrap">{{ d.at.astimezone().strftime("%d.%m %H:%M") }}</b> · 🔧 {{ x.tool.name if x.tool else "" }}{% if x.wo %} · <a href="/orders/{{ x.wo.id }}#tools">{{ x.wo.number[-6:] }}</a>{% endif %}
+      <div class="rd-row"><span class="rd-what"><b class="nowrap">{{ d.at.astimezone().strftime("%d.%m %H:%M") }}</b> · 🔧 {{ x.tool.name if x.tool else "" }}{% if x.wo %} · {{ olink(x.wo, x.wo.number[-6:], "#tools") }}{% endif %}
         <span class="caption">у {{ x.who.full_name if x.who else "" }}{% if x.by %} · выдал {{ x.by.full_name }}{% endif %}{% if x.r.kind == "issue" and not x.r.received_at %} · ждёт подтверждения мастера{% endif %}</span></span></div>
       {% else %}
-      <div class="rd-row"><span class="rd-what"><b class="nowrap">{{ d.at.astimezone().strftime("%d.%m %H:%M") }}</b> · <a href="/orders/{{ x.wo.id }}">{{ x.wo.number[-6:] }}</a> · {{ x.lines|map(attribute="name")|join(", ") }}
+      <div class="rd-row"><span class="rd-what"><b class="nowrap">{{ d.at.astimezone().strftime("%d.%m %H:%M") }}</b> · {{ olink(x.wo, x.wo.number[-6:]) }} · {{ x.lines|map(attribute="name")|join(", ") }}
         {% set ib = people.get(x.r.issued_by) %}{% if ib %}<span class="caption">выдано · {{ ib.full_name }}{% if not x.r.received_at %} · ждёт подтверждения мастера{% endif %}</span>{% endif %}</span></div>
       {% endif %}
       {% else %}<p class="footnote" style="margin:0">Пока ничего</p>{% endfor %}

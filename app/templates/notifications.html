@@ -48,7 +48,8 @@
     <div class="card compact msg {{ 'now' if m.id in pend_ids }}" id="m-{{ m.id }}" data-kind="{{ m.kind }}" data-st="{{ m.status }}">
       <div class="card-h"><span class="headline">{{ who.short_name if who else "" }}{% if to_names.get(m.id) %} → {{ to_names[m.id] }}{% endif %}</span>
         <span class="caption nowrap">{{ m.created_at.astimezone().strftime("%d.%m %H:%M") }}</span></div>
-      {% if o %}<a class="caption" href="/orders/{{ o.id }}">{% if v %}{{ v.make }} {{ v.model }} · {{ fmt_plate(v.plate) }} · {% endif %}наряд {{ o.number[-6:] }}</a>{% endif %}
+      {# 06.12.2026: наряд, который вам уже не открывается (передали / чужой), — текстом, без ссылки #}
+      {% if o %}{{ olink(o, ((v.make ~ " " ~ v.model ~ " · " ~ fmt_plate(v.plate) ~ " · ") if v else "") ~ "наряд " ~ o.number[-6:], cls="caption") }}{% endif %}
       {% if m.kind == "part" %}{% set c = cats.get(m.catalog_id) %}
       <div class="msg-part"><span class="grow"><b>Просит со склада:</b> {{ c.name if c else "" }}{% if c and c.brand %} · {{ c.brand }}{% endif %}</span>
         <b class="nowrap">{{ m.qty|num }} шт</b></div>
@@ -72,13 +73,14 @@
   </section>
 
   <section class="ov-col on">
-    {% macro nrow(n, fresh) %}{% set done = n.id in done_ids %}
-      <a class="nt-row {{ 'nt-new' if fresh and not done }} {{ 'nt-done' if done }}" data-kind="{{ n.kind }}" href="{{ n.url or '#' }}">
+    {# 06.12.2026 (брат): ссылка — только туда, что человек может открыть (notes.link_for); наряд уже не его — без ссылки #}
+    {% macro nrow(n, fresh) %}{% set done = n.id in done_ids %}{% set href = links.get(n.id, n.url) %}
+      <{{ 'a' if href else 'div' }} class="nt-row {{ 'nt-new' if fresh and not done }} {{ 'nt-done' if done }}" data-kind="{{ n.kind }}"{% if href %} href="{{ href }}"{% endif %}>
         <span class="nt-ico">{{ {"parts_ready": "✅", "parts_in": "📦", "picked": "🧾", "to_order": "🛒", "order_cancel": "✕", "issue_ready": "📦", "tool_ready": "📦", "chem_ready": "📦", "urgent_in": "🔥", "urgent_ask": "🔥", "handover": "👤", "to_wash": "🫧", "wash_go": "🫧", "msg": "💬", "part_ask": "🙋", "part_ask_info": "🙋", "part_ok": "✅", "part_go": "📦", "part_no": "✕"}.get(n.kind, "•") }}</span>
-        <span class="grow"><b>{{ n.title }}</b><span class="caption">{{ n.text }}</span></span>
+        <span class="grow"><b>{{ n.title }}</b><span class="caption">{{ n.text }}{% if not href and n.work_order_id %} · наряд сейчас ведут другие — открыть нельзя{% endif %}</span></span>
         <span class="nt-side">{% if done %}<span class="chip" data-s="closed">✓ сделано</span>{% elif fresh %}<span class="chip" data-s="urgent">новое</span>{% endif %}
           <span class="caption nowrap">{{ n.created_at.astimezone().strftime("%d.%m %H:%M") }}</span></span>
-      </a>
+      </{{ 'a' if href else 'div' }}>
     {% endmacro %}
     {% set fresh = rows|selectattr("id", "in", new_ids)|rejectattr("id", "in", done_ids)|list %}
     {% set fresh_ids = fresh|map(attribute="id")|list %}

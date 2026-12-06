@@ -38,7 +38,9 @@
       {% if wo %}
       {% set v = vehicles.get(wo.vehicle_id) %}{% set mid = l.mechanic_id if l.id in away else wo.mechanic_id %}{% set mc = people.get(mid) %}
       {% set st = "pause" if wo.id in paused else wo.status %}
-      <a class="plift" data-st="{{ st }}" href="/orders/{{ wo.id }}" style="--mc:{{ color_css(colors.get(mid, 'gray')) }}">
+      {# 06.12.2026: машина чужого менеджера — плитка без ссылки (наряд у вас не откроется) #}
+      {% set op = order_open(ctx, wo) %}
+      <{{ 'a' if op else 'div' }} class="plift" data-st="{{ st }}"{% if op %} href="/orders/{{ wo.id }}"{% endif %} style="--mc:{{ color_css(colors.get(mid, 'gray')) }}">
         <span class="plift-top"><b class="plift-n">{{ l.number }}</b><span class="caption plift-name">{{ l.name or l.label }}</span>{{ key_tag(wo) }}</span>
         <span class="plift-car">{{ v.make if v }} {{ v.model if v }} {% if v %}<span class="ov-plate">{{ fmt_plate(v.plate) }}</span>{% endif %}</span>
         <span class="plift-row">{% if st == "pause" %}<span class="chip" data-s="waiting">⏸ Пауза</span>{% else %}<span class="chip{{ ' chip-say' if labels.get(wo.id) }}" data-s="{{ 'receipt' if (labels.get(wo.id) or '').startswith(('Подтвердить', 'Пришли')) else wo.status }}">{{ labels.get(wo.id) or STATUS_SHORT.get(wo.status, wo.status) }}</span>{% endif %}
@@ -48,7 +50,7 @@
         {# 27.11.2026 (брат): прогноз готовности по времени работ #}
         {% if fc.get(wo.id) and fc[wo.id].label %}<span class="ocard-eta{{ ' wait' if fc[wo.id].off }}">{{ fc[wo.id].label }}</span>{% endif %}
         {# 23.11.2026 (брат): полоску выполненных работ у рабочего места убрали — машина, кто, этап; этого достаточно #}
-      </a>
+      </{{ 'a' if op else 'div' }}>
       {% else %}
       {% set lm = people.get(l.mechanic_id) %}
       <div class="plift" data-st="free" style="--mc:{{ color_css(colors.get(l.mechanic_id, 'gray')) }}">

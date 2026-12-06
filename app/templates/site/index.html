@@ -47,7 +47,7 @@
     <div class="sn-top"><b class="sn-code">{{ s.code }}</b> <b>{{ c.name if c else "?" }}</b>
       {% if c and c.brand %}<span class="tag">{{ c.brand }}</span>{% endif %}
       <span class="chip" style="--c:var(--{{ stg[1] }})" data-st>{{ stg[0] }}</span></div>
-    <div class="caption">{% if c and c.article %}<span class="mono">{{ c.article }}</span> · {% endif %}{% if s.source == "refused" %}отказ клиента{% if r.wo %} · <a href="/orders/{{ r.wo.id }}">наряд {{ r.wo.number[-6:] }}</a>{% endif %}{% if s.reason %} · «{{ s.reason }}»{% endif %}{% else %}выставлено со склада{% endif %}</div>
+    <div class="caption">{% if c and c.article %}<span class="mono">{{ c.article }}</span> · {% endif %}{% if s.source == "refused" %}отказ клиента{% if r.wo %} · {{ olink(r.wo, "наряд " ~ r.wo.number[-6:]) }}{% endif %}{% if s.reason %} · «{{ s.reason }}»{% endif %}{% else %}выставлено со склада{% endif %}</div>
     {% if s.description %}<div class="sn-desc">{{ s.description }}</div>{% endif %}
     {% if s.state == "declined" and s.answer %}<div class="hint warn" style="margin:4px 0 0">Отказано: {{ s.answer }}</div>{% endif %}
     {% if s.state == "pending" and s.note %}<div class="hint" style="margin:4px 0 0">Отправлено ещё раз: {{ s.note }}{% if s.answer %} · прежний отказ: {{ s.answer }}{% endif %}</div>{% endif %}

@@ -43,7 +43,7 @@
     <div class="card compact issue rim rim-gray">
       <div class="card-h"><span class="headline">{{ x.who.full_name if x.who else "" }} просит</span>
         <span class="caption">{{ x.m.created_at.astimezone().strftime("%H:%M") }}</span></div>
-      <div class="subhead"><a href="/orders/{{ x.wo.id }}">{{ x.wo.number }}</a> · {{ x.v.make }} {{ x.v.model }} · {{ fmt_plate(x.v.plate) }}</div>
+      <div class="subhead">{{ olink(x.wo, x.wo.number) }} · {{ x.v.make }} {{ x.v.model }} · {{ fmt_plate(x.v.plate) }}</div>
       <div class="kv"><span>{{ x.cat.name if x.cat else "" }} <span class="mono caption">{{ x.cat.article if x.cat else "" }}</span></span><b>{{ x.m.qty|num }} шт · {{ x.cell }}</b></div>
       {% if x.m.text %}<p class="ov-text" style="margin:0">«{{ x.m.text }}»</p>{% endif %}
       <p class="hint warn" style="margin:0">Пока не выдавать: ждём «Согласовать» от {{ x.mgr.short_name if x.mgr else "менеджера" }}.{% if act %} После согласования запрос появится ниже.{% endif %}</p>
@@ -57,7 +57,7 @@
       <div class="card-h"><span class="headline">{% if x.who_role %}<span class="caption">{{ x.who_role }}</span> {% endif %}{{ x.who.full_name if x.who else "" }} просит</span>
         {# 19.11.2026: состояние — плашкой; кнопки ниже — действия кладовщика #}
         <span class="chip" data-s="waiting">{{ "ждёт вас" if act else "ждёт кладовщика" }} · с {{ x.r.created_at.astimezone().strftime("%H:%M") }}</span></div>
-      <div class="subhead"><a href="/orders/{{ x.wo.id }}">{{ x.wo.number }}</a> · {{ x.v.make }} {{ x.v.model }} · {{ fmt_plate(x.v.plate) }}</div>
+      <div class="subhead">{{ olink(x.wo, x.wo.number) }} · {{ x.v.make }} {{ x.v.model }} · {{ fmt_plate(x.v.plate) }}</div>
       {% if x.r.comment %}<p class="ov-text">«{{ x.r.comment }}»</p>{% endif %}
       {% for l in x.lines %}
       <div class="kv"><span>{% if l.urgent %}<span class="urg-tag">🔥 срочно</span> {% endif %}{{ l.name }} <span class="mono caption">{{ l.article }}</span></span><b>{{ l.qty|num }} шт · {{ l.cells|join(", ") or "—" }}</b></div>
@@ -75,7 +75,7 @@
     <div class="group-title">Готово — ждут, когда заберут · {{ ready|length }}</div>
     {% for x in ready %}
     <div class="card compact issue rim {{ 'rim-orange' if act else 'rim-gray' }}">
-      <div class="card-h"><span class="headline"><a href="/orders/{{ x.wo.id }}">{{ x.wo.number }}</a> · {{ x.v.make }} {{ x.v.model }}</span>
+      <div class="card-h"><span class="headline">{{ olink(x.wo, x.wo.number) }} · {{ x.v.make }} {{ x.v.model }}</span>
         <span class="caption nowrap">готово {{ x.r.ready_at.astimezone().strftime("%H:%M") if x.r.ready_at else "" }}</span></div>
       <div class="caption">просил {{ (x.who_role|lower ~ " ") if x.who_role }}{{ x.who.full_name if x.who else "" }}{% set m = people.get(x.wo.manager_id) %}{% if m %} · ведёт {{ m.full_name }}{% endif %}</div>
       {% for l in x.lines %}<div class="kv"><span>{{ l.name }}</span><b>{{ l.qty|num }} шт</b></div>{% endfor %}
@@ -86,7 +86,7 @@
     <div class="card compact">
       {% for x in done %}
       {# 21.11.2026 (брат): дата и время — перед номером наряда (справа уезжали за рамку) #}
-      <div class="kv"><span><b class="nowrap">{{ (x.r.issued_at or x.r.updated_at).astimezone().strftime("%d.%m %H:%M") }}</b> · <a href="/orders/{{ x.wo.id }}">{{ x.wo.number[-6:] }}</a> · {{ x.lines|map(attribute="name")|join(", ") }}{% if x.r.status == "issued" and not x.r.received_at %} <span class="caption">· ждёт подтверждения мастера</span>{% endif %}</span></div>
+      <div class="kv"><span><b class="nowrap">{{ (x.r.issued_at or x.r.updated_at).astimezone().strftime("%d.%m %H:%M") }}</b> · {{ olink(x.wo, x.wo.number[-6:]) }} · {{ x.lines|map(attribute="name")|join(", ") }}{% if x.r.status == "issued" and not x.r.received_at %} <span class="caption">· ждёт подтверждения мастера</span>{% endif %}</span></div>
       {% else %}<p class="footnote">Пока ничего</p>{% endfor %}
     </div>
   </section>
@@ -96,7 +96,7 @@
 {% macro tool_line(x) %}
   <span class="grow"><b>{{ x.tool.name if x.tool else "" }}</b> <span class="caption mono">{{ x.tool.inv_no if x.tool else "" }}</span>
     {% if x.tool and x.tool.place %}<span class="place-tag">📍 {{ x.tool.place }}</span>{% endif %}
-    <span class="caption" style="display:block">{{ x.who.full_name if x.who else "" }}{% if x.wo %} · <a href="/orders/{{ x.wo.id }}">{{ x.wo.number }}</a>{% if x.v %} · {{ x.v.make }} {{ x.v.model }} {{ fmt_plate(x.v.plate) }}{% endif %}{% endif %}
+    <span class="caption" style="display:block">{{ x.who.full_name if x.who else "" }}{% if x.wo %} · {{ olink(x.wo, x.wo.number) }}{% if x.v %} · {{ x.v.make }} {{ x.v.model }} {{ fmt_plate(x.v.plate) }}{% endif %}{% endif %}
       · {{ x.r.created_at.astimezone().strftime("%d.%m %H:%M") }}</span></span>
 {% endmacro %}
 <div class="cl-grid">
@@ -150,7 +150,7 @@
     <div class="card compact">
       {% for x in t_out %}
       <div class="kv"><span><a href="/tools/{{ x.t.id }}">{{ x.t.name }}</a> <span class="caption mono">{{ x.t.inv_no }}</span>
-        <span class="caption" style="display:block">{{ x.who.full_name if x.who else "" }}{% if x.wo %} · <a href="/orders/{{ x.wo.id }}">{{ x.wo.number }}</a>{% endif %}</span></span>
+        <span class="caption" style="display:block">{{ x.who.full_name if x.who else "" }}{% if x.wo %} · {{ olink(x.wo, x.wo.number) }}{% endif %}</span></span>
         <b class="nowrap">{{ "с " ~ x.since.astimezone().strftime("%d.%m %H:%M") if x.since else "" }}</b></div>
       {% else %}<p class="footnote" style="margin:0">Весь общий инструмент в шкафу</p>{% endfor %}
     </div>
