@@ -295,6 +295,72 @@ def receive_backup_set(ctx: Ctx = Depends(get_ctx), code: str = Form(...), on: s
     return _back("/settings/receive-backup")
 
 
+# ---------- Как устроена СТО (06.12.2026, брат): пирамида, пустые места, разделы, заготовки. Меняет только админ ----------
+def _structure_view(ctx: Ctx):
+    if not (ctx.can("settings.access") or ctx.user.role.code == "director"):
+        raise Forbidden()
+
+
+def _structure_admin(ctx: Ctx):
+    if ctx.user.role.code != ADMIN_ROLE or ctx.viewing_as:
+        raise Forbidden()
+
+
+@router.get("/structure")
+def structure_page(ctx: Ctx = Depends(get_ctx), t: str = "", preset: str = ""):
+    _structure_view(ctx)
+    from ..services import structure as ss
+    data = ss.pyramid(ctx.db, ctx.branch.id)
+    sel = None
+    for row in data["rows"]:
+        for x in row["tiles"]:
+            if x["key"] == t:
+                sel = x
+    sec = next((s for s in data["sections"] if f"sec-{s['key']}" == t), None)
+    pv = None
+    if preset in ss.PRESETS:
+        name, sub, _, _ = ss.PRESETS[preset]
+        pv = {"key": preset, "name": name, "sub": sub, "changes": ss.preset_changes(ctx.db, ctx.branch.id, preset)}
+    return ctx.render("settings/structure.html", title="Как устроена СТО", d=data, t=t, sel=sel, sec=sec, pv=pv,
+                      presets=ss.PRESETS, can_edit=ctx.user.role.code == ADMIN_ROLE and not ctx.viewing_as,
+                      cur_preset=st.get(ctx.db, ctx.branch.id, ss.KEY).get("preset", ""))
+
+
+@router.post("/structure/section")
+def structure_section(ctx: Ctx = Depends(get_ctx), key: str = Form(...), on: str = Form("")):
+    _structure_admin(ctx)
+    from ..services import structure as ss
+    if key not in ss.SECTIONS:
+        raise Forbidden()
+    ss.set_section(ctx.db, ctx.branch.id, key, bool(on))
+    ctx.db.commit()
+    flash(ctx.request, f"{ss.SECTIONS[key][0]}: {'включено' if on else 'выключено — раздела нет в меню ни у кого (данные сохранены)'}")
+    return _back(f"/settings/structure?t=sec-{key}")
+
+
+@router.post("/structure/keeper")
+def structure_keeper(ctx: Ctx = Depends(get_ctx), doer: str = Form("")):
+    """Пустое место «Кладовщик»: склад ведёт главный менеджер (head) или никто."""
+    _structure_admin(ctx)
+    from ..services import solo_keeper as sk
+    sk.set_on(ctx.db, ctx.branch.id, doer == "head")
+    ctx.db.commit()
+    flash(ctx.request, "Склад ведёт главный менеджер" if doer == "head" else "Склад: главный менеджер больше не ведёт")
+    return _back("/settings/structure?t=slot-keeper")
+
+
+@router.post("/structure/preset")
+def structure_preset(ctx: Ctx = Depends(get_ctx), key: str = Form(...)):
+    _structure_admin(ctx)
+    from ..services import structure as ss
+    if key not in ss.PRESETS:
+        raise Forbidden()
+    ss.apply_preset(ctx.db, ctx.branch.id, key)
+    ctx.db.commit()
+    flash(ctx.request, f"Применено: {ss.PRESETS[key][0]}")
+    return _back("/settings/structure")
+
+
 # ---------- Сотрудники ----------
 @router.get("/users")
 def users(ctx: Ctx = Depends(get_ctx), tab: str = ""):

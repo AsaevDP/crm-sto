@@ -124,6 +124,9 @@ def _covered(lvs, d: date, tz, a: datetime, b: datetime) -> bool:
 
 
 def flags(db: Session, bid, users=None, now_: datetime | None = None, back_days: int = 35) -> list[Flag]:
+    from .structure import on as _section_on
+    if not _section_on(db, bid, "cards"):   # 06.12.2026: «Табель по картам» выключен — опоздания и неявки не считаем
+        return []
     tz = local_tz()
     now_ = (now_ or datetime.now(tz)).astimezone(tz)
     today = now_.date()

@@ -7,6 +7,13 @@
   <span class="set-ic">{{ icon(ic) }}</span><span class="ptile-t">{{ title }}</span><span class="ptile-s">{{ sub }}</span></a>
 {% endmacro %}
 
+{# 06.12.2026 (брат): «Как устроена СТО» — пирамида и разделы; меняет админ, директор смотрит #}
+{% if ctx.can("settings.access") or ctx.user.role.code == "director" %}
+<div class="group-title">СТО</div>
+<div class="set-tiles">
+  {{ tile("/settings/structure", "Как устроена СТО", "кто за что отвечает · маленькая / большая · разделы", "purple", "users") }}
+</div>
+{% endif %}
 {% if ctx.can("settings.access") %}
 <div class="group-title">Основное</div>
 <div class="set-tiles">

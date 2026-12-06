@@ -269,15 +269,18 @@ MENU = [
 
 
 def effective_permissions(db: Session, user: User) -> set[str]:
+    # 06.12.2026 (брат): «Как устроена СТО» — выключенный раздел (разбор, мойка, касса разбора) убирает его права у всех
+    from .services.structure import off_perms
+    off = off_perms(db, user.branch_id)
     if user.role.code == ADMIN_ROLE:
-        return set(ALL_CODES)
+        return set(ALL_CODES) - off
     perms = set(db.scalars(select(RolePermission.permission).where(RolePermission.role_id == user.role_id)))
     for up in db.scalars(select(UserPermission).where(UserPermission.user_id == user.id)):
         if up.allow:
             perms.add(up.permission)
         else:
             perms.discard(up.permission)
-    return perms
+    return perms - off
 
 
 def menu_title(href: str, title: str, perms: set[str]) -> str:
