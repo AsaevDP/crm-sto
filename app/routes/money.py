@@ -1070,7 +1070,7 @@ def payroll_settings(ctx: Ctx = Depends(get_ctx), role: str = ""):
             roles[u.role.code]["addon"] = roles[u.role.code].get("addon", 0) + 1
     cat_names = sorted({c for c in db.scalars(select(PartCatalog.category).where(
         PartCatalog.branch_id == ctx.branch.id, PartCatalog.category != "").distinct()) if c}, key=str.lower)
-    order = ["mechanic", "electrician", "motorist", "washer", "detailer", "partsman", "manager", "headkeeper", "storekeeper", "content", "accountant", "director", "admin"]
+    order = ["mechanic", "electrician", "motorist", "washer", "detailer", "partsman", "manager", "headmanager", "headkeeper", "storekeeper", "content", "accountant", "director", "admin"]
     role_list = sorted(roles.values(), key=lambda x: (order.index(x["role"].code) if x["role"].code in order else 99, x["role"].name))
     return ctx.render("money/payroll_settings.html", title="Зарплата: схемы", staff=staff, schemes=schemes, groups=groups,
                       present=present, role_list=role_list, role=role if role in roles else "",
@@ -1124,7 +1124,7 @@ def payroll_line_add(user_id: str, ctx: Ctx = Depends(get_ctx), kind: str = Form
     if not u or u.branch_id != ctx.branch.id or kind not in psvc.KINDS:
         raise Forbidden()
     r = _dec(rate)
-    if kind == "percent" and base == "parts_margin" and u.role.code == "partsman":
+    if kind == "percent" and base == "parts_margin" and u.role.code in ("partsman", "headmanager"):
         r = min(r, Decimal(30))  # запчастисту — не больше 30 % от наценки
     s = psvc.user_scheme(ctx.db, u, create=True)
     g = ctx.db.get(PartGroup, uuid.UUID(filter_group_id)) if filter_group_id else None

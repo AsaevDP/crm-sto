@@ -262,7 +262,21 @@ def _reserve_state(ctx: Ctx) -> list[dict]:
 def receive_backup(ctx: Ctx = Depends(get_ctx)):
     if not _can_reserve(ctx):
         raise Forbidden()
-    return ctx.render("settings/receive_backup.html", title="Приёмка без кладовщика", rows=_reserve_state(ctx))
+    from ..services import solo_keeper as sk
+    return ctx.render("settings/receive_backup.html", title="Склад без кладовщика", rows=_reserve_state(ctx),
+                      solo={"on": sk.is_on(ctx.db, ctx.branch.id), "exists": sk.role_exists(ctx.db)})
+
+
+@router.post("/solo-keeper")
+def solo_keeper_set(ctx: Ctx = Depends(get_ctx), on: str = Form("")):
+    """06.12.2026 (брат): «Склад ведёт главный менеджер» — маленькая СТО без кладовщика."""
+    if not _can_reserve(ctx):
+        raise Forbidden()
+    from ..services import solo_keeper as sk
+    sk.set_on(ctx.db, ctx.branch.id, bool(on))
+    ctx.db.commit()
+    flash(ctx.request, "Склад ведёт главный менеджер" if on else "Склад снова ведёт кладовщик")
+    return _back("/settings/receive-backup")
 
 
 @router.post("/receive-backup")
@@ -366,7 +380,7 @@ def user_view(user_id: str, ctx: Ctx = Depends(get_ctx)):
                       n_tools=len(held), n_tools_temp=sum(1 for t in held if not t.is_personal),
                       role_perms=role_perms, overrides=overrides, cards=cards,
                       managers=[m for m in ctx.db.scalars(select(User).where(User.branch_id == ctx.branch.id, User.active.is_(True))
-                                                          .order_by(User.full_name)) if m.role.code == "manager"],
+                                                          .order_by(User.full_name)) if m.role.code in ("manager", "headmanager")],
                       effective=effective_permissions(ctx.db, u), is_admin=u.role.code == ADMIN_ROLE)
 
 

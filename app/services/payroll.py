@@ -60,7 +60,7 @@ def default_lines(db: Session, user: User) -> list[PaySchemeLine]:
     cfg = st.get(db, user.branch_id, "payroll")
     if user.role.code in MASTERS:
         return [PaySchemeLine(kind="percent", base="works", rate=Decimal(str(cfg["mechanic_works_pct"])), priority=0)]
-    if user.role.code == "partsman":
+    if user.role.code in ("partsman", "headmanager"):   # 06.12.2026: главный менеджер подбирает запчасти — как запчастист
         return [PaySchemeLine(kind="percent", base="parts_margin", rate=Decimal(str(cfg["partsman_margin_pct"])), priority=0)]
     return []
 

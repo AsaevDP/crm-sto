@@ -415,11 +415,12 @@ def _compute(ctx, out: "_Out") -> "_Out":
                  wo=ids_c, blk="#works", rows=['.work[data-appr="pending"]', '.part[data-appr="pending"]',
                                                '.optgroup[data-appr="pending"]', "#btn-approve-done"], tile=['Согласование'],
                  btn="blue")
-        if ctx.can("parts.pick") and not ctx.can("orders.approve"):
+        # 06.12.2026 (брат): главный менеджер — и запчастист: «подобрать запчасти» по нарядам, где он запчастист
+        if ctx.can("parts.pick") and (not ctx.can("orders.approve") or role == "headmanager"):
             # 13.11.2026: подбор идёт уже на согласовании — пока не нажал «Подбор завершён»; 23.11.2026 — после того,
             # как менеджер записал работы
             qp = select(WorkOrder).where(WorkOrder.branch_id == bid, WorkOrder.status.in_(("picking", "approve")))
-            if not see_all:
+            if not see_all or role == "headmanager":
                 qp = qp.where(WorkOrder.partsman_id == me.id)
             mine = db.scalars(qp).all()
             ids_ = [o.id for o in mine if o.status == "picking" or approve_phase(o) == "picking"]
@@ -453,7 +454,9 @@ def _compute(ctx, out: "_Out") -> "_Out":
             # от мастера; подтвердил — гаснет. Подготовлено, но не выдано — здесь ничего (🔴 «Забрать у окошка» в
             # «Запросах»). 24.11.2026 (брат, наряды 23, 27): цифра = НАРЯДЫ (как плитка «Пришли запчасти»), мигают все
             # детали наряда, которые ждут, — и с полки склада (notify.arrived_parts).
-            if ctx.can("stock.request_issue"):
+            # 06.12.2026 (брат): главный менеджер, который сам выдаёт со склада, выдачу у себя не просит — у него
+            # «подготовить к выдаче» (склад), а «Запросить выдачу» жмёт мастер
+            if ctx.can("stock.request_issue") and not (role == "headmanager" and ctx.can("stock.issue")):
                 ask = arrived_parts(db, bid, me.id, "ask")
                 ask_rows = arrived_parts(db, bid, me.id, "ask", part_ids=True) if ask else []
                 _add(out, "/orders", "red", len(ask), "пришли запчасти — запросите выдачу", "/orders?tab=arrived",
@@ -510,7 +513,7 @@ def _compute(ctx, out: "_Out") -> "_Out":
     if ctx.can("schedule.queue") and ctx.can("orders.view_all", "orders.view_own"):
         from . import master_queue as _mq
         asks_ = _mq.open_asks(db, bid)
-        if role == "manager":
+        if role in ("manager", "headmanager"):
             asks_ = [r for r in asks_ if (db.get(WorkOrder, r.work_order_id).manager_id in (me.id, None))]
         # 29.11.2026 (брат): мигает просьба и её машина в столбике мастера (не весь столбик)
         _add(out, "/orders", "red", len(asks_), "мастер просит взять машину первой — решите", "/orders/queue#asks",
@@ -570,6 +573,11 @@ def _compute(ctx, out: "_Out") -> "_Out":
              "инструмент — ждёт кладовщика", "/ready#waiting", info=True, tile=['Ждут кладовщика', 'Инструмент'])
         _add(out, "/ready", "red", db.scalar(tq.where(ToolRequest.status == "ready")) or 0,
              "инструмент подготовлен — забрать у окошка и отнести мастеру", "/ready#tools", tile=['Забрать у окошка'])
+    elif role == "headmanager" and ctx.can("stock.issue"):
+        # 🔴 06.12.2026 (брат): главный менеджер сам ведёт склад — «мастер просит со склада» у его «Запросов на выдачу»
+        from . import messages as msg_svc
+        _add(out, "/stock/issues", "red", len(msg_svc.my_pending(ctx)), "мастер просит со склада — согласуйте",
+             "/stock/issues#asks", tile=['Согласовать'], sel=[("/stock/issues", ".ask-card")])
 
     # ---------- Мои запросы на выдачу (мастер, 12.11.2026) ----------
     if role in MASTERS:

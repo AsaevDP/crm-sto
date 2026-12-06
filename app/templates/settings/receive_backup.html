@@ -3,8 +3,20 @@
    По умолчанию всё выключено. Включили — у роли появляется «Приход» на складе; без № накладной всё равно не принять. #}
 {% block content %}
 <header class="page-head">
-  <div><a class="back" href="/settings">{{ icon("back") }}Настройки</a><h1 class="large-title">Приёмка без кладовщика</h1></div>
+  <div><a class="back" href="/settings">{{ icon("back") }}Настройки</a><h1 class="large-title">Склад без кладовщика</h1></div>
 </header>
+{# 06.12.2026 (брат): маленькая СТО — кладовщика нет совсем, склад ведёт главный менеджер (принимает от поставщика,
+   выдаёт мастерам, инструмент, химия). Разбор с кладовщиком разбора — отдельно, его это не касается. #}
+<div class="group-title">Маленькая СТО — кладовщика нет</div>
+<form class="card compact rb-solo" method="post" action="/settings/solo-keeper">
+  <span class="rb-who"><b>Склад ведёт главный менеджер</b>
+    <span class="caption">Принимает запчасти от поставщиков, выдаёт мастерам, выдаёт и принимает инструмент и химию.
+      Под машину — без ячейки («у менеджера»), сразу в резерве под наряд. Разбор (б/у) остаётся у кладовщика разбора.</span></span>
+  {% if solo.on %}<span class="chip" data-s="ready">✓ включено</span><button class="btn btn-sm btn-gray">Выключить</button>
+  {% else %}<span class="chip" data-s="created">выключено</span><input type="hidden" name="on" value="1">
+    <button class="btn btn-sm" {% if not solo.exists %}disabled title="Нет должности «Главный менеджер»"{% endif %}>Включить</button>{% endif %}
+</form>
+<div class="group-title">Большая СТО — кладовщик есть, но заболел или уволился</div>
 <p class="footnote" style="margin:0 4px 12px">Принимать запчасти на склад может только кладовщик. Если кладовщиков нет (заболели, уволились) —
   включите приёмку по старшинству: сначала заму, потом директору, в крайнем случае менеджеру. Правило то же, что у кладовщика:
   без № накладной не примется. Когда кладовщик вернётся — выключите.</p>

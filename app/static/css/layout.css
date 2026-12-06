@@ -2079,6 +2079,10 @@ tr.low td { background: color-mix(in srgb, var(--red) 5%, transparent); }
 .rb-n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--fill); font-weight: 600; flex: none; }
 .rb-who { display: grid; gap: 2px; flex: 1 1 180px; min-width: 0; }
 .rb-row .btn { white-space: nowrap; }
+/* 06.12.2026 (брат): «Склад ведёт главный менеджер» — одна строка-переключатель */
+.card.compact.rb-solo { display: flex; flex-direction: row; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 14px; }
+.card.compact.rb-solo .btn { white-space: nowrap; width: auto; flex: none; }
+.card.compact.rb-solo .chip { flex: none; }
 .nbadge.nb-purple { background: var(--purple); color: #fff; }   /* «Всегда в наличии» — ниже нормы (17.11.2026) */
 .pu-head-r { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 

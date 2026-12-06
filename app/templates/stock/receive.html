@@ -2,7 +2,7 @@
 {# Приход (11.11.2026): всё, что ждём от поставщиков, на одном экране. «Пришло» — одна кнопка.
    Ячейка подставляется сама (где эта запчасть уже лежит). Под наряд — сразу в резерв; когда по наряду пришло всё,
    менеджер, слесарь и запчастист получают сообщение «Все запчасти на складе». #}
-{% from "stock/_rcv_row.html" import rcv_head, rcv_row %}
+{% from "stock/_rcv_row.html" import rcv_head, rcv_row with context %}
 {% block content %}
 <header class="page-head">
   <div>{% if who_user %}<a class="back" href="/purchases/by-partsman?u={{ who_user.id }}">{{ icon("back") }}Заказы запчастистов</a>{% else %}<a class="back" href="/stock">{{ icon("back") }}Склад</a>{% endif %}

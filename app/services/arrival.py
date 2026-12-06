@@ -27,7 +27,7 @@ def can_auto(db: Session, a: Appointment) -> bool:
 def lead_manager(db: Session, a: Appointment, presser: User) -> User:
     """Кто ведёт наряд: менеджер, который записывал; иначе — кто нажал «Приехали»."""
     u = db.get(User, a.created_by) if a.created_by else None
-    if u and u.active and u.role and u.role.code == "manager" and u.branch_id == a.branch_id:
+    if u and u.active and u.role and u.role.code in ("manager", "headmanager") and u.branch_id == a.branch_id:
         return u
     return presser
 

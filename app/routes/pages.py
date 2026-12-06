@@ -42,7 +42,8 @@ for _p in SECTIONS:
 STAFF_GROUPS = [("mechanic", "Слесари"), ("electrician", "Автоэлектрики"), ("motorist", "Мотористы"),
                 ("washer", "Мойка"), ("detailer", "Детейлинг"),   # 21.11.2026: мойка и детейлинг — разные места
                 ("partsman", "Запчастисты"), ("storekeeper", "Кладовщики"),
-                ("content", "Кладовщики"), ("headkeeper", "Кладовщики"), ("manager", "Менеджеры"), ("office", "Офис")]
+                ("content", "Кладовщики"), ("headkeeper", "Кладовщики"), ("manager", "Менеджеры"),
+                ("headmanager", "Менеджеры"), ("office", "Офис")]   # 06.12.2026: главный менеджер — с менеджерами
 
 
 def _staff_groups(ctx, staff, presence) -> list[dict]:
@@ -52,7 +53,7 @@ def _staff_groups(ctx, staff, presence) -> list[dict]:
     from ..models import Vehicle, WorkOrder, WoWorkSession
     from ..models.orders import WO_ACTIVE
     db, me = ctx.db, ctx.user
-    is_mgr = me.role.code == "manager"
+    is_mgr = me.role.code in ("manager", "headmanager")
 
     def visible(u):
         code = u.role.code
@@ -227,7 +228,7 @@ def pult(ctx: Ctx = Depends(get_ctx)):
     on_site = sum(1 for v in presence.values() if v and v[0] == "in")
     staff_groups = _staff_groups(ctx, staff, presence)
     money_today = None
-    if ctx.can("money.view", "reports.finance") and ctx.user.role.code in ("admin", "director", "deputy", "manager"):
+    if ctx.can("money.view", "reports.finance") and ctx.user.role.code in ("admin", "director", "deputy", "manager", "headmanager"):
         from ..services.reports import money_for
         money_today = money_for(db, bid, _date.today(), _date.today(), light=True).revenue
     from ..services.lateness import params as late_params

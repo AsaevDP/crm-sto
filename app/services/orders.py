@@ -42,7 +42,8 @@ def sees_all_orders(ctx) -> bool:
     cached = getattr(ctx, "_sees_all", None)
     if cached is not None:
         return cached
-    res = ctx.can("orders.view_all") and (ctx.user.role.code != "manager" or access_until(ctx.db, ctx.user.id) is not None)
+    from ..permissions import role_is
+    res = ctx.can("orders.view_all") and (not role_is(ctx.user, "manager") or access_until(ctx.db, ctx.user.id) is not None)
     try:
         ctx._sees_all = res
     except AttributeError:
@@ -57,7 +58,8 @@ RECENT_DAYS = 3
 
 def manager_limited(ctx) -> bool:
     """Менеджер без временного доступа ко всем нарядам — видит только своё."""
-    return ctx.user.role.code == "manager" and not sees_all_orders(ctx)
+    from ..permissions import role_is
+    return role_is(ctx.user, "manager") and not sees_all_orders(ctx)
 
 
 def _cut():
@@ -344,8 +346,9 @@ def staff_by_role(db: Session, branch_id, role_code) -> list[User]:
     """Сотрудники роли. role_code — код или список кодов; "masters" — все мастера (слесарь, автоэлектрик, моторист,
     мойщик, детейлер — 12.11.2026)."""
     from ..models import Role
-    from ..permissions import MASTERS
+    from ..permissions import MASTERS, role_codes
     codes = list(MASTERS) if role_code == "masters" else ([role_code] if isinstance(role_code, str) else list(role_code))
+    codes = list(dict.fromkeys(c2 for c in codes for c2 in role_codes(c)))   # 06.12.2026: + главный менеджер
     return db.scalars(select(User).join(Role, User.role_id == Role.id)
                       .where(User.branch_id == branch_id, User.active.is_(True), Role.code.in_(codes))
                       .order_by(User.full_name)).all()
@@ -619,7 +622,8 @@ def create_order(db: Session, ctx, f: IntakeForm) -> WorkOrder:
     def staff(v, role):
         u = db.get(User, _uuid(v)) if v else None
         from ..permissions import MASTERS
-        ok = u and u.branch_id == bid and u.active and (u.role.code in MASTERS if role == "masters" else u.role.code == role)
+        from ..permissions import role_codes
+        ok = u and u.branch_id == bid and u.active and (u.role.code in MASTERS if role == "masters" else u.role.code in role_codes(role))
         return u.id if ok else None
 
     lift = db.get(Lift, _uuid(f.lift_id)) if f.lift_id and _uuid(f.lift_id) else None
@@ -675,7 +679,8 @@ def fill_draft(db: Session, ctx, wo: WorkOrder, f: IntakeForm):
 
     def staff(val, kind):
         u = db.get(User, _uuid(val)) if val and _uuid(val) else None
-        ok = u and u.branch_id == bid and u.active and (u.role.code in MASTERS if kind == "masters" else u.role.code == kind)
+        from ..permissions import role_codes
+        ok = u and u.branch_id == bid and u.active and (u.role.code in MASTERS if kind == "masters" else u.role.code in role_codes(kind))
         return u.id if ok else None
 
     lift = db.get(Lift, _uuid(f.lift_id)) if f.lift_id and _uuid(f.lift_id) else None
@@ -715,7 +720,12 @@ def route_after_intake(db: Session, wo: WorkOrder):
 
 
 def paired_partsman(db: Session, manager_id, partsmen: list):
-    """Запчастист «в паре» с менеджером (11.11.2026). Если их несколько — у кого меньше открытых нарядов."""
+    """Запчастист «в паре» с менеджером (11.11.2026). Если их несколько — у кого меньше открытых нарядов.
+    06.12.2026: главный менеджер — сам себе запчастист."""
+    from ..permissions import HEAD_MANAGER
+    me = next((p for p in partsmen if p.id == manager_id and p.role and p.role.code == HEAD_MANAGER), None)
+    if me:
+        return me
     mine = [p for p in partsmen if p.works_with_id == manager_id]
     if not mine:
         return None

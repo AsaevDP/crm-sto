@@ -4,7 +4,7 @@
    mode "mine" — «Мои заказы» у запчастиста: только свои; вкладка «Заказать» — черновики (поставщик у детали, «Заказал»).
    Группы — по ЗАКАЗ-НАРЯДУ: машина, менеджер, кто заказывал, пришло X из Y; «На склад» — отдельной группой.
    Везде свежие сверху; сбоку неприметно — календарик дня и «Все». Строка приёмки — stock/_rcv_row.html. #}
-{% from "stock/_rcv_row.html" import rcv_head, rcv_row, todo_head, todo_row %}
+{% from "stock/_rcv_row.html" import rcv_head, rcv_row, todo_head, todo_row with context %}
 {% block content %}
 {% set base = "/my-orders" if mode == "mine" else "/purchases/by-partsman" %}
 {% set uq = "&u=" ~ u if u else "" %}

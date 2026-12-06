@@ -130,7 +130,7 @@ def orders_list(ctx: Ctx = Depends(get_ctx), tab: str = "active", q: str = "", s
     handed_cond = (WorkOrder.id.in_(handed_ids or [uuid.uuid4()]),)
     show_handed = ctx.can("orders.approve") or bool(handed_ids)
     stage_counts["handed"] = len(handed_ids)
-    out_ids = hsvc.handed_out(ctx.db, ctx.branch.id, ctx.user.id) if ctx.user.role.code == "manager" else []
+    out_ids = hsvc.handed_out(ctx.db, ctx.branch.id, ctx.user.id) if ctx.user.role.code in ("manager", "headmanager") else []
     stage_counts["handed_out"] = len(out_ids)
     if tab == "handed_out":
         query = select(WorkOrder).where(WorkOrder.id.in_(out_ids or [uuid.uuid4()]))
@@ -203,7 +203,7 @@ def orders_list(ctx: Ctx = Depends(get_ctx), tab: str = "active", q: str = "", s
                                .order_by(Lift.number)).all()
     # 12.11.2026: менеджер видит свои наряды; ко всем — по запросу на срок
     acc = None
-    if ctx.user.role.code == "manager" and ctx.can("orders.view_all"):
+    if ctx.user.role.code in ("manager", "headmanager") and ctx.can("orders.view_all"):
         from ..models import OrderAccess
         from ..services import decisions as dsvc
         pend = ctx.db.scalar(select(OrderAccess.id).where(OrderAccess.user_id == ctx.user.id, OrderAccess.status == "pending"))
@@ -765,7 +765,7 @@ def order_assign(order_id: str, ctx: Ctx = Depends(get_ctx), partsman_id: str = 
     # Передать наряд другому менеджеру (11.11.2026). Передаёт только менеджер (и админ), без подтверждения директора.
     new_uuid = svc._uuid(manager_id)
     new_mg = ctx.db.get(User, new_uuid) if new_uuid else None
-    if new_mg and new_mg.id != wo.manager_id and ctx.user.role.code not in ("manager", "admin"):
+    if new_mg and new_mg.id != wo.manager_id and ctx.user.role.code not in ("manager", "headmanager", "admin"):
         flash(ctx.request, "Передать наряд другому менеджеру может только менеджер", "error")
         new_mg = None
     if new_mg and new_mg.branch_id == bid and new_mg.active and new_mg.id != wo.manager_id:
@@ -782,7 +782,7 @@ def order_assign(order_id: str, ctx: Ctx = Depends(get_ctx), partsman_id: str = 
     if wo.status == "created":   # назначили недостающее — наряд едет дальше сам
         svc.route_after_intake(ctx.db, wo)
     ctx.db.commit()
-    if new_mg and wo.manager_id == new_mg.id and new_mg.id != ctx.user.id and ctx.user.role.code == "manager":
+    if new_mg and wo.manager_id == new_mg.id and new_mg.id != ctx.user.id and ctx.user.role.code in ("manager", "headmanager"):
         # передал другому менеджеру — у себя 3 дня в «Переданных», только посмотреть (13.11.2026)
         flash(ctx.request, f"Наряд {wo.number} передан: {new_mg.full_name}. У вас он 3 дня в «Переданных» — только посмотреть")
         return RedirectResponse("/orders?tab=handed_out", status_code=303)

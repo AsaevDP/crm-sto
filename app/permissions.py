@@ -125,6 +125,24 @@ WASHERS = ("washer", "detailer")
 
 def is_master(user) -> bool:
     return bool(user and user.role and user.role.code in MASTERS)
+
+
+# 06.12.2026 (брат): «Главный менеджер» — маленькая СТО, один человек за менеджера и запчастиста (и за кладовщика, если в
+# «Настройки → Склад без кладовщика» включено). Везде, где CRM ищет менеджера или запчастиста по должности, он проходит.
+HEAD_MANAGER = "headmanager"
+ROLE_ALSO = {"manager": ("manager", HEAD_MANAGER), "partsman": ("partsman", HEAD_MANAGER)}
+# Права склада, которые получает главный менеджер, когда кладовщика нет (services/solo_keeper.py)
+SOLO_KEEPER_PERMS = ("stock.manage", "stock.issue", "stock.receive", "purchases.stock", "stock.keep", "tools.manage")
+
+
+def role_codes(code) -> tuple:
+    """Коды должностей, которые считаются этой: "manager" → менеджер и главный менеджер."""
+    return ROLE_ALSO.get(code, (code,))
+
+
+def role_is(user, code: str) -> bool:
+    """Должность сотрудника — эта (с учётом «Главного менеджера»)."""
+    return bool(user and user.role and user.role.code in role_codes(code))
 DEFAULT_ROLES = {
     "manager": ("Менеджер", "blue", [
         # 13.11.2026 (брат): менеджер запчасти не добавляет (только выбирает варианты и убирает в архив) — без parts.offer
@@ -133,6 +151,14 @@ DEFAULT_ROLES = {
         "purchases.by_partsman",   # 19.11.2026 (брат): «Заказы запчастистов» — только посмотреть, когда приедут детали
         # 20.11.2026 (брат): менеджер химию не заказывает (wash.buy — у запчастиста), в «Мойке» — очередь и прайс
         "prices.view_sale", "attendance.view_all", "tools.view", "razbor.view", "wash.view", "wash.prices", "cash.sto", *_OWN]),   # 28.11.2026: б/у продаёт кладовщик разбора; касса СТО
+    # 06.12.2026 (брат): маленькая СТО — один человек: менеджер + запчастист (подбирает, добавляет, заказывает);
+    # склад и выдача мастерам — галочкой «Склад без кладовщика» (SOLO_KEEPER_PERMS даются роли сами)
+    HEAD_MANAGER: ("Главный менеджер", "blue", [
+        "dashboard.view", "orders.view_all", "orders.create", "orders.diagnose", "orders.approve", "parts.offer",
+        "orders.cancel", "orders.assign", "clients.view", "schedule.view", "schedule.manage", "schedule.queue",
+        "purchases.view", "purchases.manage", "purchases.mine", "parts.pick", "stock.request_issue", "stock.pickup",
+        "stock.view", "money.view", "money.accept", "prices.view_purchase", "prices.view_sale", "attendance.view_all",
+        "tools.view", "razbor.view", "wash.view", "wash.prices", "wash.buy", "cash.sto", *_OWN]),
     "partsman": ("Запчастист", "indigo", [
         "orders.view_own", "parts.pick", "purchases.view", "purchases.manage", "purchases.mine", "stock.view",
         "razbor.view", "prices.view_purchase", "prices.view_sale",

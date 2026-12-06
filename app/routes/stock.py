@@ -745,7 +745,7 @@ def orders_by_partsman(ctx: Ctx = Depends(get_ctx), u: str = "", st: str = "", d
                                              Purchase.kind != "chem").order_by(Purchase.created_at)).all()
     # плитки людей: все запчастисты + все, кто заказывал (в т.ч. кладовщик на склад)
     staff = db.scalars(select(User).where(User.branch_id == ctx.branch.id, User.active.is_(True))).all()
-    ids = {x.id for x in staff if x.role.code == "partsman"} | {p.created_by for p in allp if p.created_by}
+    ids = {x.id for x in staff if x.role.code in ("partsman", "headmanager")} | {p.created_by for p in allp if p.created_by}
     open_n = {}
     for p in allp:
         if p.status in svc.OPEN:
@@ -1333,6 +1333,11 @@ def _receive(ctx: Ctx, form, purchases) -> tuple[int, list]:
             # «Принять всё» без выбора в строке — привычная ячейка детали (где она уже лежит)
             dflt = svc.default_location(db, l.catalog_id)
             loc = db.get(Location, dflt) if dflt else None
+            # 06.12.2026 (брат): главный менеджер без кладовщика — запчасть под машину на полку не кладёт: «у менеджера»,
+            # сразу в резерве под наряд (то, что на склад без наряда, — по-прежнему с ячейкой)
+            from ..services import solo_keeper as sk
+            if (not loc or loc.branch_id != ctx.branch.id) and (wp or p.work_order_id) and sk.solo(ctx):
+                loc = sk.hold_location(db, ctx.branch.id)
         if not loc or loc.branch_id != ctx.branch.id:
             # 19.11.2026 (брат): без ячейки на склад не принимаем — иначе деталь «есть», а где лежит, никто не знает
             cat = db.get(PartCatalog, l.catalog_id)
@@ -1518,7 +1523,7 @@ def _pick_orders(ctx: Ctx) -> list[dict]:
         return []
     q = select(WorkOrder).where(WorkOrder.branch_id == ctx.branch.id, WorkOrder.status.in_(PICK_STATUSES),
                                 WorkOrder.awaiting_prepay.is_not(True))
-    if not ctx.can("orders.view_all") or ctx.user.role.code == "partsman":
+    if not ctx.can("orders.view_all") or ctx.user.role.code in ("partsman", "headmanager"):
         q = q.where(WorkOrder.partsman_id == ctx.user.id)
     orders = ctx.db.scalars(q.order_by(osvc.BY_NUMBER).limit(40)).all()   # 21.11.2026: по номеру, большие сверху
     vs = {v.id: v for v in ctx.db.scalars(select(Vehicle).where(Vehicle.id.in_([o.vehicle_id for o in orders])))}
@@ -2116,8 +2121,14 @@ def issues(ctx: Ctx = Depends(get_ctx), tab: str = ""):
     else:
         # 11.11.2026: слесарь попросил запчасть — кладовщик видит заранее, но выдаёт только после согласования менеджера
         from ..services import messages as msg
+        # 06.12.2026 (брат): главный менеджер (ведёт склад сам) согласует здесь же — его просьбы карточками с кнопками
+        asks = msg.ask_cards(ctx, msg.my_pending(ctx)) if ctx.user.role.code == "headmanager" and zone == "new" else []
+        data["asks"] = asks
+        mine_ask = {x["m"].id for x in asks}
         pend = []
         for m in msg.pending_parts(ctx.db, ctx.branch.id):
+            if m.id in mine_ask:
+                continue
             cat = ctx.db.get(PartCatalog, m.catalog_id)
             if ("razbor" if cat and cat.kind == "used" else "new") != zone:
                 continue

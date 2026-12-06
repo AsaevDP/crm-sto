@@ -20,12 +20,19 @@ def car(db: Session, wo: WorkOrder) -> str:
     return f"{v.make} {v.model} · {fmt_plate(v.plate)}" if v else wo.number
 
 
+SELF_HANDOFF = {"works_todo", "works_sent", "picked", "to_order", "new_problem"}
+
+
 def send(db: Session, user_ids, kind: str, title: str, text: str = "", url: str = "", wo: WorkOrder | None = None,
          skip=None):
     """Одно сообщение каждому из user_ids (без повторов, без пустых, без того, кто сам это сделал)."""
     seen = set()
     for uid in user_ids:
         if not uid or uid in seen or uid == skip:
+            continue
+        # 06.12.2026 (брат): главный менеджер — сам себе запчастист: «передаю на подбор / подбор готов / закажите»
+        # самому себе не шлём (дело видно кружком и плиткой)
+        if wo is not None and kind in SELF_HANDOFF and uid == wo.manager_id == wo.partsman_id:
             continue
         seen.add(uid)
         u = db.get(User, uid)

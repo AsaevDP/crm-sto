@@ -152,6 +152,17 @@ def _olink(context, wo, text, anchor: str = "", cls: str = ""):
     return Markup(f"<span{c}>{escape(text)}</span>")
 
 
+@pass_context
+def _solo_keeper(context) -> bool:
+    """06.12.2026: смотрит главный менеджер, который сам ведёт склад (без кладовщика)."""
+    ctx = context.get("ctx")
+    if ctx is None:
+        return False
+    from .services.solo_keeper import solo
+    return solo(ctx)
+
+
+templates.env.globals["solo_keeper"] = _solo_keeper
 templates.env.globals["order_open"] = _order_open
 templates.env.globals["olink"] = _olink
 templates.env.globals.update(fmt_phone=_rg.fmt_phone, fmt_plate=_rg.fmt_plate, cur=_rg.cur, cur_name=_rg.cur_name,

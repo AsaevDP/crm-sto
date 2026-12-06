@@ -36,7 +36,8 @@
   {% if can %}<td></td>{% endif %}
   {% else %}
   <td>{% if can %}<select class="field rc-cell" name="loc_{{ l.id }}" aria-label="Ячейка">
-      <option value="">— выберите ячейку —</option>
+      {# 06.12.2026 (брат): главный менеджер без кладовщика — под машину ячейку не выбирает: «у менеджера», в резерв #}
+      <option value="">{{ "— у менеджера (под машину) —" if (r.wo or r.p.work_order_id) and solo_keeper() else "— выберите ячейку —" }}</option>
       {% for loc in locations %}<option value="{{ loc.id }}" {% if loc.id == r.cell %}selected{% endif %}>{{ loc_label(loc) }}</option>{% endfor %}</select>{% endif %}</td>
   <td>{% if can %}<input class="field rc-inv" name="inv_{{ l.id }}" placeholder="№ накладной" aria-label="Номер накладной">{% elif l.invoice %}{{ l.invoice }}{% endif %}</td>
   {% if can %}<td><button class="btn btn-sm btn-tinted nowrap" name="line_id" value="{{ l.id }}">Пришло</button></td>{% endif %}

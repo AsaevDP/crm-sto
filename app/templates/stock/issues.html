@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "stock/_ask_card.html" import ask_card with context %}
 {# Выдача (11.11.2026): вкладки «Запчасти» и «Инструмент». Кладовщик видит, что выдать, что сдают, что на руках. #}
 {% block content %}
 <header class="page-head iss-page-head">
@@ -37,6 +38,11 @@
 {% endif %}
 <div class="cl-grid">
   <section class="ov-col on">
+    {# 06.12.2026 (брат): главный менеджер сам ведёт склад — сам и согласует, что мастер просит со склада #}
+    {% if asks %}
+    <div class="group-title" id="asks">Мастер просит со склада — согласуйте · {{ asks|length }}</div>
+    {% for x in asks %}{{ ask_card(x, "/stock/issues#asks") }}{% endfor %}
+    {% endif %}
     {% if pend %}
     <div class="group-title">Слесарь просит — ждёт согласования менеджера · {{ pend|length }}</div>
     {% for x in pend %}
