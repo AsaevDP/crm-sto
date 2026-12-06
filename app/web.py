@@ -191,6 +191,7 @@ class Ctx:
 
 
 _PURCHASE_HREF = re.compile(r'href="/purchases(?!/by-partsman|/[0-9a-f-]{36}/print)[^"]*"')
+_CLIENT_HREF = re.compile(r'href="/clients/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[#?][^"]*)?"')
 _ORDER_HREF = re.compile(r'href="/orders/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})[^"]*"')
 
 
@@ -204,6 +205,22 @@ def _closed_order_links(ctx: "Ctx", resp):
         body = _PURCHASE_HREF.sub('data-closed="1"', body)
         resp.body = body.encode("utf-8")
         resp.headers["content-length"] = str(len(resp.body))
+    cids = set(_CLIENT_HREF.findall(body))   # карточка клиента: доступ к клиенту кончился / чужой клиент
+    if cids:
+        from .models import Client
+        from .services import clients_card as ccsvc
+        shut = set()
+        for s in cids:
+            c = ctx.db.get(Client, uuid.UUID(s))
+            c = ccsvc.alive(ctx.db, c) if c is not None and c.merged_into else c
+            if (not ctx.can("clients.view") or c is None or c.branch_id != ctx.branch.id
+                    or not osvc.can_see_client(ctx, c.id)):
+                shut.add(s)
+        if shut:
+            body = _CLIENT_HREF.sub(lambda m: 'data-closed="1" title="Карточка клиента у вас не открывается"'
+                                    if m.group(1) in shut else m.group(0), body)
+            resp.body = body.encode("utf-8")
+            resp.headers["content-length"] = str(len(resp.body))
     ids = set(_ORDER_HREF.findall(body))
     if not ids or osvc.sees_all_orders(ctx):
         return resp

@@ -43,6 +43,18 @@ def link_for(ctx, n: Notification) -> str:
         from ..routes.wash import queue_ok
         if not queue_ok(ctx):
             url = ""
+    if url.startswith("/clients/") and len(url) >= 45:   # карточка клиента: доступ к нему мог закончиться
+        import uuid as _uuid
+        from ..models import Client
+        from . import clients_card as ccsvc
+        from . import orders as osvc
+        try:
+            c = ctx.db.get(Client, _uuid.UUID(url[9:45]))
+        except ValueError:
+            c = None
+        c = ccsvc.alive(ctx.db, c) if c is not None and c.merged_into else c
+        if c is None or not ctx.can("clients.view") or not osvc.can_see_client(ctx, c.id):
+            return ""
     if not url and n.work_order_id:
         url = f"/orders/{n.work_order_id}"
     if url.startswith("/orders/") and n.work_order_id:

@@ -27,6 +27,23 @@ def test_master_gets_own_links(client):
     assert client.get("/api/notify").status_code == 200   # окошки берут ссылку той же notes.link_for
 
 
+def test_closed_client_link(client):
+    """Доступ к чужому клиенту закончился — ссылка на его карточку текстом (06.12.2026, Марина)."""
+    from app.models import Client
+    with SessionLocal() as db:
+        u = db.scalar(select(User).where(User.login == "irina"))
+        current_branch_id.set(u.branch_id)
+        c = Client(full_name="Чужой Клиент Тест", phone="380501112233", branch_id=u.branch_id)
+        db.add(c)
+        db.commit()
+        cid = c.id
+    _note("irina", f"/clients/{cid}", "client_ok")
+    login(client, "irina", "irina123")
+    assert client.get(f"/clients/{cid}").status_code == 403
+    page = client.get("/notifications").text
+    assert f'href="/clients/{cid}"' not in page
+
+
 def test_manager_keeps_ready(client):
     _note("irina", "/ready", "issue_ready")
     login(client, "irina", "irina123")
