@@ -313,7 +313,7 @@ def structure_page(ctx: Ctx = Depends(get_ctx), t: str = "", preset: str = "", v
     _structure_view(ctx)
     from ..services import hierarchy as hs
     from ..services import structure as ss
-    v = v if v in ("tree", "teams", "posts") else "tree"
+    v = v if v in ("tree", "teams") else "tree"   # 06.12.2026: «Должности и разделы» слиты в «Подчинение»
     data = ss.pyramid(ctx.db, ctx.branch.id)
     tr = hs.tree(ctx.db, ctx.branch.id)
     org = tr["org"]
@@ -414,7 +414,7 @@ def structure_person(user_id: str, ctx: Ctx = Depends(get_ctx), senior: str = Fo
     ctx.db.commit()
     if msgs:
         flash(ctx.request, "; ".join(msgs))
-    return _back(f"/settings/structure?v={v if v in ('tree', 'teams', 'posts') else 'tree'}&t=u-{u.id}")
+    return _back(f"/settings/structure?v={v if v in ('tree', 'teams') else 'tree'}&t=u-{u.id}")
 
 
 @router.post("/structure/section")

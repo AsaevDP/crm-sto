@@ -150,7 +150,7 @@ def test_fixed_bonus_week_and_end_senior(client):
 def test_tree_page_renders(client):
     _as(client, "admin")
     page = client.get("/settings/structure").text
-    assert "og-tree" in page and "Виктор Директоров" in page and "Подчинение" in page
+    assert "og-tree" in page and "Виктор Директоров" in page and "Должности, подчинение и разделы" in page
     assert client.get("/settings/structure?v=teams").status_code == 200
 
 

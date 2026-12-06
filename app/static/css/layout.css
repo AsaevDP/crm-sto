@@ -2113,7 +2113,7 @@ tr.low td { background: color-mix(in srgb, var(--red) 5%, transparent); }
 /* 06.12.2026 (брат): «Как устроена СТО → Подчинение» — дерево сверху вниз, стрелка от начальника к подчинённому;
    2 и больше подчинённых без своих подчинённых — одной колонкой (компактно). На телефоне — отступами. */
 .st-main { min-width: 0; }
-.og-switch { grid-template-columns: repeat(3, minmax(0, 220px)); }
+.og-switch { grid-template-columns: repeat(2, minmax(0, 340px)); }
 .og-legend { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
 .og-arr-ic { width: 2px; height: 14px; background: var(--text-3); position: relative; display: inline-block; margin: 0 4px; }
 .og-arr-ic::after { content: ""; position: absolute; left: -4px; bottom: -4px; border: 5px solid transparent; border-top-color: var(--text-3); border-bottom: 0; }
@@ -2167,6 +2167,13 @@ dialog.sheet.og-pv-dlg { width: min(1160px, calc(100vw - 32px)); max-height: cal
 .og-pv-team { display: grid; gap: 1px; padding: 8px 12px; border-radius: 12px; border: 1px dashed var(--separator); font-size: 12.5px; }
 .og-pv-team span { color: var(--text-2); }
 .og-miss { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+/* Под схемой: пустые места и разделы — небольшими плитками (06.12.2026: вкладка «Должности и разделы» убрана) */
+.og-sub { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 22px 0 8px; }
+.og-mini { display: flex; flex-wrap: wrap; gap: 10px; }
+.og-mini .st-tile { width: 200px; min-height: 0; }
+.og-slot { display: grid; gap: 8px; }
+.og-slot .og-acts, .og-slot form.og-acts { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; margin: 0; }
+@media (max-width: 600px) { .og-mini .st-tile { width: calc(50% - 5px); } }
 /* Окошко человека — над схемой во всю ширину: слева кто он, справа правка (схема не сжимается) */
 .og-edit { margin: 0 0 14px; }
 .og-edit-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 18px; align-items: start; }
@@ -2199,7 +2206,7 @@ body.og-dragging .og-drop { transition: background .12s, box-shadow .12s; }
 .og-drop.og-over { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); box-shadow: inset 0 0 0 2px var(--accent); }
 .og-drop.og-saving { opacity: .6; }
 @media (max-width: 700px) {
-  .og-switch { grid-template-columns: 1fr 1fr 1fr; }
+  .og-switch { grid-template-columns: 1fr 1fr; }
   .og-switch .sn-sw-ic { display: none; }
   .og-tree { display: grid; justify-content: stretch; min-width: 0; gap: 8px; }
   .og-node { align-items: stretch; }

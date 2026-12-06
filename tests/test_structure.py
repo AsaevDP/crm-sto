@@ -25,10 +25,13 @@ def _reset():
 
 def test_pyramid_view_and_rights(client):
     _as(client, "admin")
-    page = client.get("/settings/structure?v=posts").text
-    assert "Как устроена СТО" in page and "Руководство" in page and "Офис" in page and "Цех" in page
-    assert "Главный менеджер" in page and "Николай Бондаренко" in page
-    assert client.get("/settings/structure?t=sec-razbor").status_code == 200
+    page = client.get("/settings/structure").text
+    # 06.12.2026: вкладки «Должности и разделы» нет — разделы под схемой «Должности, подчинение и разделы»
+    assert "Как устроена СТО" in page and "Должности, подчинение и разделы" in page and "Разделы CRM" in page
+    assert "Главный менеджер" in page and "Николай Бондаренко" in page and "v=posts" not in page
+    page = client.get("/settings/structure?t=sec-razbor").text
+    assert "Раздел «Разбор»" in page and 'action="/settings/structure/section"' in page
+    assert client.get("/settings/structure?v=posts").status_code == 200          # старая ссылка — открывает схему
     _as(client, "director")
     page = client.get("/settings/structure?t=sec-razbor").text
     assert "Менять может только админ" in page and 'action="/settings/structure/section"' not in page
