@@ -26,7 +26,7 @@
     {% endif %}
     {% for u in staff %}
     <div class="card compact" id="u-{{ u.id }}">
-      <div class="card-h"><span><b>{{ u.full_name }}</b> <span class="caption">{{ u.role.name }}</span></span></div>
+      <div class="card-h"><span><b>{{ u.full_name }}</b> <span class="caption">{{ u.position }}</span></span></div>
       {# Как платим (03.12.2026): выбор у каждого сотрудника #}
       <form class="pl-mode" method="post" action="/settings/payroll/{{ u.id }}/mode">
         <span class="caption">Как платим</span>
@@ -83,7 +83,7 @@
         {% if is_admin %}<span class="pl-acts">
           <form class="pl-edit" method="post" action="/settings/payroll/bonuses/{{ b.id }}">
             <input class="mini" name="rate" value="{{ b.rate|num }}" inputmode="decimal" aria-label="Ставка доплаты" required>
-            <span class="caption">{{ "₴" if b.calc == "unit" else "%" }}</span>
+            <span class="caption">{{ "%" if b.calc in ("profit", "sum") else "₴" }}</span>
             <button class="btn btn-sm btn-gray">Сохранить</button></form>
           <form method="post" action="/settings/payroll/bonuses/{{ b.id }}/toggle"><button class="btn btn-plain btn-sm">{{ "Выключить" if b.active else "Включить" }}</button></form>
           <form method="post" action="/settings/payroll/bonuses/{{ b.id }}/delete" onsubmit="return confirm('Удалить доплату совсем?')"><button class="btn btn-plain btn-sm" style="color:var(--red)">Удалить</button></form>
@@ -101,7 +101,7 @@
             <label><span class="bf-unit">Сколько, %</span><input class="field" name="rate" inputmode="decimal" placeholder="например 1" required></label>
           </div>
           <div class="form-row">
-            <label>Чьё<select class="field" name="scope"><option value="all">всё по СТО</option><option value="own" class="bf-own">только его</option></select></label>
+            <label class="bf-scope">Чьё<select class="field" name="scope"><option value="all">всё по СТО</option><option value="own" class="bf-own">только его</option></select></label>
             <label>С какого числа<input class="field" type="date" name="valid_from" value="{{ today }}" min="{{ today }}"></label>
             <label>По (необязательно)<input class="field" type="date" name="valid_to" min="{{ today }}"></label>
           </div>
@@ -116,6 +116,7 @@
               <label class="bf-src">Откуда деталь<select class="field" name="filter_source">{% for k, v in B_PART_SOURCES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
             </div>
           </div>
+          {% if u.senior %}<label class="check bf-senior"><input type="checkbox" name="senior" value="1" checked> Надбавка старшего — закончится сама, когда снимут «старшего»</label>{% endif %}
           <input class="field" name="note" placeholder="За что (необязательно): например «за рост продаж масел»" maxlength="200">
           <p class="hint bf-hint" style="margin:0"></p>
           <button class="btn btn-sm">Добавить доплату</button>
@@ -176,14 +177,21 @@ document.querySelectorAll('.line-form').forEach(f => {
 // Доплата (03.12.2026): фильтры деталей — только для запчастей и продаж; «откуда» — только новые в нарядах
 const PART_LIKE = {{ B_PART_LIKE|tojson }}, OWN = {{ B_OWN|tojson }};
 const HINT = {profit: 'Работы: от доли СТО (сумма работ минус основная зарплата мастера). Запчасти: цена − закупка − основная запчастиста. Б/у и продажи разбора: цена продажи.',
-              sum: 'От всей суммы (после скидки), без вычетов.', unit: 'Фиксированная сумма за каждую штуку / работу / наряд.'};
+              sum: 'От всей суммы (после скидки), без вычетов.', unit: 'Фиксированная сумма за каждую штуку / работу / наряд.',
+              week: 'Твёрдая сумма каждую неделю — в «Зарплате сотрудников» вместе с окладом (неполная неделя — доля рабочих дней).',
+              month: 'Твёрдая сумма в месяц — частями по неделям (рабочих дней недели ÷ рабочих дней месяца).'};
+const FIXED_C = ['week', 'month'];
 document.querySelectorAll('.bonus-form').forEach(f => {
   const sync = () => {
-    const s = f.source.value, part = PART_LIKE.includes(s);
+    const s = f.source.value, part = PART_LIKE.includes(s), fx = s === 'fixed';
+    [...f.calc.options].forEach(o => { o.hidden = fx !== FIXED_C.includes(o.value); });
+    if (f.calc.selectedOptions[0].hidden) f.calc.value = fx ? 'week' : 'profit';
+    f.querySelector('.bf-scope').hidden = fx;
+    const sn = f.querySelector('.bf-senior'); if (sn) sn.hidden = !fx;
     f.querySelector('.bf-parts').hidden = !part;
     f.querySelector('.bf-src').hidden = s !== 'parts_new';
     f.querySelector('.bf-own').textContent = 'только его — ' + (OWN[s] || '');
-    f.querySelector('.bf-unit').textContent = f.calc.value === 'unit' ? 'Сколько, ₴ за шт' : 'Сколько, %';
+    f.querySelector('.bf-unit').textContent = f.calc.value === 'unit' ? 'Сколько, ₴ за шт' : (fx ? 'Сколько, ₴' : 'Сколько, %');
     f.querySelector('.bf-hint').textContent = HINT[f.calc.value] || '';
   };
   f.source.addEventListener('change', sync); f.calc.addEventListener('change', sync); sync();

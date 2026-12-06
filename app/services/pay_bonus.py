@@ -29,8 +29,11 @@ SOURCES = {
     "razbor_sale": "продажи разбора (б/у)",
     "side_sale": "продажи новых на сторону",
     "order_all": "весь наряд",
+    "fixed": "твёрдая сумма (надбавка)",   # 06.12.2026: надбавка старшего и т. п. — не от заработка
 }
-CALCS = {"profit": "от прибыли", "sum": "от суммы", "unit": "₴ за штуку"}
+CALCS = {"profit": "от прибыли", "sum": "от суммы", "unit": "₴ за штуку", "week": "₴ в неделю", "month": "₴ в месяц"}
+FIXED = "fixed"
+FIXED_CALCS = ("week", "month")
 SCOPES = {"all": "всё по СТО", "own": "только его"}
 SECTIONS = {"": "любой раздел", "to": "ТО", "repair": "Запчасти"}
 PART_SOURCES = {"": "любые", "from_stock": "взял со склада", "purchased": "закупил под наряд"}
@@ -265,6 +268,8 @@ def cancel_sale(db: Session, s: UsedSale):
 # ---------- Экран «Настройки → Зарплата» ----------
 def describe(b: PayBonus, groups: dict | None = None, catalogs: dict | None = None) -> str:
     from ..web import num
+    if b.source == FIXED:
+        return f"{num(b.rate)} {CALCS.get(b.calc, b.calc)} · " + ("надбавка старшего" if b.senior else "твёрдая сумма")
     what = f"{num(b.rate)} ₴ за шт" if b.calc == "unit" else f"{num(b.rate)} % {CALCS[b.calc]}"
     f = [SOURCES.get(b.source, b.source)]
     if b.source in PART_LIKE:
@@ -307,9 +312,65 @@ def sample_items(db: Session, branch_id, days: int = 30) -> list[Item]:
 
 def sample(b: PayBonus, items: list[Item]) -> tuple[Decimal, int]:
     """Сколько было бы по доплате за прошлые 30 дней (даты действия не учитываются) и сколько позиций."""
+    if b.source == FIXED:   # твёрдая сумма: за 30 дней
+        return money(Decimal(b.rate) * (Decimal(30) / 7 if b.calc == "week" else 1)), 0
     tot, n = D0, 0
     for it in items:
         if matches(b, it, check_dates=False):
             tot += amount(b, it)[1]
             n += 1
     return money(tot), n
+
+
+# ---------- Твёрдая сумма (06.12.2026): начисляется в неделю зарплаты вместе с окладом ----------
+def accrue_fixed(db: Session, u: User, start: date, off: set) -> Decimal:
+    """Твёрдые доплаты сотрудника за неделю `start`: «в неделю» — доля рабочих дней недели, когда доплата действовала
+    и человек работал; «в месяц» — ставка × такие дни ÷ рабочих дней месяца. Повторно за неделю не начисляет."""
+    from .payweek import _employed, _month_work_days
+    total = D0
+    days = [start + timedelta(days=k) for k in range(7)]
+    work = [d for d in days if d.weekday() not in off]
+    for b in db.scalars(select(PayBonus).where(PayBonus.user_id == u.id, PayBonus.source == FIXED,
+                                               PayBonus.active.is_(True))):
+        if b.calc not in FIXED_CALCS or (b.rate or 0) <= 0:
+            continue
+        on = [d for d in work if _employed(u, d) and b.valid_from <= d and (b.valid_to is None or d <= b.valid_to)]
+        if not on or db.scalar(select(PayrollAccrual.id).where(
+                PayrollAccrual.pay_bonus_id == b.id, PayrollAccrual.on_date >= days[0], PayrollAccrual.on_date <= days[-1],
+                PayrollAccrual.status != "cancelled").limit(1)):
+            continue
+        what = "Надбавка старшего" if b.senior else "Доплата"
+        if b.calc == "week":
+            amt = money(Decimal(b.rate) * len(on) / (len(work) or 1))
+            parts = [(max(on), amt, f"{what}: {num_s(b.rate)} ₴ в неделю" + ("" if len(on) == len(work) else
+                                                                            f" · {len(on)} из {len(work)} раб. дн."))]
+        else:
+            by_m = {}
+            for d in on:
+                by_m.setdefault((d.year, d.month), []).append(d)
+            parts = []
+            for (y, m), ds in by_m.items():
+                wd = _month_work_days(y, m, off)
+                parts.append((max(ds), money(Decimal(b.rate) * len(ds) / wd),
+                              f"{what}: {num_s(b.rate)} ₴ в месяц · {len(ds)} из {wd} раб. дн."))
+        for day, amt, note in parts:
+            if amt <= 0:
+                continue
+            db.add(PayrollAccrual(user_id=u.id, pay_bonus_id=b.id, base_amount=Decimal(len(on)), rate=b.rate,
+                                  amount=amt, on_date=day, kind=KIND, note=note[:300]))
+            total += amt
+    return total
+
+
+def num_s(v) -> str:
+    from ..web import num
+    return num(v)
+
+
+def end_senior(db: Session, u: User):
+    """Сняли «старшего» — надбавки старшего действуют по сегодня (неделя досчитается в свою часть)."""
+    today = date.today()
+    for b in db.scalars(select(PayBonus).where(PayBonus.user_id == u.id, PayBonus.senior.is_(True),
+                                               PayBonus.active.is_(True))):
+        if b.valid_to is None or b.valid_to > today:
+            b.valid_to = max(today, b.valid_from)

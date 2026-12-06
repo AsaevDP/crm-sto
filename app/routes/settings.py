@@ -307,23 +307,88 @@ def _structure_admin(ctx: Ctx):
 
 
 @router.get("/structure")
-def structure_page(ctx: Ctx = Depends(get_ctx), t: str = "", preset: str = ""):
+def structure_page(ctx: Ctx = Depends(get_ctx), t: str = "", preset: str = "", v: str = "tree"):
+    """06.12.2026 (брат): три вида — «Подчинение» (дерево со стрелками), «Команды» (менеджер + запчастист + мастера),
+    «Должности» (плитки и разделы). Нажали на человека — справа окошко: старший, кому подчиняется, в паре с кем."""
     _structure_view(ctx)
+    from ..services import hierarchy as hs
     from ..services import structure as ss
+    v = v if v in ("tree", "teams", "posts") else "tree"
     data = ss.pyramid(ctx.db, ctx.branch.id)
+    tr = hs.tree(ctx.db, ctx.branch.id)
+    org = tr["org"]
     sel = None
     for row in data["rows"]:
         for x in row["tiles"]:
             if x["key"] == t:
                 sel = x
+    person = None
+    if t.startswith("u-"):
+        u = next((p for p in org.people if f"u-{p.id}" == t), None)
+        if u:
+            sel = None
+            boss = tr["boss"].get(u.id)
+            person = {"u": u, "boss": boss, "auto": hs.default_boss(u, org), "manual": bool(u.boss_id and boss and boss.id == u.boss_id),
+                      "subs": [p for p in org.people if tr["boss"].get(p.id) is u],
+                      "bosses": [p for p in org.people if hs.can_report_to(u, p, org)],
+                      "can_senior": hs.can_be_senior(u),
+                      "senior_now": next((p for p in org.by_role.get(u.role.code, []) if p.senior and p.id != u.id), None),
+                      "team_role": u.role.code in hs.TEAM_ROLES,
+                      "team_with": org.by_id.get(u.works_with_id) if u.works_with_id else None}
     sec = next((s for s in data["sections"] if f"sec-{s['key']}" == t), None)
     pv = None
     if preset in ss.PRESETS:
         name, sub, _, _ = ss.PRESETS[preset]
         pv = {"key": preset, "name": name, "sub": sub, "changes": ss.preset_changes(ctx.db, ctx.branch.id, preset)}
-    return ctx.render("settings/structure.html", title="Как устроена СТО", d=data, t=t, sel=sel, sec=sec, pv=pv,
+    return ctx.render("settings/structure.html", title="Как устроена СТО", d=data, t=t, sel=sel, sec=sec, pv=pv, v=v,
+                      tree=tr, teams=hs.teams(ctx.db, ctx.branch.id), person=person, ROLE_COLOR=ss.ROLE_COLOR,
                       presets=ss.PRESETS, can_edit=ctx.user.role.code == ADMIN_ROLE and not ctx.viewing_as,
                       cur_preset=st.get(ctx.db, ctx.branch.id, ss.KEY).get("preset", ""))
+
+
+@router.post("/structure/person/{user_id}")
+def structure_person(user_id: str, ctx: Ctx = Depends(get_ctx), senior: str = Form(""), boss: str = Form(""),
+                     team: str = Form(""), v: str = Form("tree")):
+    """Старший / кому подчиняется / в паре с менеджером. Меняет только админ."""
+    _structure_admin(ctx)
+    from ..services import hierarchy as hs
+    from ..services import pay_bonus as bsvc
+    u = _user(ctx, user_id)
+    org = hs.Org(hs.staff(ctx.db, ctx.branch.id))
+    msgs = []
+    if hs.can_be_senior(u) and bool(senior) != bool(u.senior):
+        if not senior:
+            bsvc.end_senior(ctx.db, u)
+        else:
+            for o in org.by_role.get(u.role.code, []):
+                if o.senior and o.id != u.id:
+                    bsvc.end_senior(ctx.db, o)
+                    msgs.append(f"{o.short_name} больше не старший")
+        hs.set_senior(ctx.db, u, bool(senior))
+        msgs.insert(0, f"{u.short_name}: {u.position.lower()}" if senior else f"{u.short_name}: уже не старший")
+    try:
+        b = org.by_id.get(uuid.UUID(boss)) if boss else None
+    except ValueError:
+        b = None
+    new_boss = b.id if b and hs.can_report_to(u, b, org) else None
+    if boss and not new_boss:
+        flash(ctx.request, "Так нельзя: получится круг (начальник подчиняется своему подчинённому)", "error")
+    elif new_boss != u.boss_id:
+        u.boss_id = new_boss
+        msgs.append(f"подчиняется: {b.full_name}" if b else "подчиняется — по правилам")
+    if u.role.code in hs.TEAM_ROLES:
+        try:
+            m = org.by_id.get(uuid.UUID(team)) if team else None
+        except ValueError:
+            m = None
+        m = m if m and m.role.code in ("manager", "headmanager") else None
+        if (m.id if m else None) != u.works_with_id:
+            u.works_with_id = m.id if m else None
+            msgs.append(f"в паре с менеджером {m.full_name}" if m else "без пары с менеджером")
+    ctx.db.commit()
+    if msgs:
+        flash(ctx.request, "; ".join(msgs))
+    return _back(f"/settings/structure?v={v if v in ('tree', 'teams', 'posts') else 'tree'}&t=u-{u.id}")
 
 
 @router.post("/structure/section")
@@ -470,13 +535,18 @@ def user_save(user_id: str, ctx: Ctx = Depends(get_ctx), full_name: str = Form(.
     u.direction = direction if direction in ("sto", "razbor") else ""   # 28.11.2026: зарплата — в расходы направления
     if (d := _date(hired_on)) and d != u.hired_date:
         u.hired_on = d
+    if new_role.id != u.role_id and u.senior:   # 06.12.2026: сменили должность — «старший» снимается
+        from ..services import pay_bonus as bsvc
+        bsvc.end_senior(ctx.db, u)
+        u.senior = False
+    from ..services.hierarchy import TEAM_ROLES
     if new_role.code == "partsman":   # пара «менеджер ↔ запчастист» (11.11.2026)
         try:
             m = ctx.db.get(User, uuid.UUID(works_with_id)) if works_with_id else None
         except ValueError:
             m = None
         u.works_with_id = m.id if m and m.branch_id == ctx.branch.id else None
-    else:
+    elif new_role.code not in TEAM_ROLES:   # мастера: пара с менеджером — в «Как устроена СТО», тут не трогаем
         u.works_with_id = None
     ctx.db.commit()
     flash(ctx.request, "Сохранено")

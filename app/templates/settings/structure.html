@@ -1,16 +1,38 @@
 {% extends "base.html" %}
-{# «Как устроена СТО» (06.12.2026, брат): пирамида сотрудников по должностям, пустые места («кто делает»), разделы
-   (включить / выключить для всех) и заготовки «Маленькая / Большая СТО». Меняет только админ; директор смотрит.
-   Плитки — меню: нажал → справа окошко этого места (?t=…). Данные — services/structure.py. #}
+{# «Как устроена СТО» (06.12.2026, брат). Три вида: «Подчинение» — дерево со стрелками (кто кому подчиняется),
+   «Команды» — менеджер + запчастист + мастера, «Должности» — плитки и разделы. Нажали на человека — справа окошко:
+   старший, кому подчиняется, в паре с каким менеджером (меняет только админ). Данные — services/hierarchy.py,
+   services/structure.py. #}
+{% macro card(u, extra="") %}
+<a class="og-card {{ extra }} {{ 'on' if t == 'u-' ~ u.id }} {{ 'og-sr' if u.senior }}" href="/settings/structure?v={{ v }}&t=u-{{ u.id }}"
+   style="--tc:{{ color_css(ROLE_COLOR.get(u.role.code, 'gray')) }}">
+  <span class="og-pos">{{ u.position }}</span><b>{{ u.full_name }}</b>
+  {% if u.boss_id and tree.boss.get(u.id) and tree.boss[u.id].id == u.boss_id %}<span class="og-man" title="Начальник выбран вручную">вручную</span>{% endif %}
+</a>
+{% endmacro %}
+{% macro node(n) %}
+{% set leaves = n.kids|rejectattr("kids")|list %}{% set branches = n.kids|selectattr("kids")|list %}
+<div class="og-node">
+  {{ card(n.u, "og-in") }}
+  {% if n.kids %}
+  <div class="og-kids">
+    {% if leaves|length >= 2 %}
+    <div class="og-node"><div class="og-list og-in">{% for k in leaves %}{{ card(k.u) }}{% endfor %}</div></div>
+    {% else %}{% for k in leaves %}{{ node(k) }}{% endfor %}{% endif %}
+    {% for k in branches %}{{ node(k) }}{% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endmacro %}
 {% block content %}
 <header class="page-head">
   <div><a class="back" href="/settings">{{ icon("back") }}Настройки</a><h1 class="large-title">Как устроена СТО</h1>
-    <p class="footnote" style="margin:2px 0 0">Кто за что отвечает. {{ "Нажмите на плитку, чтобы поменять." if can_edit else "Менять может только админ (владелец)." }}</p></div>
+    <p class="footnote" style="margin:2px 0 0">Кто кому подчиняется и кто с кем работает. {{ "Нажмите на человека, чтобы поменять." if can_edit else "Менять может только админ (владелец)." }}</p></div>
 </header>
 
 <div class="st-presets">
   {% for k, (name, sub, _, _) in presets.items() %}
-  <a class="st-preset {{ 'on' if (pv and pv.key == k) or (not pv and cur_preset == k) }}" href="/settings/structure?preset={{ k }}">
+  <a class="st-preset {{ 'on' if (pv and pv.key == k) or (not pv and cur_preset == k) }}" href="/settings/structure?v={{ v }}&preset={{ k }}">
     <b>{{ name }}</b><span class="caption">{{ sub }}</span></a>
   {% endfor %}
 </div>
@@ -23,24 +45,98 @@
   <p class="hint" style="margin:0">Открытые наряды доходят как шли, новые — по новой схеме. Данные не удаляются.</p>
   {% if can_edit %}
   <div class="st-acts"><form method="post" action="/settings/structure/preset" class="one-shot"><input type="hidden" name="key" value="{{ pv.key }}">
-    <button class="btn btn-sm">Применить</button></form><a class="btn btn-sm btn-gray" href="/settings/structure">Отмена</a></div>
+    <button class="btn btn-sm">Применить</button></form><a class="btn btn-sm btn-gray" href="/settings/structure?v={{ v }}">Отмена</a></div>
   {% endif %}
   {% else %}<p class="footnote" style="margin:0">Уже так — ничего не изменится.</p>{% endif %}
 </div>
 {% endif %}
 
+<nav class="sn-switch mq-switch og-switch">
+  <a href="/settings/structure?v=tree" class="{{ 'on' if v == 'tree' }}"><span class="sn-sw-ic">🔽</span><span class="sn-sw-t"><b>Подчинение</b></span></a>
+  <a href="/settings/structure?v=teams" class="{{ 'on' if v == 'teams' }}"><span class="sn-sw-ic">👥</span><span class="sn-sw-t"><b>Команды</b></span></a>
+  <a href="/settings/structure?v=posts" class="{{ 'on' if v == 'posts' }}"><span class="sn-sw-ic">🧩</span><span class="sn-sw-t"><b>Должности и разделы</b></span></a>
+</nav>
+
+{% if person %}{% set u = person.u %}
+<section class="card compact og-edit" id="og-edit">
+  <div class="card-h"><span class="headline">{{ u.position }} · {{ u.full_name }}</span><a class="caption" href="/settings/structure?v={{ v }}">Закрыть</a></div>
+  <div class="og-edit-in">
+    <dl class="og-info">
+      <dt>Подчиняется</dt><dd>{{ person.boss.full_name if person.boss else "никому" }}{% if person.boss %} <span class="caption">· {{ person.boss.position|lower }}{{ " · выбрано вручную" if person.manual }}</span>{% endif %}</dd>
+      {% if person.subs %}<dt>Подчинённые · {{ person.subs|length }}</dt><dd>{{ person.subs|map(attribute="full_name")|join(", ") }}</dd>{% endif %}
+      {% if person.team_role %}<dt>В паре с менеджером</dt><dd>{{ person.team_with.full_name if person.team_with else "ни с кем" }}</dd>{% endif %}
+    </dl>
+    {% if can_edit %}
+    <form class="form dense one-shot og-form" method="post" action="/settings/structure/person/{{ u.id }}"><input type="hidden" name="v" value="{{ v }}">
+      {% if person.can_senior %}
+      <label class="og-chk"><input type="checkbox" class="switch" name="senior" value="1" {{ 'checked' if u.senior }}> Старший {{ u.role.name|lower }}</label>
+      <p class="hint" style="margin:0">Старший один на должность{% if person.senior_now %} — сейчас {{ person.senior_now.full_name }}, с него снимется{% endif %}.
+        Права и меню — как у обычного. Надбавка — «Доплаты → твёрдая сумма» в настройках зарплаты.</p>
+      {% endif %}
+      <div class="form-row">
+      {% if u.role.code != "director" %}
+      <label class="caption">Кому подчиняется
+        <select class="field" name="boss">
+          <option value="">По правилам — {{ person.auto.full_name if person.auto else "никому" }}</option>
+          {% for b in person.bosses %}<option value="{{ b.id }}" {{ 'selected' if person.manual and b.id == u.boss_id }}>{{ b.full_name }} · {{ b.position|lower }}</option>{% endfor %}
+        </select></label>
+      {% endif %}
+      {% if person.team_role %}
+      <label class="caption">В паре с менеджером
+        <select class="field" name="team"><option value="">— ни с кем —</option>
+          {% for m in teams.managers %}<option value="{{ m.id }}" {{ 'selected' if m.id == u.works_with_id }}>{{ m.full_name }} · {{ m.position|lower }}</option>{% endfor %}
+        </select></label>
+      {% endif %}
+      </div>
+      <div class="og-acts"><button class="btn btn-sm">Сохранить</button>
+        {% if u.senior %}<a class="btn btn-sm btn-gray" href="/settings/payroll?role={{ u.role.code }}#u-{{ u.id }}">Надбавка старшего</a>{% endif %}
+        <a class="btn btn-sm btn-gray" href="/settings/users/{{ u.id }}">Карточка сотрудника</a></div>
+    </form>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
 <div class="st-wrap {{ 'has-panel' if sel or sec }}">
+  <div class="st-main">
+  {% if v == "tree" %}
+    <div class="og-legend caption"><span class="og-arr-ic"></span> стрелка — от начальника к подчинённому
+      <span class="og-sr-ic">старший</span> старший в должности · надбавка доплатой</div>
+    <div class="og-scroll"><div class="og-tree">
+      {% for n in tree.roots %}{{ node(n) }}{% else %}<p class="footnote">Сотрудников нет</p>{% endfor %}
+    </div></div>
+  {% elif v == "teams" %}
+    <p class="footnote" style="margin:0 0 10px">Команда — менеджер, его запчастист и мастера, с которыми он обычно работает. В нарядах мастер
+      выбирается как раньше; команда подставляет запчастиста при приёмке и видна на схеме.</p>
+    <div class="og-teams">
+      {% for x in teams.teams %}
+      <div class="card compact og-team">
+        <div class="og-t-h">{{ card(x.m) }}</div>
+        <div class="og-t-row"><span class="caption">Запчасти</span>
+          <div class="og-t-list">{% for p in x.parts %}{% if p.id == x.m.id %}<span class="og-self">сам себе запчастист</span>{% else %}{{ card(p) }}{% endif %}{% else %}<span class="og-none">нет запчастиста</span>{% endfor %}
+            {% if x.by_head %}<span class="caption">подбирает главный менеджер</span>{% endif %}</div></div>
+        <div class="og-t-row"><span class="caption">Мастера</span>
+          <div class="og-t-list">{% for p in x.masters %}{{ card(p) }}{% else %}<span class="og-none">не закреплены</span>{% endfor %}</div></div>
+      </div>
+      {% else %}<p class="footnote">Нет ни одного менеджера.</p>{% endfor %}
+      {% if teams.free %}
+      <div class="card compact og-team og-free">
+        <div class="og-t-h"><b>Без команды</b><span class="caption">нажмите — и выберите менеджера</span></div>
+        <div class="og-t-list">{% for p in teams.free %}{{ card(p) }}{% endfor %}</div>
+      </div>
+      {% endif %}
+    </div>
+  {% else %}
   <div class="st-pyr">
     {% for row in d.rows %}
     <div class="st-rl">{{ row.title }}</div>
     <div class="st-row">
       {% for x in row.tiles %}
       {% if x.kind == "person" %}
-      <a class="st-tile {{ 'on' if x.key == t }}" href="/settings/structure?t={{ x.key }}" style="--tc:{{ color_css(x.color) }}">
+      <a class="st-tile {{ 'on' if 'u-' ~ x.user.id == t }}" href="/settings/structure?v=posts&t=u-{{ x.user.id }}" style="--tc:{{ color_css(x.color) }}">
         <b>{{ x.role }}</b><span class="st-name">{{ x.user.full_name }}</span>
         {% if x.duties %}<span class="st-chips">{% for c in x.duties %}<span>{{ c }}</span>{% endfor %}</span>{% endif %}</a>
       {% else %}
-      <a class="st-tile st-empty {{ 'warn' if x.warn }} {{ 'on' if x.key == t }}" href="/settings/structure?t={{ x.key }}">
+      <a class="st-tile st-empty {{ 'warn' if x.warn }} {{ 'on' if x.key == t }}" href="/settings/structure?v=posts&t={{ x.key }}">
         <b>{{ x.role }}</b><span class="st-name">нет человека</span>
         <span class="st-chips"><span class="st-doer">{{ "делает: " ~ x.doer if x.doer else "никто не делает" }}</span></span></a>
       {% endif %}
@@ -50,30 +146,25 @@
     <div class="st-rl">Разделы</div>
     <div class="st-row">
       {% for s in d.sections %}
-      <a class="st-tile st-sec {{ 'off' if not s.on }} {{ 'on' if t == 'sec-' ~ s.key }}" href="/settings/structure?t=sec-{{ s.key }}" style="--tc:{{ color_css('gray') }}">
+      <a class="st-tile st-sec {{ 'off' if not s.on }} {{ 'on' if t == 'sec-' ~ s.key }}" href="/settings/structure?v=posts&t=sec-{{ s.key }}" style="--tc:{{ color_css('gray') }}">
         <b>{{ s.title }}</b><span class="st-name">{{ "включён" if s.on else "выключен" }}</span><span class="caption">{{ s.sub }}</span></a>
       {% endfor %}
     </div>
+  </div>
+  {% endif %}
   </div>
 
   {% if sel or sec %}
   <aside class="card compact st-panel">
     {% if sec %}
-    <div class="card-h"><span class="headline">{{ sec.title }}</span><a class="caption" href="/settings/structure">Закрыть</a></div>
+    <div class="card-h"><span class="headline">{{ sec.title }}</span><a class="caption" href="/settings/structure?v=posts">Закрыть</a></div>
     <p class="hint" style="margin:0">{{ sec.sub|capitalize }}. Сейчас — <b>{{ "включён" if sec.on else "выключен" }}</b>.
       Выключенный раздел пропадает из меню, кружков и экранов у всех. Данные остаются — включите, и всё вернётся.</p>
     {% if can_edit %}<form method="post" action="/settings/structure/section" class="one-shot"><input type="hidden" name="key" value="{{ sec.key }}">
       {% if not sec.on %}<input type="hidden" name="on" value="1"><button class="btn btn-block">Включить</button>
       {% else %}<button class="btn btn-block btn-gray">Выключить</button>{% endif %}</form>{% endif %}
-    {% elif sel.kind == "person" %}
-    <div class="card-h"><span class="headline">{{ sel.role }}</span><a class="caption" href="/settings/structure">Закрыть</a></div>
-    <div class="kv"><span>Сотрудник</span><b>{{ sel.user.full_name }}</b></div>
-    <div class="kv"><span>Отвечает за</span><b>{{ sel.duties|join(", ") or "—" }}</b></div>
-    <p class="hint" style="margin:0">Сменить должность, права или уволить — в карточке сотрудника. История (наряды, зарплата, журнал)
-      остаётся за человеком.</p>
-    {% if can_edit %}<a class="btn btn-block btn-gray" href="/settings/users/{{ sel.user.id }}">Открыть карточку сотрудника</a>{% endif %}
     {% elif sel.key == "slot-keeper" %}
-    <div class="card-h"><span class="headline">Кладовщик</span><a class="caption" href="/settings/structure">Закрыть</a></div>
+    <div class="card-h"><span class="headline">Кладовщик</span><a class="caption" href="/settings/structure?v=posts">Закрыть</a></div>
     <p class="hint" style="margin:0">Места нет. Приход от поставщиков, выдача мастерам, инструмент и химия — у того, кого выберете.
       Под машину главный менеджер принимает без ячейки («у менеджера»), сразу в резерв.</p>
     {% if can_edit %}
@@ -87,13 +178,13 @@
     <a class="btn btn-block btn-gray" href="/settings/users">Нанять кладовщика — новый сотрудник</a>
     {% endif %}
     {% elif sel.key == "slot-partsman" %}
-    <div class="card-h"><span class="headline">Запчастист</span><a class="caption" href="/settings/structure">Закрыть</a></div>
-    <p class="hint" style="margin:0">{% if d.has_head %}Места нет — подбирает и заказывает запчасти главный менеджер (сам себе запчастист).
-      Наймёте запчастиста — поставьте его в пару к менеджеру в карточке сотрудника.{% else %}Подбирать запчасти некому:
+    <div class="card-h"><span class="headline">Запчастист</span><a class="caption" href="/settings/structure?v=posts">Закрыть</a></div>
+    <p class="hint" style="margin:0">{% if d.has_head %}Места нет — подбирает и заказывает запчасти главный менеджер: себе и менеджерам,
+      у которых своего запчастиста нет. Наймёте запчастиста — поставьте его в пару к менеджеру («Команды»).{% else %}Подбирать запчасти некому:
       нужен запчастист или главный менеджер.{% endif %}</p>
     {% if can_edit %}<a class="btn btn-block btn-gray" href="/settings/users">Нанять запчастиста — новый сотрудник</a>{% endif %}
     {% else %}
-    <div class="card-h"><span class="headline">{{ sel.role }}</span><a class="caption" href="/settings/structure">Закрыть</a></div>
+    <div class="card-h"><span class="headline">{{ sel.role }}</span><a class="caption" href="/settings/structure?v=posts">Закрыть</a></div>
     <p class="hint" style="margin:0">Места нет — б/у с разбора выдавать и продавать некому. Наймите кладовщика разбора или
       выключите раздел «Разбор».</p>
     {% if can_edit %}<a class="btn btn-block btn-gray" href="/settings/users">Новый сотрудник</a>{% endif %}

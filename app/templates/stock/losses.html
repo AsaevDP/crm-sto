@@ -48,7 +48,7 @@
         <input type="hidden" name="action" value="charge"><input type="hidden" name="back" value="/stock/losses?v={{ v }}">
         <label class="caption">С кого удержать<select class="field" name="charge_user" required>
           <option value="">— выберите —</option>
-          {% for u in staff %}<option value="{{ u.id }}">{{ u.full_name }} · {{ u.role.name }}</option>{% endfor %}</select></label>
+          {% for u in staff %}<option value="{{ u.id }}">{{ u.full_name }} · {{ u.position }}</option>{% endfor %}</select></label>
         <label class="caption">Сколько, ₴<input class="field num" name="charge" value="{{ x.amount|money(0) }}" inputmode="decimal" required></label>
         <p class="hint" style="margin:0">Удержание попадёт в зарплату сотрудника за эту неделю.</p>
         <button class="btn btn-sm">✓ Утвердить и удержать</button></form>

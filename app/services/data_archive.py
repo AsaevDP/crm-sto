@@ -172,7 +172,7 @@ HEAD = {
     "counts_presence": "Считать присутствие", "point_id": "Проходная", "card_id": "Карта", "deduct_id": "Удержание",
     "fine_id": "Штраф", "bonus_id": "Премия", "base_amount": "От суммы", "scheme_line_id": "Строка схемы",
     "tool_line_id": "Строка проверки инструмента", "until": "До", "pay_account": "Реквизиты", "pay_bank": "Банк",
-    "works_with_id": "Работает в паре с", "checked_by": "Проверил", "checked_at": "Проверено — когда",
+    "works_with_id": "Работает в паре с", "senior": "Старший", "boss_id": "Подчиняется", "checked_by": "Проверил", "checked_at": "Проверено — когда",
     "pay_mode": "Как платим",
     "pay_bonus_id": "Доплата", "used_sale_id": "Продажа", "calc": "От чего", "scope": "Чьё",
     "filter_section": "Раздел склада", "filter_category": "Категория",
@@ -862,7 +862,7 @@ MATCH = {
     "settings": ("key",), "order_counters": ("year",),
 }
 # Колонки со ссылкой на сотрудника без связи в базе (кто подготовил, кто решил …)
-USER_COLS = {"user_id", "holder_id", "charge_user_id", "works_with_id", "via_admin_id", "site_posted_by", "from_id",
+USER_COLS = {"user_id", "holder_id", "charge_user_id", "works_with_id", "boss_id", "via_admin_id", "site_posted_by", "from_id",
              "to_id", "to_ids", "handover_from"}
 
 

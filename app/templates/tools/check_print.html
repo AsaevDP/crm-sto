@@ -34,7 +34,7 @@
     <div><h1>{{ "БЛАНК ПРОВЕРКИ ИНСТРУМЕНТА" if blank else "АКТ ПРОВЕРКИ ИНСТРУМЕНТА" }}</h1><div class="muted">{{ CHECK_KINDS[c.kind] }} · {{ c.created_at.astimezone().strftime("%d.%m.%Y") }}</div></div>
     <div style="text-align:right"><b>{{ branding.name }}</b></div>
   </div>
-  <p>Сотрудник: <b>{{ u.full_name if u else "" }}</b>, {{ u.role.name if u else "" }}.</p>
+  <p>Сотрудник: <b>{{ u.full_name if u else "" }}</b>, {{ u.position if u else "" }}.</p>
   {% if blank %}
   {# Чистый бланк (11.11.2026): проверяющий отмечает галочкой на бумаге, потом вносит в CRM #}
   <p class="muted">Отметьте одну клетку в каждой строке. «Сломан по вине» и «Утерян» — удержание из зарплаты (решает админ). Естественный износ не удерживается.</p>

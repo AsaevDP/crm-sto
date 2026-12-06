@@ -61,7 +61,7 @@ def kiosk_tap(request: Request, uid: str = Form(""), db: Session = Depends(get_d
     current_user_id.set(user.id)
     db.commit()
     at = svc._aware(ev.at).astimezone(svc.local_tz())
-    return {"ok": True, "name": user.full_name, "role": user.role.name, "direction": ev.direction,
+    return {"ok": True, "name": user.full_name, "role": user.position, "direction": ev.direction,
             "time": at.strftime("%H:%M"), "initials": user.initials}
 
 

@@ -973,7 +973,7 @@ def payroll_csv(ctx: Ctx = Depends(get_ctx), f: str = "", t: str = "", p: str = 
     w.writerow(["Сотрудник", "Должность", "Нарядов", "Нормо-часы", *psvc.COLS.values(), "Начислено", "Выплачено", "К выплате"])
     for u in staff:
         r = summ[u.id]
-        w.writerow([u.full_name, u.role.name, r["n_orders"], str(r["hours"]).replace(".", ","),
+        w.writerow([u.full_name, u.position, r["n_orders"], str(r["hours"]).replace(".", ","),
                     *[str(r[k]).replace(".", ",") for k in psvc.COLS], *[str(r[k]).replace(".", ",") for k in ("accrued", "paid", "due")]])
     return Response(("﻿" + buf.getvalue()).encode("utf-8"), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="zarplata_{d1}_{d2}.csv"'})
@@ -1214,7 +1214,8 @@ def _bonus_back(ctx: Ctx, b) -> RedirectResponse:
 def bonus_add(user_id: str, ctx: Ctx = Depends(get_ctx), source: str = Form(...), calc: str = Form("profit"),
               rate: str = Form("0"), scope: str = Form("all"), filter_section: str = Form(""),
               filter_category: str = Form(""), filter_group_id: str = Form(""), filter_catalog_id: str = Form(""),
-              filter_source: str = Form(""), valid_from: str = Form(""), valid_to: str = Form(""), note: str = Form("")):
+              filter_source: str = Form(""), valid_from: str = Form(""), valid_to: str = Form(""), note: str = Form(""),
+              senior: str = Form("")):
     """Добавить доплату. Только админ. Задним числом не начисляем: «с какого числа» не раньше сегодня."""
     from ..models import PayBonus
     from ..services import pay_bonus as bsvc
@@ -1223,8 +1224,14 @@ def bonus_add(user_id: str, ctx: Ctx = Depends(get_ctx), source: str = Form(...)
     if not u or u.branch_id != ctx.branch.id or source not in bsvc.SOURCES or calc not in bsvc.CALCS \
             or scope not in bsvc.SCOPES:
         raise Forbidden()
+    fixed = source == bsvc.FIXED   # 06.12.2026: твёрдая сумма в неделю / в месяц (надбавка старшего)
+    if fixed:
+        calc, scope = (calc if calc in bsvc.FIXED_CALCS else "week"), "all"
+    elif calc in bsvc.FIXED_CALCS:
+        flash(ctx.request, "«₴ в неделю / в месяц» — только для «твёрдой суммы»", "error")
+        return _to(f"/settings/payroll?role={u.role.code}#u-{u.id}")
     r = max(_dec(rate), Decimal(0))
-    if calc != "unit":
+    if calc in ("profit", "sum"):
         r = min(r, Decimal(100))
     if r <= 0:
         flash(ctx.request, "Впишите процент или сумму доплаты", "error")
@@ -1249,7 +1256,8 @@ def bonus_add(user_id: str, ctx: Ctx = Depends(get_ctx), source: str = Form(...)
                  filter_group_id=g.id if g and g.branch_id == ctx.branch.id else None,
                  filter_catalog_id=c.id if c and c.branch_id == ctx.branch.id else None,
                  filter_source=filter_source if (source == "parts_new" and filter_source in bsvc.PART_SOURCES) else "",
-                 valid_from=d1, valid_to=d2, active=True, note=note.strip()[:200])
+                 valid_from=d1, valid_to=d2, active=True, note=note.strip()[:200],
+                 senior=bool(fixed and senior and u.senior))
     ctx.db.add(b)
     ctx.db.commit()
     flash(ctx.request, f"{u.short_name}: доплата добавлена — {bsvc.describe(b, {g.id: g.name} if g else {}, {c.id: c.name} if c else {})}")
@@ -1267,7 +1275,7 @@ def bonus_edit(bonus_id: str, ctx: Ctx = Depends(get_ctx), rate: str = Form(...)
     if not b or b.branch_id != ctx.branch.id:
         raise Forbidden()
     r = max(_dec(rate), Decimal(0))
-    if b.calc != "unit":
+    if b.calc in ("profit", "sum"):
         r = min(r, Decimal(100))
     old, b.rate = b.rate, r
     fixed = 0
@@ -1278,7 +1286,10 @@ def bonus_edit(bonus_id: str, ctx: Ctx = Depends(get_ctx), rate: str = Form(...)
             if wk and ctx.db.scalar(select(PayrollPayout.id).where(PayrollPayout.week_id == wk.id,
                                                                    PayrollPayout.user_id == a.user_id)):
                 continue
-            new = msvc.money(a.base_amount * r) if b.calc == "unit" else msvc.money(a.base_amount * r / 100)
+            if b.calc in ("week", "month"):   # твёрдая сумма: начисленная часть недели — в той же доле
+                new = msvc.money(Decimal(a.amount) * r / old) if old else a.amount
+            else:
+                new = msvc.money(a.base_amount * r) if b.calc == "unit" else msvc.money(a.base_amount * r / 100)
             if new != a.amount:
                 a.amount, a.rate = new, r
                 a.note = f"{a.note} · ставка исправлена: было {num(old)}"[:300]

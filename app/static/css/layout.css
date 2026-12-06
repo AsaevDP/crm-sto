@@ -2110,6 +2110,74 @@ tr.low td { background: color-mix(in srgb, var(--red) 5%, transparent); }
 .st-panel form { margin: 0; display: grid; gap: 8px; }
 @media (max-width: 900px) { .st-wrap.has-panel { grid-template-columns: 1fr; } .st-panel { position: static; order: -1; } }
 @media (max-width: 600px) { .st-tile { width: calc(50% - 6px); min-height: 0; } .st-preset { max-width: none; flex: 1 1 100%; } }
+/* 06.12.2026 (брат): «Как устроена СТО → Подчинение» — дерево сверху вниз, стрелка от начальника к подчинённому;
+   2 и больше подчинённых без своих подчинённых — одной колонкой (компактно). На телефоне — отступами. */
+.st-main { min-width: 0; }
+.og-switch { grid-template-columns: repeat(3, minmax(0, 220px)); }
+.og-legend { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+.og-arr-ic { width: 2px; height: 14px; background: var(--text-3); position: relative; display: inline-block; margin: 0 4px; }
+.og-arr-ic::after { content: ""; position: absolute; left: -4px; bottom: -4px; border: 5px solid transparent; border-top-color: var(--text-3); border-bottom: 0; }
+.og-sr-ic { font-size: 11px; padding: 1px 7px; border-radius: 6px; background: color-mix(in srgb, var(--orange) 18%, transparent); color: var(--text); }
+.og-scroll { overflow-x: auto; padding-bottom: 6px; }
+.og-tree { display: flex; justify-content: center; gap: 28px; min-width: max-content; margin: 0 auto; }
+.og-node { display: flex; flex-direction: column; align-items: center; position: relative; }
+.og-card { position: relative; display: grid; gap: 1px; width: 150px; padding: 8px 10px 7px; border-radius: 12px; text-align: left;
+  background: var(--surface); border: 0.5px solid var(--separator); box-shadow: inset 0 4px 0 var(--tc, var(--separator));
+  color: var(--text); text-decoration: none; }
+.og-card b { font-weight: 600; font-size: 13px; line-height: 1.25; }
+.og-pos { font-size: 11.5px; color: var(--text-2); }
+.og-card.og-sr { box-shadow: inset 0 4px 0 var(--tc), 0 0 0 2px color-mix(in srgb, var(--orange) 70%, transparent); }
+.og-card.og-sr .og-pos { color: var(--text); font-weight: 600; }
+.og-card.on { outline: 2px solid var(--accent); outline-offset: 2px; }
+.og-card:hover { border-color: var(--accent); }
+.og-man { position: absolute; top: 6px; right: 8px; font-size: 10px; color: var(--text-3); }
+.og-list { position: relative; display: grid; gap: 6px; padding: 6px; border-radius: 14px; background: var(--fill); }
+.og-list .og-card { width: 146px; }
+.og-kids { position: relative; display: flex; justify-content: center; gap: 12px; margin-top: 16px; }
+.og-kids::before { content: ""; position: absolute; top: -16px; left: 50%; height: 16px; border-left: 1px solid var(--text-3); }
+.og-kids > .og-node { padding-top: 22px; }
+.og-kids > .og-node::before, .og-kids > .og-node::after { content: ""; position: absolute; top: 0; width: calc(50% + 6px); border-top: 1px solid var(--text-3); }
+.og-kids > .og-node::before { right: 50%; }
+.og-kids > .og-node::after { left: 50%; }
+.og-kids > .og-node:first-child::before, .og-kids > .og-node:last-child::after { display: none; }
+.og-kids > .og-node > .og-in::before { content: ""; position: absolute; top: -22px; left: 50%; height: 16px; border-left: 1px solid var(--text-3); }
+.og-kids > .og-node > .og-in::after { content: ""; position: absolute; top: -7px; left: calc(50% - 5px); border: 5px solid transparent;
+  border-top: 6px solid var(--text-3); border-bottom: 0; }
+/* Окошко человека — над схемой во всю ширину: слева кто он, справа правка (схема не сжимается) */
+.og-edit { margin: 0 0 14px; }
+.og-edit-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 18px; align-items: start; }
+.og-info { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; }
+.og-info dt { font-size: 13px; color: var(--text-2); }
+.og-info dd { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.og-info dd .caption { font-weight: 400; }
+.og-form { display: grid; gap: 8px; margin: 0; }
+.form .og-chk, .og-chk { display: flex; flex-direction: row; align-items: center; gap: 10px; font-weight: 600; }
+.og-chk .switch { flex: none; margin: 0; }
+.og-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 900px) { .og-edit-in { grid-template-columns: 1fr; } }
+/* «Команды»: карточка на менеджера */
+.og-teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 14px; align-items: start; }
+.og-team { display: grid; gap: 10px; }
+.og-t-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.og-t-row { display: grid; grid-template-columns: 70px 1fr; gap: 8px; align-items: start; }
+.og-t-row > .caption { padding-top: 8px; }
+.og-t-list { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.og-team .og-card { width: 150px; }
+.og-self, .og-none { font-size: 12px; padding: 6px 10px; border-radius: 10px; border: 1px dashed var(--separator); color: var(--text-2); }
+.og-free { border: 1.5px dashed var(--separator); background: transparent; box-shadow: none; }
+@media (max-width: 700px) {
+  .og-switch { grid-template-columns: 1fr 1fr 1fr; }
+  .og-switch .sn-sw-ic { display: none; }
+  .og-tree { display: grid; justify-content: stretch; min-width: 0; gap: 8px; }
+  .og-node { align-items: stretch; }
+  .og-card, .og-list .og-card { width: auto; }
+  .og-kids { display: grid; gap: 8px; margin: 8px 0 0 14px; padding-left: 12px; border-left: 1px solid var(--text-3); }
+  .og-kids::before, .og-kids > .og-node::before, .og-kids > .og-node::after,
+  .og-kids > .og-node > .og-in::before, .og-kids > .og-node > .og-in::after { display: none; }
+  .og-kids > .og-node { padding-top: 0; }
+  .og-teams { grid-template-columns: 1fr; }
+  .og-team .og-card { width: calc(50% - 4px); }
+}
 /* 06.12.2026 (брат): «Склад ведёт главный менеджер» — одна строка-переключатель */
 .card.compact.rb-solo { display: flex; flex-direction: row; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 14px; }
 .card.compact.rb-solo .btn { white-space: nowrap; width: auto; flex: none; }

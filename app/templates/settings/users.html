@@ -17,7 +17,7 @@
   {% set href = ("/settings/users/" ~ u.id ~ "/archive") if tab == "archive" else ("/settings/users/" ~ u.id if ctx.can("users.manage") else "/settings/users/" ~ u.id ~ "/dismiss") %}
   <a class="row chevron" href="{{ href }}">
     <span class="avatar" style="{{ '--accent:' ~ color_css(u.role.color) }}">{{ u.initials }}</span>
-    <span class="grow">{{ u.full_name }}<div class="caption">{{ u.role.name }} · {{ u.login }}</div></span>
+    <span class="grow">{{ u.full_name }}<div class="caption">{{ u.position }} · {{ u.login }}</div></span>
     {% if tab == "archive" %}
     <span class="value nowrap">{{ ("уволен " ~ u.dismissed_on.strftime("%d.%m.%Y")) if u.dismissed_on else "выключен" }}</span>
     {% endif %}

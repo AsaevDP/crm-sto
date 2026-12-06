@@ -728,7 +728,9 @@ def paired_partsman(db: Session, manager_id, partsmen: list):
         return me
     mine = [p for p in partsmen if p.works_with_id == manager_id]
     if not mine:
-        return None
+        # 06.12.2026 (брат): маленькая СТО — у обычного менеджера своего запчастиста нет, подбирает главный менеджер
+        heads = [p for p in partsmen if p.role and p.role.code == HEAD_MANAGER]
+        return heads[0] if heads else None
     from sqlalchemy import func as _f
     load = dict(db.execute(select(WorkOrder.partsman_id, _f.count()).where(
         WorkOrder.partsman_id.in_([p.id for p in mine]), WorkOrder.status.in_(WO_ACTIVE)).group_by(WorkOrder.partsman_id)).all())

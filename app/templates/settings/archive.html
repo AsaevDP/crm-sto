@@ -4,7 +4,7 @@
   <a class="back" href="/settings/users{{ '' if u.active else '?tab=archive' }}">{{ icon("back") }}{{ "Сотрудники" if u.active else "Архив" }}</a>
   <div class="ov-title">
     <div><h1 class="title-1">{{ u.full_name }}</h1>
-      <div class="subhead">{{ u.role.name }} · {{ "работает с " ~ d1.strftime("%d.%m.%Y") if u.active else "в штате " ~ d1.strftime("%d.%m.%Y") ~ " — " ~ d2.strftime("%d.%m.%Y") }} <span class="nowrap">({{ tenure }})</span></div></div>
+      <div class="subhead">{{ u.position }} · {{ "работает с " ~ d1.strftime("%d.%m.%Y") if u.active else "в штате " ~ d1.strftime("%d.%m.%Y") ~ " — " ~ d2.strftime("%d.%m.%Y") }} <span class="nowrap">({{ tenure }})</span></div></div>
     <div class="ov-actions">
       <a class="btn btn-sm btn-gray" href="/staff/{{ u.id }}/print?f={{ d1.isoformat() }}&t={{ d2.isoformat() }}" target="_blank">🖨 Папка</a>
       {% if ctx.can("users.manage") %}<a class="btn btn-sm btn-gray" href="/settings/users/{{ u.id }}">Профиль</a>{% endif %}

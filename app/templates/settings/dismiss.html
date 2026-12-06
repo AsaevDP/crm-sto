@@ -4,7 +4,7 @@
   <a class="back" href="{{ '/settings/users/' ~ u.id if ctx.can('users.manage') else '/settings/users' }}">{{ icon("back") }}{{ u.full_name if ctx.can('users.manage') else "Сотрудники" }}</a>
   <div class="ov-title">
     <div><h1 class="title-1">Уволить сотрудника</h1>
-      <div class="subhead">{{ u.full_name }} · {{ u.role.name }} · работает с {{ u.hired_date.strftime("%d.%m.%Y") }}</div></div>
+      <div class="subhead">{{ u.full_name }} · {{ u.position }} · работает с {{ u.hired_date.strftime("%d.%m.%Y") }}</div></div>
   </div>
 </header>
 

@@ -41,7 +41,7 @@
     {% for u in staff %}
     <a class="row" href="/audit?{{ flt.query_string(user=u.id|string) }}" {% if flt.user == u.id|string %}aria-current="page"{% endif %}>
       <span class="avatar" style="{{ '--accent:' ~ color_css(u.role.color) }}">{{ u.initials }}</span>
-      <span class="grow">{{ u.full_name }}<div class="caption">{{ u.role.name }}{% if not u.active %} · уволен{% endif %}</div></span>
+      <span class="grow">{{ u.full_name }}<div class="caption">{{ u.position }}{% if not u.active %} · уволен{% endif %}</div></span>
       <span class="badge-n {% if not counts.get(u.id) %}zero{% endif %}">{{ counts.get(u.id, 0) }}</span></a>
     {% endfor %}
     {% if counts.get(none) %}

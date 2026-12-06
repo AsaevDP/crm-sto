@@ -1,7 +1,7 @@
 {% extends "_print_doc.html" %}
 {% block back %}/payroll?user={{ u.id }}&f={{ d1 }}&t={{ d2 }}{% endblock %}
 {% block doc_title %}РАСЧЁТНЫЙ ЛИСТ{% endblock %}
-{% block subtitle %}{{ u.full_name }} · {{ u.role.name }} · период {{ d1.strftime("%d.%m.%Y") }} — {{ d2.strftime("%d.%m.%Y") }}{% endblock %}
+{% block subtitle %}{{ u.full_name }} · {{ u.position }} · период {{ d1.strftime("%d.%m.%Y") }} — {{ d2.strftime("%d.%m.%Y") }}{% endblock %}
 {% block body %}
 <div class="kpis">
   <div>Начислено<b>{{ s.accrued|money }} ₴</b></div><div>Выплачено<b>{{ s.paid|money }} ₴</b></div>

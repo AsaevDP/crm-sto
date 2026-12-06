@@ -122,7 +122,7 @@ document.addEventListener('DOMContentLoaded', () => { const x = document.querySe
   {% for u in users %}{% set r = data.rows[u.id] %}
   {% set c = {"open": "orange", "checked": "purple", "approved": "green", "paid": "gray"}.get(r.state, "gray") %}
   <a class="pw-person" href="/payroll/people/{{ u.id }}" style="--tc:{{ color_css(c) }}">
-    <b>{{ u.full_name }}</b><span class="caption">{{ u.role.name }}</span>
+    <b>{{ u.full_name }}</b><span class="caption">{{ u.position }}</span>
     <span class="pw-person-n">{% if r.accrued %}{{ r.accrued|money(0) }} ₴{% else %}—{% endif %}</span>
     <span class="caption">{{ {"none": "за неделю нет начислений", "open": "ждёт проверки", "checked": "проверено", "approved": "утверждено", "paid": "✓ выдано"}.get(r.state, "") }}</span>
   </a>
@@ -138,7 +138,7 @@ document.addEventListener('DOMContentLoaded', () => { const x = document.querySe
   {% if (r.active or users|length == 1) and in_flt %}
   <details class="card compact pw-user" id="u-{{ u.id }}" data-pst="{{ r.pst if r.accrued > 0 and r.state != 'paid' else '' }}" {% if open_user == u.id|string or users|length == 1 %}open{% endif %}>
     <summary class="pw-sum">
-      <span class="pw-who"><b>{{ u.full_name }}</b><span class="caption">{{ u.role.name }}{% if r.groups %} · нарядов {{ r.groups|length }}{% endif %}</span></span>
+      <span class="pw-who"><b>{{ u.full_name }}</b><span class="caption">{{ u.position }}{% if r.groups %} · нарядов {{ r.groups|length }}{% endif %}</span></span>
       <span class="pw-cols">
         {% for k, v in COLS.items() if r[k] %}<span class="pw-col {{ 'neg' if r[k] < 0 }}"><span class="caption">{{ v }}</span><b>{{ r[k]|money(0) }}</b></span>{% endfor %}
         {% if r.pending_sum %}<span class="pw-col wait"><span class="caption">ждёт нарядов</span><b>≈ {{ r.pending_sum|money(0) }}</b></span>{% endif %}

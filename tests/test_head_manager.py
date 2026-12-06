@@ -35,7 +35,9 @@ def test_head_manager_role_and_pairs(client):
         assert gm in {p.id for p in partsmen} and gm in {m.id for m in managers}
         assert osvc.paired_partsman(db, gm, partsmen).id == gm            # сам себе запчастист
         p_irina = osvc.paired_partsman(db, irina, partsmen)
-        assert p_irina is None or p_irina.id != gm                         # у Ирины главный менеджер в пару не встаёт
+        mine = [p for p in partsmen if p.works_with_id == irina]
+        # 06.12.2026: у менеджера без своего запчастиста подбирает главный менеджер (маленькая СТО)
+        assert (p_irina.id != gm) if mine else (p_irina.id == gm)
     _as(client, "glmen")
     page = client.get("/orders").text
     assert 'href="/my-orders"' in page and 'href="/purchases/by-partsman"' not in page

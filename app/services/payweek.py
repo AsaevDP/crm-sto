@@ -316,6 +316,8 @@ def accrue_week_salary(db: Session, branch_id, start: date, users, skip_closed: 
                                           amount=amount, on_date=ds[-1], kind="salary",
                                           note=f"Оклад в месяц, часть {MONTHS_GEN[m - 1]}: {n} из {wd} раб. дн."))
                     total += amount
+        from . import pay_bonus as bsvc   # 06.12.2026: твёрдые доплаты (надбавка старшего) — в ту же неделю
+        total += bsvc.accrue_fixed(db, u, start, off)
     return total
 
 

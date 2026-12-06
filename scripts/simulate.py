@@ -296,6 +296,11 @@ MANAGERS = ["irina", "irina", "marina"]   # у Ирины больше маши�
 PARTSMEN = {"irina": ["oleg"], "marina": ["yuriy", "oleg"]}   # 23.11.2026: у Марины свой запчастист
 MECHS = ["andrey", "andrey", "taras", "stepan"]   # 23.11.2026: второй слесарь — Тарас; 29.11.2026: третий — Степан
 ELECS = ["elektro", "igor"]   # 29.11.2026: второй электрик
+# 06.12.2026 (брат): большая СТО — старший менеджер (Ирина), старший слесарь, старший мойщик; команды менеджеров
+SENIORS = ["irina", "andrey", "moyka"]
+TEAMS = {"andrey": "irina", "elektro": "irina", "motor": "irina", "moyka": "irina",
+         "taras": "marina", "stepan": "marina", "igor": "marina", "vova": "marina", "detail": "marina"}
+SENIOR_PAY = {"irina": 800, "andrey": 600, "moyka": 400}
 
 # 20.11.2026 (брат): новая имитация — новый каталог (другие детали, фирмы, артикулы), наряды насыщеннее:
 # у каждой работы по нескольку деталей со склада и под заказ, работ в наряде 2–4, второй мастер чаще.
@@ -599,6 +604,18 @@ def setup():
         for login, amount in (("irina", 700), ("pavel", 600), ("dmitro", 550), ("buh", 650)):
             post("admin", f"/settings/payroll/{uid(login)}/lines", {"kind": "salary", "base": "fixed", "rate": str(amount),
                                                                      "salary_period": "day"}, what=f"Оклад {login}")
+    # 06.12.2026 (брат): старшие и команды — «Как устроена СТО»; надбавка старшего — твёрдая сумма в неделю
+    with at(d0, "10:45"):
+        for login in SENIORS:
+            post("admin", f"/settings/structure/person/{uid(login)}", {"senior": "1", "team": str(uid(TEAMS[login])) if login in TEAMS else ""},
+                 what=f"Старший: {login}")
+        for login, m in TEAMS.items():
+            if login not in SENIORS:
+                post("admin", f"/settings/structure/person/{uid(login)}", {"team": str(uid(m))}, what=f"Команда {m}: {login}")
+        for login, amount in SENIOR_PAY.items():
+            post("admin", f"/settings/payroll/{uid(login)}/bonuses", {"source": "fixed", "calc": "week", "rate": str(amount),
+                                                                       "senior": "1", "note": "надбавка старшего"},
+                 what=f"Надбавка старшего {login}")
     with at(d0, "11:00"):   # прайс мойки заводится при первом открытии (18.11.2026)
         get("irina", "/wash/prices", what="Прайс мойки")
         s = one(M.WashService, M.WashService.name == "Мойка кузова ручная")

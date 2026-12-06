@@ -22,7 +22,7 @@
   {% if tv.on %}<table class="table">
     <thead><tr><th>Сотрудник</th><th>Должность</th><th>Пришёл</th>{% if tv.see_hours %}<th class="num">На месте</th>{% endif %}</tr></thead>
     <tbody>{% for r in tv.on %}<tr>
-      <td>{{ nm(r.u) }}</td><td>{{ r.u.role.name }}</td>
+      <td>{{ nm(r.u) }}</td><td>{{ r.u.position }}</td>
       <td>{{ r.since.strftime("%H:%M") }}</td>{% if tv.see_hours %}<td class="num nowrap">{{ lt_min(r.mins) }}</td>{% endif %}</tr>{% endfor %}</tbody>
   </table>{% else %}<p class="footnote">Сейчас на месте никого нет.</p>{% endif %}
 {% elif lt_view == "out" %}
@@ -30,7 +30,7 @@
   {% if tv.out %}<table class="table">
     <thead><tr><th>Сотрудник</th><th>Должность</th><th>Пришёл</th><th>Ушёл</th>{% if tv.see_hours %}<th class="num">Часов</th>{% endif %}</tr></thead>
     <tbody>{% for r in tv.out %}<tr>
-      <td>{{ nm(r.u) }}</td><td>{{ r.u.role.name }}</td>
+      <td>{{ nm(r.u) }}</td><td>{{ r.u.position }}</td>
       <td>{{ r.day.first_in.strftime("%H:%M") if r.day and r.day.first_in else "—" }}</td>
       <td>{{ r.day.last_out.strftime("%H:%M") if r.day and r.day.last_out else "—" }}</td>
       {% if tv.see_hours %}<td class="num">{{ r.day.hours|num if r.day else 0 }}</td>{% endif %}</tr>{% endfor %}</tbody>
@@ -40,7 +40,7 @@
   {% if tv.none %}<table class="table">
     <thead><tr><th>Сотрудник</th><th>Должность</th><th>Почему</th></tr></thead>
     <tbody>{% for r in tv.none %}<tr>
-      <td>{{ nm(r.u) }}</td><td>{{ r.u.role.name }}</td>
+      <td>{{ nm(r.u) }}</td><td>{{ r.u.position }}</td>
       <td>{% if r.leave %}Отпросился {% for l in r.leave %}{{ l.t_from }}–{{ l.t_to }}{{ ", " if not loop.last }}{% endfor %}{% if r.leave[0].comment %} · {{ r.leave[0].comment }}{% endif %}
         {% elif r.off %}Выходной день{% else %}<span class="ts-why-red">Нет отметки «пришёл»</span>{% endif %}</td></tr>{% endfor %}</tbody>
   </table>{% else %}<p class="footnote">Сегодня отметились все.</p>{% endif %}
@@ -53,7 +53,7 @@
     <thead><tr><th>День</th><th>Сотрудник</th><th>Должность</th><th>Пришёл</th><th></th></tr></thead>
     <tbody>{% for r in tv.open %}<tr{% if (tv.can_remind and not r.rem) or tv.see_hours %} class="ts-open-row" data-open="1"{% endif %}>
       <td class="nowrap">{{ r.d.strftime("%d.%m") }}</td><td>{{ nm(r.u) }}</td>
-      <td>{{ r.u.role.name }}</td><td>{{ r.first_in.strftime("%H:%M") if r.first_in else "—" }}</td>
+      <td>{{ r.u.position }}</td><td>{{ r.first_in.strftime("%H:%M") if r.first_in else "—" }}</td>
       <td class="num">{% if ctx.can("attendance.edit") %}<span class="ts-open-acts">
         {# 26.11.2026 (брат): бухгалтер / руководство — вписать время или принять к сведению прямо здесь #}
         <form method="post" action="/timesheet/ack"><input type="hidden" name="user_id" value="{{ r.u.id }}"><input type="hidden" name="day" value="{{ r.d.isoformat() }}">
@@ -70,7 +70,7 @@
     <thead><tr><th>Сотрудник</th><th>Должность</th><th class="num">Дней</th><th class="num">Часов</th><th class="num">В среднем за день</th></tr></thead>
     <tbody>{% for r in tv.hours %}<tr>
       <td><a href="?user={{ r.u.id }}&m={{ mo_q }}">{{ r.u.full_name }}</a>{% if not r.u.active %} <span class="caption">· уволен</span>{% endif %}</td>
-      <td>{{ r.u.role.name }}</td><td class="num">{{ r.days }}</td><td class="num"><b>{{ (r.mins / 60)|round(1)|num }}</b></td>
+      <td>{{ r.u.position }}</td><td class="num">{{ r.days }}</td><td class="num"><b>{{ (r.mins / 60)|round(1)|num }}</b></td>
       <td class="num">{{ r.avg|num }} ч</td></tr>{% endfor %}</tbody>
   </table>
 {% endif %}
@@ -92,7 +92,7 @@
     <tbody>
     {% for s in staff %}{% set g = grid[s.id] %}
     <tr>
-      <td class="ts-name">{{ nm(s) }}<div class="caption">{{ s.role.name }}{% if not s.active %} · уволен{% endif %}</div>
+      <td class="ts-name">{{ nm(s) }}<div class="caption">{{ s.position }}{% if not s.active %} · уволен{% endif %}</div>
         {% if lt_decide and s.active and s.role.code != "admin" and s.id != user.id and (s.role.code != 'director' or user.role.code == 'admin') and (s.role.code != 'deputy' or user.role.code in ('admin', 'director')) %}<button type="button" class="btn btn-sm btn-plain ts-lv" data-uid="{{ s.id }}" data-name="{{ s.full_name }}">Отпросился…</button>{% endif %}</td>
       {% for d in range(1, n_days + 1) %}{% set day = g.get(d) %}
       <td class="ts-d {{ 'we' if d in weekends }} {{ 'open' if day and day.open and not (today.year == y and today.month == mo and today.day == d) }}"

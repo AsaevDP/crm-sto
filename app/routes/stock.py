@@ -2070,7 +2070,7 @@ def _requests(ctx: Ctx, status="new", zone: str | None = None):
         who = db.get(User, r.created_by)
         out.append({"r": r, "wo": wo, "v": db.get(Vehicle, wo.vehicle_id), "who": who,
                     # 20.11.2026 (брат): кто просил и его должность — «Слесарь Андрей Демченко»
-                    "who_role": who.role.name if who and who.role else "", "lines": lines})
+                    "who_role": who.position if who and who.role else "", "lines": lines})
     return out
 
 

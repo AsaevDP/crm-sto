@@ -142,7 +142,7 @@
 </ol>
 {# Кто ведёт и кто последний менял (11.11.2026) #}
 <div class="wo-who">
-  {% for role, u in team %}{% if u %}<span class="who-chip" title="{{ u.full_name }} · {{ u.role.name }}"><i style="--uc:{{ color_css(u.role.color) }}"></i><span class="caption">{{ role }}</span> <b>{{ u.full_name }}</b></span>{% endif %}{% endfor %}
+  {% for role, u in team %}{% if u %}<span class="who-chip" title="{{ u.full_name }} · {{ u.position }}"><i style="--uc:{{ color_css(u.role.color) }}"></i><span class="caption">{{ role }}</span> <b>{{ u.full_name }}</b></span>{% endif %}{% endfor %}
   {% if last_change %}<span class="wo-last caption">Последнее изменение: <b>{{ last_change.who }}</b> · {{ last_change.ago }} — {{ last_change.text }}</span>{% endif %}
 </div>
 {# 12.11.2026: наряд передали мне — пока не нажал «Принял», он в плитке «Мне передали» и горит в меню #}

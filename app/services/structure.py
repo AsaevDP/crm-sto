@@ -105,7 +105,7 @@ def pyramid(db: Session, branch_id) -> dict:
                 duties = list(DUTIES.get(code, []))
                 if code == HEAD_MANAGER and solo:
                     duties.append("склад")
-                tiles.append({"kind": "person", "user": u, "role": u.role.name, "duties": duties,
+                tiles.append({"kind": "person", "user": u, "role": u.position, "duties": duties,
                               "color": ROLE_COLOR.get(code, "gray"), "key": f"u-{u.id}"})
         # пустые места
         if title == "Офис" and not by.get("partsman"):

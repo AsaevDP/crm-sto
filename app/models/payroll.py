@@ -71,6 +71,8 @@ class PayBonus(Entity):
     valid_to: Mapped[date | None] = mapped_column(Date, nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     note: Mapped[str | None] = mapped_column(String(200), default="", nullable=True)   # за что
+    # 06.12.2026: надбавка старшего (твёрдая сумма: calc week / month) — сняли «старшего», доплата заканчивается сама
+    senior: Mapped[bool | None] = mapped_column(Boolean, default=False, nullable=True)
 
 
 class PayrollAccrual(Entity):

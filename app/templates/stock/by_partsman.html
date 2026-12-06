@@ -43,7 +43,7 @@
 <div class="pult-tiles vs-tiles pm-people">
   {% for t in tiles %}
   <a class="ptile {{ 'on' if who and u != 'me' and t.u.id == who.id }} {{ 'zero' if not t.n }}" href="/purchases/by-partsman?u={{ t.u.id }}{{ qs }}" style="--tc:{{ color_css('indigo') }}">
-    <span class="ptile-t">{{ t.u.full_name }}</span><b>{{ t.n }}</b><span class="ptile-s">{{ t.u.role.name|lower }} · {{ st_word }}</span></a>
+    <span class="ptile-t">{{ t.u.full_name }}</span><b>{{ t.n }}</b><span class="ptile-s">{{ t.u.position|lower }} · {{ st_word }}</span></a>
   {% endfor %}
 </div>
 {% endif %}

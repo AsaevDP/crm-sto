@@ -25,7 +25,7 @@ def _reset():
 
 def test_pyramid_view_and_rights(client):
     _as(client, "admin")
-    page = client.get("/settings/structure").text
+    page = client.get("/settings/structure?v=posts").text
     assert "Как устроена СТО" in page and "Руководство" in page and "Офис" in page and "Цех" in page
     assert "Главный менеджер" in page and "Николай Бондаренко" in page
     assert client.get("/settings/structure?t=sec-razbor").status_code == 200

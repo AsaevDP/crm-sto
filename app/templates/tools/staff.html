@@ -4,7 +4,7 @@
   {% if ctx.can("tools.view") %}<a class="back" href="/tools">{{ icon("back") }}Инструмент</a>{% endif %}
   <div class="ov-title">
     <div><h1 class="title-1">{{ "Мой инструмент" if is_me else u.full_name }}</h1>
-      <div class="subhead">{{ u.role.name }} · числится {{ tools|length }} шт на {{ "{:,.2f}".format(total).replace(",", " ") }} ₴{% if temp %} · из них временно под наряд: {{ temp|length }}{% endif %}</div></div>
+      <div class="subhead">{{ u.position }} · числится {{ tools|length }} шт на {{ "{:,.2f}".format(total).replace(",", " ") }} ₴{% if temp %} · из них временно под наряд: {{ temp|length }}{% endif %}</div></div>
     {% if ctx.can("tools.manage") %}
     <form class="ov-actions" method="post" action="/tools/staff/{{ u.id }}/checks">
       <select class="field" name="kind" style="max-width:240px">{% for k, v in CHECK_KINDS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>

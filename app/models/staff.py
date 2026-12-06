@@ -59,8 +59,21 @@ class User(Entity):
     # 03.12.2026 (брат): как платим — пусто = всё, что в схеме (процент + оклад), "percent" — только процент,
     # "salary" — только оклад (процент с нарядов не начисляется). services/payroll.active_lines
     pay_mode: Mapped[str | None] = mapped_column(String(10), default="", nullable=True)
+    # 06.12.2026 (брат): «Старший …» (старший слесарь, старший менеджер…) — один на должность, права и меню как у
+    # обычного; надбавка — доплатой. Должности — services/hierarchy.SENIOR_ROLES
+    senior: Mapped[bool | None] = mapped_column(Boolean, default=False, nullable=True)
+    # Кому подчиняется (пусто — по правилам services/hierarchy.default_boss). Меняет админ в «Как устроена СТО»
+    boss_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
 
     role: Mapped[Role] = relationship(foreign_keys=[role_id], lazy="joined")
+
+    @property
+    def position(self) -> str:
+        """Должность для показа: «Слесарь» или «Старший слесарь»."""
+        n = self.role.name if self.role else ""
+        if self.senior and n:
+            return "Старший " + n[:1].lower() + n[1:]
+        return n
 
     @property
     def initials(self) -> str:

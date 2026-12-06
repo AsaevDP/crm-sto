@@ -44,7 +44,7 @@
       <div class="muted">Неделя {{ start.strftime("%d.%m") }} — {{ end.strftime("%d.%m.%Y") }} · выплата {{ data.pay_day.strftime("%d.%m.%Y") }}</div></div>
     <div style="text-align:right"><b>{{ branding.name }}</b><div class="muted">распечатано {{ now_local().strftime("%d.%m.%Y %H:%M") }}</div></div>
   </div>
-  <p style="margin:0 0 4px">Сотрудник: <b>{{ u.full_name }}</b> · {{ u.role.name }}</p>
+  <p style="margin:0 0 4px">Сотрудник: <b>{{ u.full_name }}</b> · {{ u.position }}</p>
   <p class="muted" style="margin:0">Статус: {{ "выдано" if r.state == "paid" else PERSON_STATUS[r.pst]|lower }}
     {%- if r.prow and r.prow.approved_at %} · утвердил {{ people[r.prow.approved_by].full_name if r.prow.approved_by in people else "" }} {{ r.prow.approved_at.astimezone().strftime("%d.%m.%Y") }}{% endif %}
     · выплата: {{ PAY_TO.get(u.pay_method or "cash") }}{% if u.pay_account and u.pay_method != "cash" %} {{ mask(u.pay_account) }}{% endif %}</p>

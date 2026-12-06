@@ -9,7 +9,7 @@
 {% macro neg(v) %}{{ ('−' ~ v|money(0)) if v else '0' }}{% endmacro %}
 {% set WD = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"] %}
 <header class="page-head">
-  <div><p class="footnote">{{ user.role.name }} · {{ p.label }}</p><h1 class="large-title">Кабинет</h1></div>
+  <div><p class="footnote">{{ user.position }} · {{ p.label }}</p><h1 class="large-title">Кабинет</h1></div>
   <div class="ov-actions">
     {% if tab in DOC_TABS %}
     <a class="btn btn-sm" href="/reports/doc?tab={{ tab }}&{{ qs }}" target="_blank" title="Документ для печати: шапка, подписи и текст правятся прямо на листе">📄 Документ</a>

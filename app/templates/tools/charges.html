@@ -24,7 +24,7 @@
       <tbody>
       {% for r in rows %}
       <tr>
-        <td><b>{{ r.u.full_name if r.u else "" }}</b><div class="caption">{{ r.u.role.name if r.u else "" }}</div></td>
+        <td><b>{{ r.u.full_name if r.u else "" }}</b><div class="caption">{{ r.u.position if r.u else "" }}</div></td>
         <td>{% if r.t %}<a href="/tools/{{ r.t.id }}">{{ r.t.name }}</a><div class="caption mono">{{ r.t.inv_no }}</div>{% endif %}</td>
         <td><span class="chip" data-tr="{{ r.l.result }}">{{ CHECK_RESULTS.get(r.l.result) }}</span>
           {% if r.l.comment %}<div class="caption">{{ r.l.comment }}</div>{% endif %}

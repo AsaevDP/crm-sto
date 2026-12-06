@@ -69,7 +69,7 @@
     <thead><tr><th>Что</th><th>Кто</th><th>Наряд</th><th>С какого времени</th><th>Сейчас</th></tr></thead>
     <tbody>{% for x in open_reqs %}<tr class="tl-req" data-st="{{ x.st }}">
       <td>{% if x.t %}<a class="mono" href="/tools/{{ x.t.id }}">{{ x.t.inv_no }}</a> {{ x.t.name }}{% else %}—{% endif %}{% if x.r.comment %}<span class="caption" style="display:block">{{ x.r.comment }}</span>{% endif %}</td>
-      <td>{% if x.u %}{{ x.u.full_name }}<span class="caption" style="display:block">{{ x.u.role.name }}</span>{% endif %}</td>
+      <td>{% if x.u %}{{ x.u.full_name }}<span class="caption" style="display:block">{{ x.u.position }}</span>{% endif %}</td>
       <td>{% if x.wo %}<a href="/orders/{{ x.wo.id }}">{{ x.wo.number[-6:] }}</a>{% else %}<span class="caption">без наряда</span>{% endif %}</td>
       <td class="nowrap">{{ x.r.created_at.astimezone().strftime("%d.%m %H:%M") }}</td>
       <td>{% if x.st == "ready" %}<span class="chip nowrap" data-s="waiting">подготовлен — ждёт, когда заберут</span>
@@ -87,7 +87,7 @@
   {% set lc = ov.last_check.get(u.id) %}
   <a class="card compact tl-card" href="/tools/staff/{{ u.id }}" style="--mc:{{ color_css(u.role.color or 'gray') }}">
     <span class="tl-card-h"><span class="tl-ava">{{ u.full_name[:1] }}</span>
-      <span class="grow"><b>{{ u.full_name }}</b><span class="caption">{{ u.role.name }}</span></span>
+      <span class="grow"><b>{{ u.full_name }}</b><span class="caption">{{ u.position }}</span></span>
       {% if u.id in ov.req_by_user %}<span class="chip" data-s="waiting">запрос</span>{% endif %}</span>
     <span class="tl-nums">
       <span class="tl-num"><b>{{ p.personal|length }}</b><span class="caption">личный</span></span>

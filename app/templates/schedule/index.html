@@ -181,7 +181,7 @@
 <nav class="zp-masters" aria-label="Мастер">
   {# 22.11.2026 (брат): «Все мастера» — только в «Дне»; неделя и месяц — по одному мастеру #}
   {% if view == "day" %}<a href="{{ bar.url(m='', **per.params()) }}" class="zp-mchip {{ 'on' if not pick }}">Все мастера</a>{% endif %}
-  {% for x in masters %}<a href="{{ bar.url(m=x.id, **per.params()) }}" class="zp-mchip {{ 'on' if pick and pick.id == x.id }}" style="--mc:{{ color_css(colors.get(x.id, 'gray')) }}"><i class="zp-dot"></i>{{ x.short_name }}<span class="caption">{{ x.role.name|lower }}</span></a>{% endfor %}
+  {% for x in masters %}<a href="{{ bar.url(m=x.id, **per.params()) }}" class="zp-mchip {{ 'on' if pick and pick.id == x.id }}" style="--mc:{{ color_css(colors.get(x.id, 'gray')) }}"><i class="zp-dot"></i>{{ x.short_name }}<span class="caption">{{ x.position|lower }}</span></a>{% endfor %}
 </nav>
 {% endif %}
 
@@ -192,7 +192,7 @@
   <section class="card compact zp-col {{ 'off' if c.off }}" style="--mc:{{ color_css(colors.get(x.id, 'gray') if x else 'gray') }};--lc:var(--{{ c.lv }})">
     <div class="zp-col-h">
       {% if x %}<a class="zp-who" href="{{ bar.url(m=x.id, **per.params()) }}" title="Показать только этого мастера"><i class="zp-dot big"></i>
-        <span><b>{{ x.short_name }}</b><span class="caption">{{ x.role.name }}{% if own_lift.get(x.id) %} · {{ own_lift[x.id].label }}{% endif %}</span></span></a>
+        <span><b>{{ x.short_name }}</b><span class="caption">{{ x.position }}{% if own_lift.get(x.id) %} · {{ own_lift[x.id].label }}{% endif %}</span></span></a>
       <span class="zp-pct">{{ c.pct }}%</span>
       <span class="zp-bar"><i style="width:{{ c.pct }}%"></i></span>
       <span class="caption zp-col-sub">{% if c.off %}выходной{% else %}занят {{ c.booked|round(1)|num }} из {{ day_h }} ч · записей {{ c.n }}{% endif %}</span>
@@ -287,7 +287,7 @@
   </div>
   <div class="form-row">
     <label>Мастер<select class="field" name="mechanic_id"><option value="">Мастер не выбран</option>
-      {% for mm in all_masters %}<option value="{{ mm.id }}" {% if e and e.mechanic_id == mm.id %}selected{% endif %}>{{ mm.full_name }} · {{ mm.role.name|lower }}</option>{% endfor %}</select></label>
+      {% for mm in all_masters %}<option value="{{ mm.id }}" {% if e and e.mechanic_id == mm.id %}selected{% endif %}>{{ mm.full_name }} · {{ mm.position|lower }}</option>{% endfor %}</select></label>
     <label>Пост<select class="field" name="lift_id"><option value="">Пост мастера</option>
       {% for l in lifts %}<option value="{{ l.id }}" {% if e and e.lift_id == l.id %}selected{% endif %}>{{ l.full_label }}</option>{% endfor %}</select></label>
   </div>

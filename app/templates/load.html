@@ -26,7 +26,7 @@
 <div class="ld-list">
   {% for r in rows %}{% set m = r.m %}
   <a class="card ld-row" href="/schedule?p={{ per.kind }}&d={{ per.anchor }}&by=mech" style="--lc:var(--{{ level(r.pct) }});--mc:{{ color_css(colors.get(m.id, 'gray')) }}">
-    <span class="ld-who"><i class="ld-dot"></i><span><b>{{ m.full_name }}</b><span class="caption">{{ m.role.name }}</span></span></span>
+    <span class="ld-who"><i class="ld-dot"></i><span><b>{{ m.full_name }}</b><span class="caption">{{ m.position }}</span></span></span>
     {% set wo_p = [(r.wo_h * 100 / r.cap)|round|int, 100]|min %}{% set rec_p = [r.pct - wo_p, 0]|max %}
     <span class="ld-bar ld-two"><i class="ld-wo" style="width:{{ wo_p }}%"></i><i class="ld-rec" style="width:{{ rec_p }}%"></i>{% if not r.pct %}<i style="width:2%"></i>{% endif %}</span>
     <span class="ld-pct"><b>{{ r.pct }}%</b><span class="ld-word">{{ word(r.pct) }}</span></span>

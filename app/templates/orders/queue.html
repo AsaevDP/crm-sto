@@ -69,7 +69,7 @@
        остаются на месте, но серые и не нажимаются (ничего не прыгает) #}
     <header class="mq-head">
       <div class="mq-top">
-        <div><b>{{ m.full_name }}</b><div class="caption">{{ m.role.name }} · в очереди {{ col.queue|length + col.wait|length }}</div></div>
+        <div><b>{{ m.full_name }}</b><div class="caption">{{ m.position }} · в очереди {{ col.queue|length + col.wait|length }}</div></div>
         {% if edit %}{# 27.11.2026 (брат): очередь мастеру можно выключить совсем — менеджер, директор, зам, админ #}
         <form method="post" action="/orders/queue/off" class="mq-onoff">
           <input type="hidden" name="mech" value="{{ m.id }}"><input type="hidden" name="back" value="/orders/queue{{ '?k=' ~ k if k != 'all' }}#m-{{ m.id }}">

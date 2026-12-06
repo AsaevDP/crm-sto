@@ -28,7 +28,7 @@
     {% for u in staff %}
     <form method="post" action="/view-as/{{ u.id }}">
       <button class="who"><span class="avatar" style="--accent:{{ color_css(u.role.color) }}">{{ u.initials }}</span>
-        <span><b>{{ u.full_name }}</b><span class="caption" style="color:{{ color_css(u.role.color) }}">{{ u.role.name }}</span></span></button>
+        <span><b>{{ u.full_name }}</b><span class="caption" style="color:{{ color_css(u.role.color) }}">{{ u.position }}</span></span></button>
     </form>
     {% endfor %}
   </div>
