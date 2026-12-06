@@ -43,7 +43,9 @@ def _ev(db, u, d, hh, mm, direction):
 def _setup():
     today = date.today()
     W = ls.week_start(today)
-    D = W - timedelta(days=7)          # понедельник прошлой недели
+    if today == W:   # 06.12.2026: в понедельник уход в 20:15 (задержка на W) ещё не наступил — тест падал до вечера
+        W -= timedelta(days=7)
+    D = W - timedelta(days=7)          # понедельник недели перед W
     with SessionLocal() as db:
         u = _user(db, "latetest", "mechanic", D, day_rate=1100)        # 1100 ₴ / 11 ч = 100 ₴ в час
         dr = _user(db, "latedir", "director", D)

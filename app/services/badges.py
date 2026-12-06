@@ -935,9 +935,11 @@ def _compute(ctx, out: "_Out") -> "_Out":
             _add(out, "/payroll/weeks", own or "orange", sum(1 for r in act if r["pst"] == "open"), "проверить", link + "&f=open",
                  sel=[("/payroll/weeks", '.pw-user[data-pst="open"]')], tile=["Проверить"])
         if approver:
-            states = ("open", "checked") if ctx.can("payroll.edit") and role == "admin" else ("checked",)
+            # 06.12.2026: «утвердить» — только проверенные бухгалтером, у всех одинаково (раньше у админа и непроверенные —
+            # кружок вёл в неделю, где плитка «Утвердить» = 0; непроверенные у админа — в его кружке «проверить»)
+            states = ("checked",)
             _add(out, "/payroll/weeks", "orange", sum(1 for r in act if r["pst"] in states), "утвердить к выплате",
-                 link + ("&f=checked" if states == ("checked",) else ""),
+                 link + "&f=checked",
                  sel=[("/payroll/weeks", f'.pw-user[data-pst="{s}"]') for s in states], tile=['Утвердить'])
         if ctx.can("payroll.pay"):
             _add(out, "/payroll/weeks", own or "green", sum(1 for r in act if r["pst"] == "approved"), "выдать", link + "&f=approved",
