@@ -2143,6 +2143,23 @@ tr.low td { background: color-mix(in srgb, var(--red) 5%, transparent); }
 .og-kids > .og-node > .og-in::before { content: ""; position: absolute; top: -22px; left: 50%; height: 16px; border-left: 1px solid var(--text-3); }
 .og-kids > .og-node > .og-in::after { content: ""; position: absolute; top: -7px; left: calc(50% - 5px); border: 5px solid transparent;
   border-top: 6px solid var(--text-3); border-bottom: 0; }
+/* Четыре варианта СТО (06.12.2026): «похожа на», окошко «Как будет» — схема-пример слева, настройки и нехватка справа */
+.og-looks { margin: 0 0 8px; }
+.og-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.og-presets .st-preset { max-width: none; }
+.og-now { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 6px; background: color-mix(in srgb, var(--green) 18%, transparent); }
+.st-preview.og-pv { max-width: none; }
+.og-pv-in { display: grid; gap: 16px; }
+.og-pv-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px 24px; align-items: start;
+  padding-top: 12px; border-top: 0.5px solid var(--separator); }
+.og-pv-side > div { display: grid; gap: 6px; align-content: start; }
+.og-card.og-ex { width: 136px; padding: 8px 10px; }
+.og-card.og-ex b { font-size: 12.5px; }
+.og-list .og-card.og-ex { width: 132px; }
+.og-pv-teams { display: flex; gap: 8px; flex-wrap: wrap; }
+.og-pv-team { display: grid; gap: 1px; padding: 8px 12px; border-radius: 12px; border: 1px dashed var(--separator); font-size: 12.5px; }
+.og-pv-team span { color: var(--text-2); }
+.og-miss { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 /* Окошко человека — над схемой во всю ширину: слева кто он, справа правка (схема не сжимается) */
 .og-edit { margin: 0 0 14px; }
 .og-edit-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 18px; align-items: start; }

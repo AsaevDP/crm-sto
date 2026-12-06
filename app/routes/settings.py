@@ -339,10 +339,11 @@ def structure_page(ctx: Ctx = Depends(get_ctx), t: str = "", preset: str = "", v
     pv = None
     if preset in ss.PRESETS:
         name, sub, _, _ = ss.PRESETS[preset]
-        pv = {"key": preset, "name": name, "sub": sub, "changes": ss.preset_changes(ctx.db, ctx.branch.id, preset)}
+        pv = {"key": preset, "name": name, "sub": sub, "changes": ss.preset_changes(ctx.db, ctx.branch.id, preset),
+              "example": ss.EXAMPLES[preset], "teams": ss.EXAMPLE_TEAMS[preset], "missing": ss.missing(ctx.db, ctx.branch.id, preset)}
     return ctx.render("settings/structure.html", title="Как устроена СТО", d=data, t=t, sel=sel, sec=sec, pv=pv, v=v,
                       tree=tr, teams=hs.teams(ctx.db, ctx.branch.id), person=person, ROLE_COLOR=ss.ROLE_COLOR,
-                      presets=ss.PRESETS, can_edit=ctx.user.role.code == ADMIN_ROLE and not ctx.viewing_as,
+                      presets=ss.PRESETS, looks=ss.looks_like(ctx.db, ctx.branch.id), can_edit=ctx.user.role.code == ADMIN_ROLE and not ctx.viewing_as,
                       cur_preset=st.get(ctx.db, ctx.branch.id, ss.KEY).get("preset", ""))
 
 

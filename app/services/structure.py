@@ -44,11 +44,99 @@ ROLE_COLOR = {"director": "purple", "deputy": "yellow", HEAD_MANAGER: "blue", "m
               "mechanic": "green", "electrician": "yellow", "motorist": "red", "washer": "teal", "detailer": "indigo"}
 
 PRESETS = {
-    "small": ("Маленькая СТО", "главный менеджер, 1–3 мастера, директор; без разбора, мойки и кассы разбора",
+    "small": ("Маленькая СТО", "директор, главный менеджер, 1–3 мастера; без разбора, мойки и кассы разбора",
               {"razbor": False, "wash": False, "cash_razbor": False, "cards": True}, True),
-    "big": ("Большая СТО", "менеджеры, запчастисты, кладовщики, разбор, мойка, две кассы",
+    # 06.12.2026 (брат): четыре варианта развития СТО — как на схемах, которые он согласовал
+    "small2": ("Маленькая + менеджер", "главный менеджер и обычный менеджер; запчасти и склад — у главного",
+               {"razbor": False, "wash": False, "cash_razbor": False, "cards": True}, True),
+    "mid": ("Средняя СТО", "главный менеджер, менеджер, запчастист, кладовщик, мойка; разбор — по желанию",
+            {"razbor": False, "wash": True, "cash_razbor": False, "cards": True}, False),
+    "big": ("Большая СТО", "зам, старший менеджер, запчастисты, главный кладовщик, разбор, мойка, две кассы",
             {"razbor": True, "wash": True, "cash_razbor": True, "cards": True}, False),
 }
+
+# Схема-пример каждого варианта: (должность, старший?, код для цвета, [подчинённые]). Только для показа.
+EXAMPLES = {
+    "small": ("Директор", False, "director", [
+        ("Главный менеджер", False, HEAD_MANAGER, [
+            ("Старший слесарь", True, "mechanic", [("Слесарь", False, "mechanic", []), ("Автоэлектрик", False, "electrician", [])])])]),
+    "small2": ("Директор", False, "director", [
+        ("Главный менеджер", False, HEAD_MANAGER, [
+            ("Менеджер", False, "manager", []),
+            ("Старший слесарь", True, "mechanic", [("Слесарь", False, "mechanic", []), ("Моторист", False, "motorist", [])])])]),
+    "mid": ("Директор", False, "director", [
+        ("Бухгалтер", False, "accountant", []),
+        ("Главный менеджер", False, HEAD_MANAGER, [
+            ("Менеджер", False, "manager", []), ("Запчастист", False, "partsman", []), ("Кладовщик", False, "storekeeper", []),
+            ("Старший слесарь", True, "mechanic", [("Слесари", False, "mechanic", []), ("Мойщик", False, "washer", [])])])]),
+    "big": ("Директор", False, "director", [
+        ("Бухгалтер", False, "accountant", []),
+        ("Заместитель директора", False, "deputy", [
+            ("Старший менеджер", True, "manager", [
+                ("Менеджер", False, "manager", []), ("Запчастисты ×3–5", False, "partsman", []),
+                ("Старший слесарь", True, "mechanic", [("Слесари", False, "mechanic", []), ("Автоэлектрики", False, "electrician", []),
+                                                       ("Мотористы", False, "motorist", [])]),
+                ("Старший мойщик", True, "washer", [("Мойщики", False, "washer", []), ("Детейлеры", False, "detailer", [])])]),
+            ("Главный кладовщик", False, "headkeeper", [("Кладовщики", False, "storekeeper", []),
+                                                        ("Кладовщик разбора", False, "content", [])])])]),
+}
+# Команды в примере: (менеджер, запчасти, мастера)
+EXAMPLE_TEAMS = {
+    "small": [("Главный менеджер", "сам себе запчастист", "все мастера")],
+    "small2": [("Главный менеджер", "сам себе запчастист", "старший слесарь"),
+               ("Менеджер", "подбирает главный менеджер", "слесарь, моторист")],
+    "mid": [("Главный менеджер", "запчастист", "старший слесарь, слесарь"), ("Менеджер", "запчастист", "слесарь, мойщик")],
+    "big": [("Старший менеджер", "запчастисты 1, 2", "мастера A"), ("Менеджер", "запчастист 3", "мастера B")],
+}
+# Кто нужен варианту: (коды должностей — подходит любая, подпись, что будет, если нет)
+NEEDS = {
+    "small": [((HEAD_MANAGER,), "Главный менеджер", "приёмку, запчасти и склад вести некому"),
+              (("mechanic", "electrician", "motorist"), "Мастер", "ремонтировать некому")],
+    "small2": [((HEAD_MANAGER,), "Главный менеджер", "запчасти и склад вести некому"),
+               (("manager",), "Менеджер", "второго менеджера нет — всё ведёт главный"),
+               (("mechanic", "electrician", "motorist"), "Мастер", "ремонтировать некому")],
+    "mid": [((HEAD_MANAGER, "manager"), "Менеджер", "принимать машины некому"),
+            (("partsman",), "Запчастист", "подбирает главный менеджер (если есть)"),
+            (("storekeeper", "headkeeper"), "Кладовщик", "склад вести некому — приход и выдача закрыты"),
+            (("mechanic",), "Слесарь", "ремонтировать некому"),
+            (("washer", "detailer"), "Мойщик", "мойку выполнять некому")],
+    "big": [(("deputy",), "Заместитель директора", "руководит директор"),
+            (("manager",), "Менеджер", "принимать машины некому"),
+            (("partsman",), "Запчастист", "подбирать запчасти некому"),
+            (("headkeeper",), "Главный кладовщик", "кладовщики подчиняются заму / директору"),
+            (("storekeeper",), "Кладовщик", "склад вести некому"),
+            (("content", "headkeeper"), "Кладовщик разбора", "б/у выдавать и продавать некому"),
+            (("mechanic",), "Слесарь", "ремонтировать некому"),
+            (("washer", "detailer"), "Мойщик", "мойку выполнять некому"),
+            (("accountant",), "Бухгалтер", "зарплату проверяет директор")],
+}
+
+
+def _codes(db: Session, branch_id) -> dict:
+    out = {}
+    for u in _staff(db, branch_id):
+        out[u.role.code] = out.get(u.role.code, 0) + 1
+    return out
+
+
+def missing(db: Session, branch_id, key: str) -> list[dict]:
+    """Кого не хватает варианту по сравнению с работающими сотрудниками."""
+    have = _codes(db, branch_id)
+    return [{"role": name, "what": what} for codes, name, what in NEEDS.get(key, []) if not any(have.get(c) for c in codes)]
+
+
+def looks_like(db: Session, branch_id) -> str:
+    """На какой вариант похожа СТО сейчас — по тем, кто работает."""
+    from .hierarchy import Org, staff
+    have = _codes(db, branch_id)
+    org = Org(staff(db, branch_id))
+    if have.get("deputy") or have.get("headkeeper") or org.first("manager", True) or have.get("manager", 0) >= 2:
+        return "big"
+    if have.get("partsman") or have.get("storekeeper"):
+        return "mid"
+    if have.get(HEAD_MANAGER) and have.get("manager"):
+        return "small2"
+    return "small"
 
 
 # ---------------------------------------------------------------- разделы

@@ -72,7 +72,7 @@ def test_presets_small_and_big(client):
     try:
         _as(client, "admin")
         page = client.get("/settings/structure?preset=small").text
-        assert "Маленькая СТО — что изменится" in page and "Разбор: выключится" in page
+        assert "Маленькая СТО — как будет" in page and "Разбор: выключится" in page
         client.post("/settings/structure/preset", data={"key": "small"})
         with SessionLocal() as db:
             bid = db.scalar(select(Branch.id))
@@ -85,3 +85,16 @@ def test_presets_small_and_big(client):
             assert ss.on(db, bid, "wash") and not sk.is_on(db, bid)
     finally:
         _reset()
+
+
+def test_four_presets_preview(client):
+    _as(client, "admin")
+    for k in ("small", "small2", "mid", "big"):
+        page = client.get(f"/settings/structure?preset={k}").text
+        assert "— как будет" in page and "Кого не хватает" in page and "Команды" in page, k
+    page = client.get("/settings/structure").text
+    assert "Сейчас ваша СТО похожа на" in page and "Маленькая + менеджер" in page and "Средняя СТО" in page
+    with SessionLocal() as db:
+        bid = db.scalar(select(Branch.id))
+        assert ss.looks_like(db, bid) == "big"            # в тестовой базе есть зам и главный кладовщик
+        assert ss.missing(db, bid, "big") == []

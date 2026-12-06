@@ -31,24 +31,57 @@
     <p class="footnote" style="margin:2px 0 0">Кто кому подчиняется и кто с кем работает. {{ "Нажмите на человека, чтобы поменять." if can_edit else "Менять может только админ (владелец)." }}</p></div>
 </header>
 
-<div class="st-presets">
+{# 06.12.2026 (брат): четыре варианта развития СТО. Нажали — окошко «Как будет»: схема-пример, команды, что
+   изменится в настройках, кого не хватает. «Применить» меняет только разделы и кто ведёт склад — людей не трогает. #}
+<p class="footnote og-looks">Сейчас ваша СТО похожа на: <b>{{ presets[looks][0] }}</b> — по тем, кто работает.
+  {% if cur_preset and cur_preset != looks %}Настройки — как у «{{ presets[cur_preset][0] }}».{% endif %}</p>
+<div class="st-presets og-presets">
   {% for k, (name, sub, _, _) in presets.items() %}
-  <a class="st-preset {{ 'on' if (pv and pv.key == k) or (not pv and cur_preset == k) }}" href="/settings/structure?v={{ v }}&preset={{ k }}">
-    <b>{{ name }}</b><span class="caption">{{ sub }}</span></a>
+  <a class="st-preset {{ 'on' if (pv and pv.key == k) or (not pv and cur_preset == k) }}" href="/settings/structure?v={{ v }}&preset={{ k }}#og-pv">
+    <b>{{ loop.index }}. {{ name }}{% if k == looks %} <span class="og-now">похожа</span>{% endif %}</b><span class="caption">{{ sub }}</span></a>
   {% endfor %}
 </div>
 
-{% if pv %}
-<div class="card compact st-preview">
-  <div class="card-h"><span class="headline">{{ pv.name }} — что изменится</span></div>
-  {% if pv.changes %}
-  <ul class="st-changes">{% for c in pv.changes %}<li>{{ c }}</li>{% endfor %}</ul>
-  <p class="hint" style="margin:0">Открытые наряды доходят как шли, новые — по новой схеме. Данные не удаляются.</p>
-  {% if can_edit %}
-  <div class="st-acts"><form method="post" action="/settings/structure/preset" class="one-shot"><input type="hidden" name="key" value="{{ pv.key }}">
-    <button class="btn btn-sm">Применить</button></form><a class="btn btn-sm btn-gray" href="/settings/structure?v={{ v }}">Отмена</a></div>
+{% macro ex_node(n) %}{% set label, senior, code, kids = n %}
+{% set leaves = kids|rejectattr("3")|list %}{% set branches = kids|selectattr("3")|list %}
+<div class="og-node">
+  <div class="og-card og-in og-ex {{ 'og-sr' if senior }}" style="--tc:{{ color_css(ROLE_COLOR.get(code, 'gray')) }}"><b>{{ label }}</b></div>
+  {% if kids %}
+  <div class="og-kids">
+    {% if leaves|length >= 2 %}<div class="og-node"><div class="og-list og-in">{% for k in leaves %}<div class="og-card og-ex {{ 'og-sr' if k[1] }}" style="--tc:{{ color_css(ROLE_COLOR.get(k[2], 'gray')) }}"><b>{{ k[0] }}</b></div>{% endfor %}</div></div>
+    {% else %}{% for k in leaves %}{{ ex_node(k) }}{% endfor %}{% endif %}
+    {% for k in branches %}{{ ex_node(k) }}{% endfor %}
+  </div>
   {% endif %}
-  {% else %}<p class="footnote" style="margin:0">Уже так — ничего не изменится.</p>{% endif %}
+</div>
+{% endmacro %}
+{% if pv %}
+<div class="card compact st-preview og-pv" id="og-pv">
+  <div class="card-h"><span class="headline">{{ pv.name }} — как будет</span><a class="caption" href="/settings/structure?v={{ v }}">Закрыть</a></div>
+  <div class="og-pv-in">
+    <div class="og-pv-tree">
+      <div class="caption" style="margin-bottom:8px">Пример: кто кому подчиняется · оранжевая рамка — старший</div>
+      <div class="og-scroll"><div class="og-tree">{{ ex_node(pv.example) }}</div></div>
+      <div class="caption" style="margin:12px 0 6px">Команды</div>
+      <div class="og-pv-teams">{% for m, p, w in pv.teams %}<div class="og-pv-team"><b>{{ m }}</b><span>запчасти: {{ p }}</span><span>мастера: {{ w }}</span></div>{% endfor %}</div>
+    </div>
+    <div class="og-pv-side"><div>
+      <div class="headline" style="font-size:15px">Что изменится в настройках</div>
+      {% if pv.changes %}<ul class="st-changes">{% for c in pv.changes %}<li>{{ c }}</li>{% endfor %}</ul>
+      {% else %}<p class="footnote" style="margin:0">Ничего — уже так.</p>{% endif %}
+      </div><div>
+      <div class="headline" style="font-size:15px">Кого не хватает</div>
+      {% if pv.missing %}<ul class="og-miss">{% for x in pv.missing %}<li><b>{{ x.role }}</b><span class="caption">— {{ x.what }}</span></li>{% endfor %}</ul>
+      {% else %}<p class="footnote" style="margin:0">Все нужные должности есть.</p>{% endif %}
+      </div><div>
+      <p class="hint" style="margin:0">«Применить» меняет только разделы и кто ведёт склад. Сотрудников CRM не нанимает, не увольняет
+        и не переводит — это в карточке сотрудника. Открытые наряды доходят как шли, данные не удаляются.</p>
+      {% if can_edit and pv.changes %}
+      <div class="st-acts"><form method="post" action="/settings/structure/preset" class="one-shot"><input type="hidden" name="key" value="{{ pv.key }}">
+        <button class="btn btn-sm">Применить</button></form><a class="btn btn-sm btn-gray" href="/settings/structure?v={{ v }}">Отмена</a></div>
+      {% endif %}
+    </div></div>
+  </div>
 </div>
 {% endif %}
 
