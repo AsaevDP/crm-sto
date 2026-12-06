@@ -344,7 +344,7 @@ def structure_page(ctx: Ctx = Depends(get_ctx), t: str = "", preset: str = "", v
     open_pv = preset if preset in ss.PRESETS else ""
     return ctx.render("settings/structure.html", title="Как устроена СТО", d=data, t=t, sel=sel, sec=sec, pvs=pvs,
                       open_pv=open_pv, v=v,
-                      tree=tr, teams=hs.teams(ctx.db, ctx.branch.id), person=person, ROLE_COLOR=ss.ROLE_COLOR,
+                      tree=tr, teams=hs.teams(ctx.db, ctx.branch.id), person=person, ROLE_COLOR=ss.ROLE_COLOR, DUTIES=ss.DUTIES,
                       presets=ss.PRESETS, looks=ss.looks_like(ctx.db, ctx.branch.id), can_edit=ctx.user.role.code == ADMIN_ROLE and not ctx.viewing_as,
                       cur_preset=st.get(ctx.db, ctx.branch.id, ss.KEY).get("preset", ""))
 

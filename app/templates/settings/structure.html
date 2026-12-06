@@ -3,22 +3,26 @@
    «Команды» — менеджер + запчастист + мастера, «Должности» — плитки и разделы. Нажали на человека — справа окошко:
    старший, кому подчиняется, в паре с каким менеджером (меняет только админ). Данные — services/hierarchy.py,
    services/structure.py. #}
-{% macro card(u, extra="", drag=False) %}
+{# Мелкая строка «за что отвечает» (06.12.2026, брат: перенесено с плиток «Должности» на схему «Подчинение») #}
+{% macro duty_line(code, senior=False) %}{% set dd = (DUTIES.get(code, []) + (['склад'] if code == 'headmanager' and d.solo else [])
+   + (['следит за исполнением'] if senior else [])) %}{% if dd %}<span class="og-duty">{{ dd|join(" · ") }}</span>{% endif %}{% endmacro %}
+{% macro card(u, extra="", drag=False, duties=False) %}
 <a class="og-card {{ extra }} {{ 'on' if t == 'u-' ~ u.id }} {{ 'og-sr' if u.senior }}" href="/settings/structure?v={{ v }}&t=u-{{ u.id }}"
    {% if drag and can_edit %}data-drag="{{ u.id }}" data-kind="{{ 'parts' if u.role.code == 'partsman' else 'masters' }}" draggable="false"{% endif %}
    style="--tc:{{ color_css(ROLE_COLOR.get(u.role.code, 'gray')) }}">
   <span class="og-pos">{{ u.position }}</span><b>{{ u.full_name }}</b>
+  {% if duties %}{{ duty_line(u.role.code, u.senior) }}{% endif %}
   {% if u.boss_id and tree.boss.get(u.id) and tree.boss[u.id].id == u.boss_id %}<span class="og-man" title="Начальник выбран вручную">вручную</span>{% endif %}
 </a>
 {% endmacro %}
 {% macro node(n) %}
 {% set leaves = n.kids|rejectattr("kids")|list %}{% set branches = n.kids|selectattr("kids")|list %}
 <div class="og-node">
-  {{ card(n.u, "og-in") }}
+  {{ card(n.u, "og-in", duties=True) }}
   {% if n.kids %}
   <div class="og-kids">
     {% if leaves|length >= 2 %}
-    <div class="og-node"><div class="og-list og-in">{% for k in leaves %}{{ card(k.u) }}{% endfor %}</div></div>
+    <div class="og-node"><div class="og-list og-in">{% for k in leaves %}{{ card(k.u, duties=True) }}{% endfor %}</div></div>
     {% else %}{% for k in leaves %}{{ node(k) }}{% endfor %}{% endif %}
     {% for k in branches %}{{ node(k) }}{% endfor %}
   </div>
@@ -46,10 +50,10 @@
 {% macro ex_node(n) %}{% set label, senior, code, kids = n %}
 {% set leaves = kids|rejectattr("3")|list %}{% set branches = kids|selectattr("3")|list %}
 <div class="og-node">
-  <div class="og-card og-in og-ex {{ 'og-sr' if senior }}" style="--tc:{{ color_css(ROLE_COLOR.get(code, 'gray')) }}"><b>{{ label }}</b></div>
+  <div class="og-card og-in og-ex {{ 'og-sr' if senior }}" style="--tc:{{ color_css(ROLE_COLOR.get(code, 'gray')) }}"><b>{{ label }}</b>{{ duty_line(code, senior) }}</div>
   {% if kids %}
   <div class="og-kids">
-    {% if leaves|length >= 2 %}<div class="og-node"><div class="og-list og-in">{% for k in leaves %}<div class="og-card og-ex {{ 'og-sr' if k[1] }}" style="--tc:{{ color_css(ROLE_COLOR.get(k[2], 'gray')) }}"><b>{{ k[0] }}</b></div>{% endfor %}</div></div>
+    {% if leaves|length >= 2 %}<div class="og-node"><div class="og-list og-in">{% for k in leaves %}<div class="og-card og-ex {{ 'og-sr' if k[1] }}" style="--tc:{{ color_css(ROLE_COLOR.get(k[2], 'gray')) }}"><b>{{ k[0] }}</b>{{ duty_line(k[2], k[1]) }}</div>{% endfor %}</div></div>
     {% else %}{% for k in leaves %}{{ ex_node(k) }}{% endfor %}{% endif %}
     {% for k in branches %}{{ ex_node(k) }}{% endfor %}
   </div>
