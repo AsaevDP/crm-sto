@@ -253,6 +253,22 @@ def lift_take(ctx: Ctx = Depends(get_ctx), lift_id: str = Form("")):
 
 
 # ---------- Приёмка ----------
+def _assign_lists(ctx: Ctx, partsmen: list, mechanics: list, lead_id) -> dict:
+    """08.12.2026 (брат): списки «Запчастист» и «Мастер» — сначала команда менеджера («· ваш»), у каждого загрузка
+    в % среди всех этой должности (services/assign_load), меньше — выше."""
+    from ..permissions import HEAD_MANAGER
+    from ..services import assign_load as al
+    pl, ml = al.partsmen(ctx.db, ctx.branch.id, partsmen), al.masters(ctx.db, ctx.branch.id, mechanics)
+
+    def split(people, load, mine, by_role=False):
+        key = (lambda u: (u.role.sort if by_role else 0, load[u.id]["pct"], u.full_name))
+        return sorted([u for u in people if mine(u)], key=key), sorted([u for u in people if not mine(u)], key=key)
+
+    p_mine = lambda u: u.works_with_id == lead_id or (u.id == lead_id and u.role.code == HEAD_MANAGER)   # noqa: E731
+    return {"pgroups": split(partsmen, pl, p_mine), "mgroups": split(mechanics, ml, lambda u: u.works_with_id == lead_id, True),
+            "pload": pl, "mload": ml, "load_label": al.label}
+
+
 @router.get("/orders/new")
 def order_new(ctx: Ctx = Depends(get_ctx), appt: str = ""):
     ctx.need("orders.create")
@@ -260,9 +276,10 @@ def order_new(ctx: Ctx = Depends(get_ctx), appt: str = ""):
     from .schedule import prefill_from
     prefill = prefill_from(ctx, appt) if appt else {}
     partsmen = svc.staff_by_role(ctx.db, bid, "partsman")
-    return ctx.render("orders/new.html", title="Приёмка",
+    mechanics = svc.staff_by_role(ctx.db, bid, "masters")
+    return ctx.render("orders/new.html", title="Приёмка", **_assign_lists(ctx, partsmen, mechanics, ctx.user.id),
                       partsmen=partsmen, my_partsman=svc.paired_partsman(ctx.db, ctx.user.id, partsmen),
-                      mechanics=svc.staff_by_role(ctx.db, bid, "masters"), MASTERS=MASTERS,
+                      mechanics=mechanics, MASTERS=MASTERS,
                       lifts=svc.lifts_with_load(ctx.db, bid), makes=svc.known_makes(ctx.db, bid),
                       INTAKE_ITEMS=INTAKE_ITEMS, FUEL_LEVELS=FUEL_LEVELS, MAX_PHOTOS=svc.MAX_PHOTOS,
                       fmt_plate=svc.fmt_plate, prefill=prefill, intake_token=uuid.uuid4().hex)
@@ -358,9 +375,11 @@ def order_intake_form(order_id: str, ctx: Ctx = Depends(get_ctx)):
     partsmen = svc.staff_by_role(ctx.db, bid, "partsman")
     n_photos = ctx.db.scalar(select(func.count()).select_from(WoPhoto).where(WoPhoto.work_order_id == wo.id)) or 0
     who = ctx.db.get(User, wo.arrived_by) if wo.arrived_by else None
+    mechanics = svc.staff_by_role(ctx.db, bid, "masters")
     return ctx.render("orders/new.html", title=f"Оформить приёмку · {wo.number[-6:]}",
+                      **_assign_lists(ctx, partsmen, mechanics, wo.manager_id or ctx.user.id),
                       partsmen=partsmen, my_partsman=None,
-                      mechanics=svc.staff_by_role(ctx.db, bid, "masters"), MASTERS=MASTERS,
+                      mechanics=mechanics, MASTERS=MASTERS,
                       lifts=svc.lifts_with_load(ctx.db, bid), makes=svc.known_makes(ctx.db, bid),
                       INTAKE_ITEMS=INTAKE_ITEMS, FUEL_LEVELS=FUEL_LEVELS, MAX_PHOTOS=svc.MAX_PHOTOS,
                       fmt_plate=svc.fmt_plate, prefill=prefill, intake_token="", draft=wo, appt=appt,
@@ -604,7 +623,7 @@ def order_view(order_id: str, ctx: Ctx = Depends(get_ctx)):
         arrived_who=db.get(User, wo.arrived_by) if wo.intake_pending and wo.arrived_by else None,
         can_fill_intake=bool(wo.intake_pending) and _can_fill(ctx, wo),
         extra=extra, diag_state=hsvc.diag_state(db, wo) if wo.status == "diag" or extra else [],
-        readonly=hsvc.read_only(ctx, wo),
+        readonly=hsvc.read_only(ctx, wo), senior_view=svc.senior_view(ctx, wo),
         can_money=ctx.can("money.accept") and (wo.status not in ("closed", "cancel")
                                                or (wo.status == "closed" and money_svc.totals(db, wo).due > 0)),
         can_edit_works=ctx.can("orders.approve") and wo.status in ("created", "diag", "approve", "picking", "waiting", "instock", "work", "ready"),

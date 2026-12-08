@@ -153,6 +153,8 @@ def test_timesheet_rules_money_decisions(client):
             u = db.get(User, uid)
             assert not any(f.day == D and f.kind == "late" for f in ls.flags(db, bid, [u]))
         page = client.get(f"/timesheet?user={uid}&m={D:%Y-%m}").text
+        # 08.12.2026: неделя бывает на стыке месяцев (D = 30.11, четверг = 03.12) — смотрим и месяц четверга
+        page += client.get(f"/timesheet?user={uid}&m={D + timedelta(3):%Y-%m}").text
         assert "Отпросился 08:00–19:00" in page and "Уважительная причина" in page
         client.post("/logout")
 

@@ -164,8 +164,15 @@
 <style>.ov-grid form, .ov-grid button, .ov-grid summary.btn, .ov-grid .segmented, .ov-grid input, .ov-grid select,
   .ov-grid details.add-finding, .ov-head details, .ov-head form, .wo-now-acts { display: none !important; }</style>
 <div class="wo-now" style="--sc:var(--gray)">
-  <div class="grow"><b>Вы передали этот наряд — только просмотр</b><span class="wo-now-t">{% set hm = team[0][1] %}Сейчас его ведёт {{ hm.full_name if hm else "другой менеджер" }}.
+  {% set hm = team[0][1] %}
+  {% if senior_view %}
+  {# 08.12.2026 (брат): старший менеджер смотрит наряд другого менеджера — только информирует #}
+  <div class="grow"><b>Наряд ведёт {{ hm.full_name if hm else "другой менеджер" }} — вы смотрите как старший менеджер, менять нельзя</b>
+    <span class="wo-now-t">Что поправить — скажите ведущему менеджеру. Передадут наряд вам — сможете вести сами.</span></div>
+  {% else %}
+  <div class="grow"><b>Вы передали этот наряд — только просмотр</b><span class="wo-now-t">Сейчас его ведёт {{ hm.full_name if hm else "другой менеджер" }}.
     Виден у вас 3 дня в «Переданных». Вернуть может только он.</span></div>
+  {% endif %}
 </div>
 {% endif %}
 {% if history_only %}

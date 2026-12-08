@@ -130,12 +130,18 @@
     <div class="card form">
       <div class="form-row">
         <label>Запчастист<span data-only="A" hidden> *</span>
+          {# 08.12.2026 (брат): сначала своя команда («· ваш»), у каждого — загрузка в % среди всех этой должности #}
+          {% set pteam, prest = pgroups %}
           <select class="field" name="partsman_id"><option value="">Не выбран</option>
-            {% for u in partsmen %}<option value="{{ u.id }}" {% if my_partsman and u.id == my_partsman.id %}selected{% endif %}>{{ u.full_name }}{% if u.works_with_id == user.id %} · ваш{% endif %}</option>{% endfor %}</select>
+            {% if pteam %}<optgroup label="Ваша команда">{% for u in pteam %}<option value="{{ u.id }}" {% if my_partsman and u.id == my_partsman.id %}selected{% endif %}>{{ u.full_name }} · ваш · {{ load_label(pload[u.id], "parts") }}</option>{% endfor %}</optgroup>{% endif %}
+            <optgroup label="{{ 'Остальные' if pteam else 'Запчастисты' }}">{% for u in prest %}<option value="{{ u.id }}" {% if my_partsman and u.id == my_partsman.id %}selected{% endif %}>{{ u.full_name }} · {{ load_label(pload[u.id], "parts") }}</option>{% endfor %}</optgroup></select>
         </label>
+        {% macro master_options() %}{% set mteam, mrest = mgroups %}
+          {% if mteam %}<optgroup label="Ваша команда">{% for u in mteam %}<option value="{{ u.id }}">{{ u.full_name }} · {{ MASTERS.get(u.role.code, "") }} · ваш · {{ load_label(mload[u.id], "masters") }}</option>{% endfor %}</optgroup>{% endif %}
+          <optgroup label="{{ 'Остальные' if mteam else 'Мастера' }}">{% for u in mrest %}<option value="{{ u.id }}">{{ u.full_name }} · {{ MASTERS.get(u.role.code, "") }} · {{ load_label(mload[u.id], "masters") }}</option>{% endfor %}</optgroup>
+        {% endmacro %}
         <label>Ведущий мастер
-          <select class="field" name="mechanic_id"><option value="">Не выбран</option>
-            {% for u in mechanics %}<option value="{{ u.id }}">{{ u.full_name }} · {{ MASTERS.get(u.role.code, "") }}</option>{% endfor %}</select>
+          <select class="field" name="mechanic_id"><option value="">Не выбран</option>{{ master_options() }}</select>
         </label>
         <label>Подъёмник
           <select class="field" name="lift_id" id="lift"><option value="">В очередь (без поста)</option>
@@ -147,8 +153,7 @@
       <div id="extra-masters"></div>
       <template id="extra-tpl">
         <div class="form-row extra-row">
-          <select class="field" name="extra_master_id" aria-label="Ещё мастер"><option value="">Кто ещё…</option>
-            {% for u in mechanics %}<option value="{{ u.id }}">{{ u.full_name }} · {{ MASTERS.get(u.role.code, "") }}</option>{% endfor %}</select>
+          <select class="field" name="extra_master_id" aria-label="Ещё мастер"><option value="">Кто ещё…</option>{{ master_options() }}</select>
           <input class="field" name="extra_work" placeholder="Что делает (необязательно)">
           <button type="button" class="btn btn-plain btn-sm" onclick="this.closest('.extra-row').remove()" aria-label="Убрать">✕</button>
         </div>

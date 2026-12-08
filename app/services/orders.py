@@ -42,8 +42,9 @@ def sees_all_orders(ctx) -> bool:
     cached = getattr(ctx, "_sees_all", None)
     if cached is not None:
         return cached
-    from ..permissions import role_is
-    res = ctx.can("orders.view_all") and (not role_is(ctx.user, "manager") or access_until(ctx.db, ctx.user.id) is not None)
+    # 08.12.2026 (брат): главный менеджер (маленькая / средняя СТО) видит и меняет ВСЕ наряды — ограничение только у
+    # обычного менеджера (код "manager"; раньше role_is включал и главного)
+    res = ctx.can("orders.view_all") and (ctx.user.role.code != "manager" or access_until(ctx.db, ctx.user.id) is not None)
     try:
         ctx._sees_all = res
     except AttributeError:
@@ -57,9 +58,22 @@ RECENT_DAYS = 3
 
 
 def manager_limited(ctx) -> bool:
-    """Менеджер без временного доступа ко всем нарядам — видит только своё."""
-    from ..permissions import role_is
-    return role_is(ctx.user, "manager") and not sees_all_orders(ctx)
+    """Менеджер без временного доступа ко всем нарядам — видит только своё (главный менеджер — всё)."""
+    return bool(ctx.user.role) and ctx.user.role.code == "manager" and not sees_all_orders(ctx)
+
+
+def senior_manager(ctx) -> bool:
+    """08.12.2026 (брат): старший менеджер (большая СТО) — видит наряды ВСЕХ менеджеров по тому же правилу, что свои
+    (открытые и 3 дня после выдачи), но только смотрит: менять — устно через ведущего менеджера или передачей наряда."""
+    return bool(ctx.user.role) and ctx.user.role.code == "manager" and bool(ctx.user.senior)
+
+
+def senior_view(ctx, wo: WorkOrder) -> bool:
+    """Старший менеджер смотрит чужой наряд — только просмотр (кнопки скрыты, изменения не принимаются)."""
+    me = ctx.user.id
+    return (manager_limited(ctx) and senior_manager(ctx) and wo.manager_id not in (None, me)
+            and me not in (wo.partsman_id, wo.mechanic_id) and wo.client_id not in granted_client_ids(ctx)
+            and (wo.status in WO_ACTIVE or _recent(wo)))
 
 
 def _cut():
@@ -85,10 +99,19 @@ def granted_client_ids(ctx) -> set:
 
 
 def _mine_recent_cond(ctx):
+    return _recent_cond(WorkOrder.manager_id == ctx.user.id)
+
+
+def _seen_cond(ctx):
+    """Свои наряды по правилу «у нас + 3 дня»; старшему менеджеру — наряды всех менеджеров по тому же правилу."""
+    return _recent_cond(WorkOrder.manager_id.is_not(None) if senior_manager(ctx) else WorkOrder.manager_id == ctx.user.id)
+
+
+def _recent_cond(who):
     from sqlalchemy import and_
     cut = _cut()
     # Выданный — по дате выдачи (closed_at); отменённый — по последнему изменению (отмена — это и есть последнее изменение)
-    return and_(WorkOrder.manager_id == ctx.user.id,
+    return and_(who,
                 or_(WorkOrder.status.in_(WO_ACTIVE),
                     and_(WorkOrder.status == "closed", WorkOrder.closed_at >= cut),
                     and_(WorkOrder.status == "cancel", WorkOrder.updated_at >= cut)))
@@ -104,7 +127,7 @@ def visible_client_ids(ctx) -> set | None:
     """None — видит всех клиентов; иначе — id клиентов, которых видит менеджер."""
     if not manager_limited(ctx):
         return None
-    ids = set(ctx.db.scalars(select(WorkOrder.client_id).where(WorkOrder.branch_id == ctx.branch.id, _mine_recent_cond(ctx))))
+    ids = set(ctx.db.scalars(select(WorkOrder.client_id).where(WorkOrder.branch_id == ctx.branch.id, _seen_cond(ctx))))
     return ids | granted_client_ids(ctx)
 
 
@@ -119,7 +142,7 @@ def visible_orders_query(ctx):
     q = select(WorkOrder).where(WorkOrder.branch_id == ctx.branch.id)
     if manager_limited(ctx):
         me = ctx.user.id
-        conds = [WorkOrder.partsman_id == me, WorkOrder.mechanic_id == me, _mine_recent_cond(ctx)]
+        conds = [WorkOrder.partsman_id == me, WorkOrder.mechanic_id == me, _seen_cond(ctx)]
         granted = granted_client_ids(ctx)
         if granted:
             conds.append(WorkOrder.client_id.in_(granted))
@@ -300,7 +323,7 @@ def history_order(ctx, wo: WorkOrder) -> bool:
 def history_only(ctx, wo: WorkOrder) -> bool:
     """Наряд открыт менеджером только как история клиента (чужой прошлый визит) — смотреть можно, деньги не трогаем."""
     return (manager_limited(ctx) and wo.manager_id != ctx.user.id and ctx.user.id not in (wo.partsman_id, wo.mechanic_id)
-            and wo.client_id not in granted_client_ids(ctx))
+            and wo.client_id not in granted_client_ids(ctx) and not senior_view(ctx, wo))
 
 
 def client_orders_query(ctx, client_id, vehicle_ids):
@@ -322,6 +345,8 @@ def can_view(ctx, wo: WorkOrder) -> bool:
         return False
     if manager_limited(ctx):   # 12.11.2026: свой — пока у нас и 3 дня после выдачи; чужой — по доступу к клиенту
         if wo.manager_id == ctx.user.id and (wo.status in WO_ACTIVE or _recent(wo)):
+            return True
+        if senior_manager(ctx) and wo.manager_id and (wo.status in WO_ACTIVE or _recent(wo)):   # 08.12.2026
             return True
         from . import handover as hsvc   # 13.11.2026: передал другому менеджеру — 3 дня только посмотреть
         return (wo.client_id in granted_client_ids(ctx) or ctx.user.id in (wo.partsman_id, wo.mechanic_id)
@@ -731,10 +756,10 @@ def paired_partsman(db: Session, manager_id, partsmen: list):
         # 06.12.2026 (брат): маленькая СТО — у обычного менеджера своего запчастиста нет, подбирает главный менеджер
         heads = [p for p in partsmen if p.role and p.role.code == HEAD_MANAGER]
         return heads[0] if heads else None
-    from sqlalchemy import func as _f
-    load = dict(db.execute(select(WorkOrder.partsman_id, _f.count()).where(
-        WorkOrder.partsman_id.in_([p.id for p in mine]), WorkOrder.status.in_(WO_ACTIVE)).group_by(WorkOrder.partsman_id)).all())
-    return min(mine, key=lambda p: (load.get(p.id, 0), p.full_name))
+    # 08.12.2026 (брат): «свой» запчастист с меньшей загрузкой — по нарядам И позициям (services/assign_load), среди всех
+    from . import assign_load
+    load = assign_load.partsmen(db, mine[0].branch_id, partsmen)
+    return min(mine, key=lambda p: (load.get(p.id, {}).get("pct", 0), p.full_name))
 
 
 # ---------- Шаги наряда и «что сделать сейчас» (11.11.2026) ----------

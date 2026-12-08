@@ -205,8 +205,8 @@ def handed_out(db: Session, branch_id, uid) -> list:
 
 
 def read_only(ctx, wo: WorkOrder) -> bool:
-    """Прежний менеджер смотрит переданный наряд — только просмотр."""
-    from .orders import manager_limited
+    """Прежний менеджер смотрит переданный наряд — только просмотр. 08.12.2026: и старший менеджер — чужой наряд."""
+    from .orders import manager_limited, senior_view
     if ctx.user.id == wo.manager_id or not manager_limited(ctx):
         return False
-    return wo.id in set(handed_out(ctx.db, ctx.branch.id, ctx.user.id))
+    return senior_view(ctx, wo) or wo.id in set(handed_out(ctx.db, ctx.branch.id, ctx.user.id))

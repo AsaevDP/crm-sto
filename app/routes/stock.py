@@ -2498,6 +2498,9 @@ def _msg_order(ctx: Ctx, order_id: str) -> WorkOrder:
         raise Forbidden()
     if wo.id not in {o.id for o in msg.my_orders(ctx, msg.OPEN_STATUSES)} and not osvc.can_view(ctx, wo):
         raise Forbidden()
+    from ..services import handover as hsvc   # 08.12.2026: старший менеджер в чужом наряде только смотрит — и не пишет
+    if ctx.request.method != "GET" and hsvc.read_only(ctx, wo):
+        raise Forbidden()
     return wo
 
 
