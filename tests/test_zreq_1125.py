@@ -96,7 +96,19 @@ def test_partsman_order_badge_after_approval(client):
     client.post(f"{url}/parts", data={"name": "Помпа 1125", "qty": "1", "cost": "900", "markup_pct": "30", "action": "order"})
     client.post("/logout")
     agree(client, url, then="oleg")
-    assert _has(_badges(client), "/orders", "orange", "закажите у поставщика")
+    # 08.12.2026 (брат, наряд 63): заказ у поставщика — 🔴, и у «Нарядов», и у «Моих заказов»
+    b = client.get("/api/notify").json()["badges"]
+    assert _has(b, "/orders", "red", "закажите у поставщика")
+    assert not _has(b, "/orders", "orange", "закажите у поставщика")
+    mine = [x for x in b.get("/my-orders", []) if "Заказал" in x["t"]]
+    assert mine and mine[0]["c"] == "red"
+    # плитка «Заказать» — красная, то же число (машин), позиции — в подписи
+    import re
+    tiles = client.get("/my-orders?st=todo").text
+    m = re.search(r'--tc:([^"]+)">\s*<span class="ptile-t">Заказать</span><b>(\d+)</b><span class="ptile-s">(\d+) поз\.', tiles)
+    assert m, "нет плитки «Заказать» с позициями"
+    assert int(m.group(2)) == mine[0]["n"] and int(m.group(3)) >= int(m.group(2))
+    assert m.group(1) == "var(--red)"
     page = client.get(url).text
     assert 'id="btn-order-wo"' in page and 'data-draft="1"' in page
 

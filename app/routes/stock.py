@@ -614,7 +614,8 @@ def purchases(ctx: Ctx = Depends(get_ctx), tab: str = "", sup: str = "", who: st
 # 17–18.11.2026 (брат): этапы «Заказов запчастистов» и «Моих заказов» (у запчастиста ещё «Заказать» — черновики)
 BP_TABS = {"wait": ("Ждём", "orange", "заказано, едет"), "partial": ("Неполная поставка", "purple", "ждём остальное"),
            "late": ("Опаздывают", "red", "срок прошёл"), "arrived": ("Приняты", "green", "за 60 дней")}
-MY_TABS = {"todo": ("Заказать", "yellow", "согласовано — нажмите «Заказал»"), **BP_TABS}
+# 08.12.2026 (брат, наряд 63): «Заказать» — красная (дело запчастиста), число — машин, как кружок; позиций — в подписи
+MY_TABS = {"todo": ("Заказать", "red", "согласовано — нажмите «Заказал»"), **BP_TABS}
 
 
 def _wo_board(ctx: Ctx, ps: list, st: str, day=None, drafts: bool = False):
@@ -709,8 +710,10 @@ def _board_render(ctx: Ctx, template_mode: str, ps: list, st: str, d: str, draft
         st = "todo" if drafts and any(p.status == "draft" for p in ps) else "wait"
     day = _date(d)
     groups, counts, tabs = _wo_board(ctx, ps, st, day, drafts)
-    if extra.get("todo_n") is not None and "todo" in counts:   # 30.11.2026: руководству «Заказать» — машин, как кружок
+    todo_lines = counts.get("todo", 0)   # позиций в черновиках — в подпись плитки
+    if extra.get("todo_n") is not None and "todo" in counts:   # 30.11.2026: «Заказать» — машин, как кружок (08.12 — и запчастисту)
         counts["todo"] = extra["todo_n"]
+    extra["todo_lines"] = todo_lines
     locations = ctx.db.scalars(select(Location).where(Location.branch_id == ctx.branch.id)
                                .order_by(Location.rack, Location.shelf, Location.place)).all()
     back = str(ctx.request.url.path) + (f"?{ctx.request.url.query}" if ctx.request.url.query else "")
@@ -730,7 +733,8 @@ def my_orders(ctx: Ctx = Depends(get_ctx), st: str = "", d: str = ""):
     ctx.need("purchases.mine")
     ps = ctx.db.scalars(select(Purchase).where(Purchase.branch_id == ctx.branch.id, Purchase.created_by == ctx.user.id,
                                                Purchase.kind != "chem").order_by(Purchase.created_at)).all()
-    return _board_render(ctx, "mine", list(ps), st, d, True, title="Мои заказы", who=ctx.user, u="", tiles=[], me_tile=None)
+    return _board_render(ctx, "mine", list(ps), st, d, True, title="Мои заказы", who=ctx.user, u="", tiles=[], me_tile=None,
+                         todo_n=len(svc.draft_waits(ctx.db, ctx.branch.id, ctx.user.id)))
 
 
 @router.get("/purchases/by-partsman")

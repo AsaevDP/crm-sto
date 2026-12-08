@@ -431,13 +431,15 @@ def _compute(ctx, out: "_Out") -> "_Out":
             # 🟠 проблемы записаны, менеджер пишет работы — скоро подбор (подготовиться)
             _add(out, "/orders", "orange", len(soon), "скоро подбор — менеджер пишет работы", "/orders?tab=approve",
                  wo=soon, blk="#parts", rows=["#parts-wait-works"], tile=['Согласование'])
-            # 25.11.2026 (брат, наряд 39): менеджер согласовал — запчастисту 🟠 и у «Нарядов»: заказать у поставщика
-            # (тот же список, что «Мои заказы → Заказать»; гаснет, когда нажал «✓ Заказал»)
+            # 25.11.2026 (брат, наряд 39): менеджер согласовал — запчастисту и у «Нарядов»: заказать у поставщика
+            # (тот же список, что «Мои заказы → Заказать»; гаснет, когда нажал «✓ Заказал»).
+            # 08.12.2026 (брат, наряд 63): 🔴 — пока не заказал, машина стоит; число — машин
             if ctx.can("purchases.mine"):
                 from . import stock as _ssvc
                 ids_o = [d["wo"].id for d in _ssvc.draft_waits(db, bid, me.id)]
-                _add(out, "/orders", "orange", len(ids_o), "согласовано — закажите у поставщика", "/orders?tab=parts",
-                     wo=ids_o, blk="#parts", rows=['.part[data-draft="1"]', "#btn-order-wo"], tile=['Запчасти'])
+                _add(out, "/orders", "red", len(ids_o), "согласовано — закажите у поставщика", "/orders?tab=parts",
+                     wo=ids_o, blk="#parts", rows=['.part[data-draft="1"]', "#btn-order-wo"], tile=['Запчасти'],
+                     btn="blue")
         if ctx.can("orders.approve"):
             ids_ = ids_status("ready", field=None if see_all else WorkOrder.manager_id)
             _add(out, "/orders", "green", len(ids_), "готовы к выдаче клиенту", "/orders?tab=ready", wo=ids_, blk="#money",
@@ -824,7 +826,8 @@ def _compute(ctx, out: "_Out") -> "_Out":
         # 30.11.2026 (брат): wo — машины с черновиками: руководству кружок «для сведения» = число машин у всех
         # запчастистов, как плитка «Заказать» в «Заказах запчастистов»
         dw = ssvc.draft_waits(db, bid, me.id)
-        _add(out, "/my-orders", "orange", len(dw), "черновики под наряды — нажмите «✓ Заказал»",
+        # 08.12.2026 (брат, наряд 63): 🔴 — заказ у поставщика ждёт только запчастиста; число — машин, как плитка
+        _add(out, "/my-orders", "red", len(dw), "черновики под наряды — нажмите «✓ Заказал»",
              "/my-orders?st=todo", tile=['Заказать'], wo=[d["wo"].id for d in dw])   # 22.11.2026: вкладка «Заказать» = st=todo
         # 18.11.2026 (брат): «приняты на склад сегодня» — только для сведения, цифру убрали
 

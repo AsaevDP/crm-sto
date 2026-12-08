@@ -36,7 +36,7 @@
   {% endif %}
   {% for k, (title_, color, sub) in TABS.items() %}
   <a class="ptile {{ 'on' if st == k }} {{ 'zero' if not counts[k] }}" href="{{ base }}?st={{ k }}{{ uq }}" style="--tc:{{ color_css(color) }}">
-    <span class="ptile-t">{{ title_ }}</span><b>{{ counts[k] }}</b><span class="ptile-s">{{ sub }}</span></a>
+    <span class="ptile-t">{{ title_ }}</span><b>{{ counts[k] }}</b><span class="ptile-s">{% if k == "todo" and todo_lines %}{{ todo_lines }} поз. — нажмите «Заказал»{% else %}{{ sub }}{% endif %}</span></a>
   {% endfor %}
 </div>
 {% if mode == "all" and tiles %}
