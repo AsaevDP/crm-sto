@@ -185,6 +185,7 @@
     setMin([]);
     // свёрнутые — сверху вниз от последнего свёрнутого к первому, под ними — те, что и так были открыты
     m.forEach(i => { const el = s.querySelector(`.toast[data-id="${CSS.escape(i)}"]`); if (el) { el.hidden = false; head.after(el); } });
+    if (phone()) { clearTimeout(hideT); s.classList.add('open'); }   // на телефоне — сразу списком, сами не уходят
     sync();
   }
   function pill() {
@@ -196,16 +197,41 @@
     }
     return p;
   }
+  // 08.12.2026 (брат): на телефоне — как на iPhone: плашка вверху, несколько — стопкой «ещё N», через 6 с уходит
+  // в кнопку «🔔 N» (то же «Свернуть»), смахнуть вверх — сразу. На компьютере — как было.
+  const phone = () => matchMedia('(max-width: 899px)').matches;
+  let hideT = 0;
+  const visibleIds = () => [...document.querySelectorAll('.toasts .toast:not([hidden])')].map(el => el.dataset.id);
+  function arm() {   // сама уходит через 6 с (пока список не раскрыт)
+    clearTimeout(hideT);
+    const s = document.querySelector('.toasts');
+    if (!phone() || !s || s.hidden || s.classList.contains('open')) return;
+    hideT = setTimeout(() => away(), 6000);
+  }
+  function away() {   // уехала вверх → свёрнута в «🔔 N»
+    const s = document.querySelector('.toasts'); if (!s) return;
+    clearTimeout(hideT);
+    s.classList.add('away');
+    setTimeout(() => { minimize(visibleIds()); s.classList.remove('away'); s.style.transform = ''; }, 260);
+  }
   function sync() {   // «Закрыть все» / «Свернуть все» — когда открытых окошек два и больше; пустая стопка не видна
     const s = document.querySelector('.toasts'); if (!s) return;
     const all = [...s.querySelectorAll('.toast')];
-    const open = all.filter(el => !el.hidden).length, hid = all.length - open;
+    const vis = all.filter(el => !el.hidden), open = vis.length, hid = all.length - open;
     s.hidden = !open;
-    s.querySelector('.toasts-head').hidden = open < 2;
+    if (!open) s.classList.remove('open');
+    const ph = phone(), opened = s.classList.contains('open');
+    all.forEach(el => el.classList.toggle('top', el === vis[0]));
+    s.classList.toggle('stacked', ph && !opened && open > 1);
+    s.classList.toggle('more2', open > 2);
+    s.querySelector('.toasts-head').hidden = open < 2 || (ph && !opened);
+    const more = s.querySelector('.toasts-more');
+    more.hidden = !ph || open < 2;
+    more.textContent = opened ? 'Свернуть ⌃' : `ещё ${open - 1} ⌄`;
     const p = pill();
     p.hidden = !hid;
     document.body.classList.toggle('has-toast-pill', !!hid);
-    p.innerHTML = `<span aria-hidden="true">🔔</span> <b>${hid}</b> · Развернуть`;
+    p.innerHTML = ph ? `<span aria-hidden="true">🔔</span> <b>${hid}</b>` : `<span aria-hidden="true">🔔</span> <b>${hid}</b> · Развернуть`;
   }
   function closeAll() {
     const ids = [...document.querySelectorAll('.toasts .toast:not([hidden])')].map(el => el.dataset.id);
@@ -225,7 +251,33 @@
       const all = document.createElement('button');
       all.type = 'button'; all.className = 'toasts-all'; all.innerHTML = '<span aria-hidden="true">✕</span> Закрыть все';
       all.addEventListener('click', closeAll);
-      head.append(mn, all); s.appendChild(head); document.body.appendChild(s);
+      head.append(mn, all); s.appendChild(head);
+      // телефон: «ещё N ⌄» под стопкой — раскрыть списком / «Свернуть ⌃» — снова стопкой
+      const more = document.createElement('button');
+      more.type = 'button'; more.className = 'toasts-more'; more.hidden = true;
+      more.addEventListener('click', () => {
+        const o = !s.classList.contains('open');
+        s.classList.toggle('open', o); s.scrollTop = 0; sync();
+        if (o) clearTimeout(hideT); else arm();
+      });
+      s.appendChild(more);
+      // телефон: смахнуть вверх — скрыть; пока палец на плашке — сама не уходит
+      let y0 = null, dy = 0;
+      s.addEventListener('touchstart', e => {
+        if (!phone() || s.classList.contains('open')) return;
+        clearTimeout(hideT); y0 = e.touches[0].clientY; dy = 0; s.classList.add('swiping');
+      }, { passive: true });
+      s.addEventListener('touchmove', e => {
+        if (y0 === null) return;
+        dy = Math.min(0, e.touches[0].clientY - y0);
+        s.style.transform = dy ? `translateY(${dy}px)` : '';
+      }, { passive: true });
+      s.addEventListener('touchend', () => {
+        if (y0 === null) return;
+        y0 = null; s.classList.remove('swiping');
+        if (dy < -40) away(); else { s.style.transform = ''; arm(); }
+      });
+      document.body.appendChild(s);
     }
     return s;
   }
@@ -268,6 +320,7 @@
     const s = stack();
     s.querySelector('.toasts-head').after(el);   // новое — сверху, сразу видно
     sync();
+    if (!el.hidden) arm();   // телефон: новое — 6 с заново
   }
   window.crmToast = function (t) {
     if (!t || !t.id || closedIds().includes(t.id)) return;   // закрытое не всплывает снова
@@ -277,6 +330,8 @@
   };
   load().forEach(render);
   sync();
+  arm();
+  addEventListener('resize', () => { sync(); arm(); });
 })();
 
 // ===== Панель дат: горячие клавиши (10.11.2026) =====
