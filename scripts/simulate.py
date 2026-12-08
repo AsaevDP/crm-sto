@@ -30,7 +30,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SIM = ROOT / "data" / "sim"
-DAYS = int(os.getenv("SIM_DAYS", "27"))   # 26.11.2026 (брат): четыре недели истории (пн–пт) — большая история зарплаты (для пробы: SIM_DAYS=3)
+DAYS = int(os.getenv("SIM_DAYS", "13"))   # 08.12.2026 (брат): машин меньше, но каждая кнопка — две недели истории.   # 26.11.2026 (брат): четыре недели истории (пн–пт) — большая история зарплаты (для пробы: SIM_DAYS=3)
 SEED = 1211
 
 sys.path.insert(0, str(ROOT))
@@ -463,6 +463,14 @@ JOBS = {
     "detailer": [(3, "Полировка кузова", None, 4500, [], []), (3, "Химчистка салона", None, 3500, [], []),
                  (4, "Полировка фар", None, 800, [], [])],
 }
+# 08.12.2026 (брат): темы нарядов по дням — (вид, сценарий): B — с диагностикой, A — без; «nopart» — электрик без деталей
+# («Компьютерная диагностика»): менеджер жмёт «Запчасти не нужны» после приёмки без диагностики
+THEMES = [
+    [("mechanic", "B"), ("electrician", "A"), ("mechanic", "A")],
+    [("mechanic", "A"), ("motorist", "B"), ("nopart", "A")],
+    [("mechanic", "B"), ("electrician", "B"), ("washer", "A")],
+    [("mechanic", "A"), ("detailer", "A"), ("nopart", "A")],
+]
 MASTERS_OF = {"mechanic": MECHS, "electrician": ELECS, "motorist": ["motor"], "washer": ["moyka", "vova"], "detailer": ["detail"]}
 COMPLAINTS = {"mechanic": ["Стучит спереди на кочках", "Скрипят тормоза", "Пора на ТО", "Тянет вправо", "Вибрация руля на скорости"],
               "electrician": ["Не заводится по утрам", "Горит лампа ABS", "Садится аккумулятор", "Не работает фара"],
@@ -730,10 +738,13 @@ def pick_job(kind):
 def new_order(day, mgr, hhmm, from_appt=None, kind=None, scen=None):
     c = from_appt["client"] if from_appt else free_client(repeat=True)
     forced = kind is not None
+    nopart = kind == "nopart"   # 08.12.2026: тема «без деталей» — одна работа электрика, деталей не нужно
+    if nopart:
+        kind = "electrician"
     kind = kind or rnd.choices(["mechanic", "electrician", "motorist", "washer", "detailer"], weights=(62, 16, 8, 8, 6))[0]
-    jobs = [pick_job(kind)]
+    jobs = [job_by_name("Компьютерная диагностика")[1]] if nopart else [pick_job(kind)]
     # 20.11.2026: наряды насыщеннее — у слесаря 2–3 разные работы, у электрика и моториста — ещё одна
-    want = rnd.choice((2, 3, 3)) if kind == "mechanic" else 2 if kind in ("electrician", "motorist") else 1
+    want = 1 if nopart else rnd.choice((2, 3, 3)) if kind == "mechanic" else 2 if kind in ("electrician", "motorist") else 1
     for _ in range(12):
         if len(jobs) >= want:
             break
@@ -741,17 +752,20 @@ def new_order(day, mgr, hhmm, from_appt=None, kind=None, scen=None):
         if j[1] not in {x[1] for x in jobs}:
             jobs.append(j)
     extra = []   # вторые мастера на той же машине
-    if kind in ("mechanic", "motorist") and rnd.random() < 0.35:
+    if nopart:
+        pass
+    elif kind in ("mechanic", "motorist") and rnd.random() < 0.35:
         extra.append(("electrician", pick_job("electrician")))
-    if kind == "mechanic" and rnd.random() < 0.15:
+    if kind == "mechanic" and rnd.random() < 0.15 and not nopart:
         extra.append(("motorist", pick_job("motorist")))
-    if kind in ("mechanic", "electrician", "motorist") and rnd.random() < 0.3:
+    if kind in ("mechanic", "electrician", "motorist") and rnd.random() < 0.3 and not nopart:
         extra.append(("washer", pick_job("washer")))
     if kind == "washer" and rnd.random() < 0.3:
         extra.append(("detailer", pick_job("detailer")))
     lead = rnd.choice(MASTERS_OF[kind])
     scen = scen or ("A" if kind in ("washer", "detailer") or rnd.random() < 0.55 else "B")
     o = Order(c, mgr, kind, jobs, scen, lead, extra)
+    o.nopart = nopart
     # Неудачные сценарии — по кругу, чтобы каждый точно случился несколько раз
     N_ORDERS[0] += 1
     k = N_ORDERS[0]
@@ -872,8 +886,16 @@ def step_price(o, day, hhmm):
                  what=f"Работа второму мастеру ({kind})")
         if o.wo().works_sent_at is None:
             post(o.mgr, f"{o.url}/works-sent", what="Работы записаны → на подбор")
+        elif getattr(o, "nopart", False) and not o.wo().works_no_parts and not o.extra:
+            # 08.12.2026 (брат): приёмка без диагностики, деталей не нужно — работы ушли на подбор сами, запчастист ещё
+            # ничего не добавил → менеджер «Запчасти не нужны — сразу к звонку клиенту»
+            page = get(o.mgr, o.url)
+            R.check(page is not None and "Запчасти не нужны — сразу к звонку клиенту" in page.text,
+                    "без деталей — у менеджера кнопка «Запчасти не нужны»", o.wo().number)
+            post(o.mgr, f"{o.url}/works-sent", {"no_parts": "1"}, what="Запчасти не нужны — сразу к звонку клиенту")
+            R.check(bool(o.wo().works_no_parts), "подбор отменён — запчасти не нужны", o.wo().number)
     R.check(o.wo().works_sent_at is not None, "менеджер записал работы → на подбор", o.wo().number)
-    o.step = "pick"
+    o.step = "approve" if o.wo().works_no_parts else "pick"
 
 
 def step_pick(o, day, hhmm, send=True):
@@ -952,7 +974,8 @@ def step_approve(o, day, hhmm, send=True):
         for p in ps:
             if p.option_group or p.status in ("archived", "returned", "declined"):
                 continue
-            v = "no" if (o.fail_plan is None and len(ps) > 2 and rnd.random() < 0.08) else "yes"
+            v = "no" if (o.fail_plan is None and not getattr(o, "no_refuse", False) and len(ps) > 2
+                         and rnd.random() < 0.08) else "yes"
             post(o.mgr, f"{o.url}/parts/{p.id}/approval", {"value": v},
                  what="Клиент берёт запчасть" if v == "yes" else "Клиент отказался от запчасти", fetch=True)
         # 19.11.2026: одна деталь несколько раз (две работы с одним маслом) — менеджер подтверждает, что клиент берёт все
@@ -2168,7 +2191,8 @@ def dismiss_roman(day):
 
 # ================================================================ главный цикл
 STAFF = ("admin", "irina", "oleg", "pavel", "dmitro", "andrey", "director", "deputy", "buh",
-         "elektro", "motor", "moyka", "detail", "glav")   # 20.11.2026: + главный кладовщик
+         "elektro", "motor", "moyka", "detail", "glav",   # 20.11.2026: + главный кладовщик
+         "glmen")   # 08.12.2026: главный менеджер — проверка «видит и меняет все наряды» (сам наряды не ведёт)
 
 
 def prepare_staff():
@@ -2433,6 +2457,7 @@ def leave_for_today(day):
     #     запчастиста (🔴), вторая — «пусть приедет на склад», приехала (🟠 оставить / вернуть / продать)
     o = fresh_mech("10:20")
     if o:
+        o.no_refuse = True   # 08.12.2026: при звонке клиент берёт всё — отказ будет потом, когда уже заказано
         with at(day, "11:30"):
             for name, art, brand, cost in (("Амортизатор задний", "343457", "Kayaba", "1900"),
                                            ("Опора амортизатора", "MK018", "SACHS", "640"),
@@ -2662,6 +2687,7 @@ def site_history(day):
     if not o:
         return
     o.fail_plan = None
+    o.no_refuse = True   # 08.12.2026: при звонке клиент берёт все четыре (иначе сценарий «На сайт» обрывался)
     step_diag(o, day, "09:15")
     step_price(o, day, "10:10")
     with at(day, "10:40"):
@@ -3255,6 +3281,192 @@ def cover_extras(day):
         ap = _first(M.Appointment, M.Appointment.mechanic_id == uid("elektro"), M.Appointment.seen_key == "")
         if ap:
             post("elektro", f"/schedule/{ap.id}/seen", {"back": "/schedule"}, what="Запись: «Видел»")
+    with at(day, "12:50"):
+        cover_1208()
+
+
+def cover_1208():
+    """08.12.2026 (брат): то, что сделали 06–08.12 — старшие, подчинение, команды, варианты СТО, загрузка при приёмке,
+    главный / старший менеджер."""
+    # Приёмка: «Ваша команда», «· ваш», загрузка в %
+    r = get("irina", "/orders/new", what="Приёмка: команда и загрузка")
+    R.check(r is not None and 'label="Ваша команда"' in r.text and " % · " in r.text, "в приёмке — «Ваша команда» и загрузка в %", "")
+    # «Как устроена СТО»: виды, варианты (окна), окошко человека, перетаскивание команд
+    for u in ("/settings/structure", "/settings/structure?v=teams", "/settings/structure?preset=small2",
+              f"/settings/structure?t=u-{uid('andrey')}", "/settings/structure?t=sec-wash"):
+        get("admin", u, what="Как устроена СТО")
+    get("director", "/settings/structure", what="Как устроена СТО (директор смотрит)")
+    rr = P("director").post("/settings/structure/team", data={"user_id": str(uid("taras")), "team": str(uid("irina"))})
+    R.check(rr.status_code == 403, "команды меняет только админ (директор — нет)", str(rr.status_code))
+    old =one(M.User, M.User.login == "taras").works_with_id
+    post("admin", "/settings/structure/team", {"user_id": str(uid("taras")), "team": ""}, what="Команды: перетащить в «Без команды»", fetch=True)
+    post("admin", "/settings/structure/team", {"user_id": str(uid("taras")), "team": str(old or uid("marina"))},
+         what="Команды: перетащить обратно", fetch=True)
+    post("admin", f"/settings/structure/person/{uid('stepan')}", {"boss": str(uid("andrey")), "team": str(uid("marina"))},
+         what="Подчинение: выбрать начальника вручную")
+    post("admin", f"/settings/structure/person/{uid('stepan')}", {"boss": "", "team": str(uid("marina"))}, what="Подчинение: снова по правилам")
+    # Старший менеджер (Ирина) смотрит наряд Марины — только просмотр; Марина наряд Ирины не видит
+    wm = next((o for o in ACTIVE if o.mgr == "marina" and o.wo() is not None and o.wo().status in ("approve", "waiting", "work")), None)
+    wi = next((o for o in ACTIVE if o.mgr == "irina" and o.wo() is not None and o.wo().status in ("approve", "waiting", "work")), None)
+    if wm:
+        r = get("irina", wm.url, what="Старший менеджер открывает наряд Марины")
+        R.check(r is not None and "вы смотрите как старший менеджер" in r.text, "у старшего менеджера — плашка «менять нельзя»", wm.wo().number)
+        rr = P("irina").post(f"{wm.url}/assign", data={"partsman_id": ""}, follow_redirects=False)
+        R.check(rr.status_code == 403, "старший менеджер не может менять чужой наряд", str(rr.status_code))
+    if wi:
+        rr = P("marina").get(wi.url)
+        R.check(rr.status_code == 403, "менеджер не видит наряд старшего", str(rr.status_code))
+        rr = P("glmen").get(wi.url)
+        R.check(rr.status_code == 200, "главный менеджер видит все наряды", str(rr.status_code))
+    # Надбавка старшего начислена (неделя зарплаты)
+    acc = q(M.PayrollAccrual, M.PayrollAccrual.kind == "addon", M.PayrollAccrual.note.like("Надбавка старшего%"))
+    R.check(len(acc) > 0, "надбавка старшего начисляется в неделю зарплаты", f"строк {len(acc)}")
+    try:
+        cover_admin_1208()
+    except Exception as e:   # ошибка в самом скрипте — в отчёт
+        R.fail("скрипт", "cover_admin_1208", "", f"{type(e).__name__}: {e}"[:300])
+
+
+def cover_admin_1208():
+    """08.12.2026: кнопки, которые появились 25.11–06.12 и которых прогон ещё не знал (расходы, клиенты, архивы, места
+    для копий, страна, доплаты, «Как платим», табель, склад без кладовщика, разделы и варианты СТО)."""
+    import tempfile
+    # ---- Расходы СТО (бухгалтер): добавить → повторить → убрать → вернуть
+    post("buh", "/expenses", {"amount": "850", "category": "rent", "title": "", "direction": "sto", "method": "card",
+                              "spent_on": str(TODAY), "note": "Аренда склада (имитация)"}, what="Расход: добавить")
+    e = _first(M.Expense, order=M.Expense.created_at.desc())
+    if e:
+        post("buh", f"/expenses/{e.id}/repeat", what="Расход: повторить")
+        e2 = _first(M.Expense, order=M.Expense.created_at.desc())
+        post("buh", f"/expenses/{e2.id}/remove", {"reason": "Ошиблись суммой"}, what="Расход: убрать")
+        post("buh", f"/expenses/{e2.id}/restore", what="Расход: вернуть")
+    get("buh", "/expenses", what="Расходы СТО")
+    # ---- Клиенты: второй телефон, сделать основным / убрать, фото машины, объединить две карточки
+    c = next((x for x in q(M.Client, M.Client.merged_into.is_(None)) if x.phone), None)
+    if c:
+        post("admin", f"/clients/{c.id}/phones", {"phone": "+380671230099", "note": "рабочий"}, what="Клиент: + второй номер")
+        ph = _first(M.ClientPhone, M.ClientPhone.client_id == c.id, order=M.ClientPhone.created_at.desc())
+        if ph:
+            post("admin", f"/clients/{c.id}/phones/{ph.id}", {"action": "main"}, what="Клиент: сделать основным")
+            old_ph = next((x for x in q(M.ClientPhone, M.ClientPhone.client_id == c.id) if x.id != ph.id), None)
+            if old_ph:
+                post("admin", f"/clients/{c.id}/phones/{old_ph.id}", {"action": "delete"}, what="Клиент: убрать прежний номер")
+    # ---- Заявка с сайта через ключ (как пришлёт сайт) → кладовщик разбора убирает строку, которой нет
+    post("admin", "/site/orders/api-key", what="Заявки с сайта: ключ для сайта")
+    # ---- Возврат денег клиенту (менеджер) — по выданной машине, небольшая сумма
+    paid = next((o for o in DONE if o.mgr == "irina" and o.wo() is not None and o.wo().status == "closed"
+                 and (TODAY - o.wo().closed_at.astimezone().date()).days <= 2), None)
+    if paid:
+        # оплачено ровно «Итого» — возвращать нечего: CRM должна отказать (переплаты не бывает)
+        post("irina", f"{paid.url}/refund", {"amount": "100", "method": "cash", "reason": "Пересчитали работу — вернули 100 ₴"},
+             what="Возврат денег без переплаты (должен отказать)", expect_no=True)
+    key =(one(M.Setting, M.Setting.key == "site_api").value or {}).get("key") if one(M.Setting, M.Setting.key == "site_api") else ""
+    if key:
+        r = TestClient(app).post("/api/site/orders", headers={"X-Site-Key": key}, json={
+            "last_name": "Сайтов", "first_name": "Пётр", "phone": "+380509990011", "delivery": "np", "city": "Львов",
+            "np_branch": "7", "pay": "cod", "comment": "заявка с сайта (имитация)",
+            "items": [{"code": "Р-9999", "qty": 1, "price": 900, "name": "Деталь, которой нет"},
+                      {"code": "Н-9999", "qty": 1, "price": 500, "name": "Ещё одна, которой нет"}]})
+        R.check(r.status_code == 200 and r.json().get("ok"), "сайт прислал заявку по ключу", f"{r.status_code} {r.text[:120]}")
+        so = _first(M.SiteOrder, order=M.SiteOrder.created_at.desc())
+        ln = _first(M.SiteOrderLine, M.SiteOrderLine.site_order_id == so.id) if so else None
+        if ln:
+            post("dmitro", f"/site/orders/{so.id}/lines/{ln.id}/delete", what="Заявка с сайта: убрать строку (нет в наличии)")
+    # ---- Разбор: описание и фото для сайта, удалить фото
+    it = _first(M.StockItem, M.StockItem.donor_id.is_not(None), M.StockItem.price_state.in_(("", "approved")))
+    if it:
+        post("dmitro", f"/razbor/parts/{it.id}/description", {"description": "Снята с машины на ходу, без сколов."},
+             what="Разбор: описание для сайта")
+        post("dmitro", f"/razbor/parts/{it.id}/photos", files=photo(2), what="Разбор: добавить фото", fetch=True)
+        sp = _first(M.StockPhoto, M.StockPhoto.stock_item_id == it.id, order=M.StockPhoto.created_at.desc())
+        if sp:
+            post("dmitro", f"/razbor/parts/{it.id}/photos/{sp.id}/delete", what="Разбор: удалить фото", fetch=True)
+    # ---- Табель: «Отпросился» → удалить; сотрудник пишет «что делал после работы»
+    post("director", "/timesheet/leave", {"user_id": str(uid("taras")), "day": str(TODAY + timedelta(days=1)),
+                                          "t_from": "08:00", "t_to": "12:00", "comment": "К врачу"}, what="Табель: отпросился заранее")
+    lv = _first(M.AttendanceLeave, M.AttendanceLeave.user_id == uid("taras"), order=M.AttendanceLeave.created_at.desc())
+    if lv:
+        post("director", f"/timesheet/leave/{lv.id}/delete", what="Табель: убрать «Отпросился»")
+    post("andrey", "/timesheet/note", {"day": str(LAST_WD), "text": "Доделывал машину клиента, ждал запчасть"},
+         what="Табель: что делал после работы")
+    # ---- Списания: кладовщик прочитал отказ («✓ Понятно»)
+    ls_ = _first(M.StockLoss, M.StockLoss.status == "declined", M.StockLoss.seen_at.is_(None))
+    if ls_:
+        who = one(M.User, M.User.id == ls_.created_by)
+        post(who.login if who else "dmitro", f"/stock/losses/{ls_.id}/seen", what="Списания: «✓ Понятно» по отказу")
+    wp = _first(M.WoPhoto)
+    if wp:
+        wo = one(M.WorkOrder, M.WorkOrder.id == wp.work_order_id)
+        post("admin", f"/vehicles/{wo.vehicle_id}/photo", {"photo_id": str(wp.id)}, what="Фото машины в карте клиента")
+        get("admin", f"/vehicles/{wo.vehicle_id}/photo", what="Фото машины")
+    with SessionLocal() as db:
+        closed_only = [cl for cl in db.scalars(select(M.Client).where(M.Client.merged_into.is_(None)))
+                       if not db.scalar(select(M.WorkOrder.id).where(M.WorkOrder.client_id == cl.id,
+                                                                     M.WorkOrder.status.notin_(("closed", "cancel"))).limit(1))]
+    if len(closed_only) >= 2:
+        a, b = closed_only[-2], closed_only[-1]
+        post("admin", f"/clients/{a.id}/merge/{b.id}", what="Объединить две карточки клиента")
+    # ---- Зарплата: «Как платим», доплата — исправить ставку, выключить / включить, удалить неначисленную
+    post("admin", f"/settings/payroll/{uid('stepan')}/mode", {"pay_mode": "percent"}, what="Как платим: только процент")
+    post("admin", f"/settings/payroll/{uid('stepan')}/mode", {"pay_mode": ""}, what="Как платим: процент + оклад")
+    post("admin", f"/settings/payroll/{uid('stepan')}/bonuses", {"source": "works_repair", "calc": "profit", "rate": "1",
+                                                                 "scope": "own", "note": "проба"}, what="Доплата: добавить")
+    bn = _first(M.PayBonus, M.PayBonus.user_id == uid("stepan"), order=M.PayBonus.created_at.desc())
+    if bn:
+        post("admin", f"/settings/payroll/bonuses/{bn.id}", {"rate": "1.5"}, what="Доплата: исправить ставку")
+        post("admin", f"/settings/payroll/bonuses/{bn.id}/toggle", what="Доплата: выключить")
+        post("admin", f"/settings/payroll/bonuses/{bn.id}/toggle", what="Доплата: включить")
+        post("admin", f"/settings/payroll/bonuses/{bn.id}/delete", what="Доплата: удалить (не начисляли)")
+    # ---- Табель: настройки (те же значения), «Кружки для сведения» у директора
+    post("director", "/settings/timesheet", {"late_min": "15", "absent_min": "60", "over_info_min": "30", "over_red_min": "60",
+                                             "fine_amount": "500", "fine_from": "3"}, what="Настройки → Табель")
+    post("director", "/settings/my/info-badges", {"show": ""}, what="Мои настройки: кружки «для сведения» выкл.")
+    post("director", "/settings/my/info-badges", {"show": "1"}, what="Мои настройки: кружки «для сведения» вкл.")
+    # ---- Страна и форматы — сохранить как есть
+    from app.services import regional as rg
+    post("admin", "/settings/locale", {"country": rg.CFG.get("country", "UA")}, what="Страна и форматы: сохранить (та же страна)")
+    # ---- Склад без кладовщика, «Как устроена СТО»: раздел выкл / вкл, вариант, кто ведёт склад
+    post("admin", "/settings/solo-keeper", {"on": "1"}, what="Склад ведёт главный менеджер: вкл.")
+    post("admin", "/settings/solo-keeper", {"on": ""}, what="Склад ведёт главный менеджер: выкл.")
+    post("admin", "/settings/structure/section", {"key": "cards"}, what="Раздел «Табель по картам»: выключить")
+    post("admin", "/settings/structure/section", {"key": "cards", "on": "1"}, what="Раздел «Табель по картам»: включить")
+    post("admin", "/settings/structure/keeper", {"doer": ""}, what="Пустое место «Кладовщик»: никто")
+    post("admin", "/settings/structure/preset", {"key": "big"}, what="Вариант «Большая СТО» (уже так)")
+    # ---- Сайт: ключ для заявок
+    post("admin", "/site/orders/api-key", what="Заявки с сайта: новый ключ")
+    # ---- Архивы и копии (папка прогона data/sim): обновить, «Проверить» без восстановления
+    post("admin", "/settings/archive/run", what="Архив клиентов: обновить")
+    post("admin", "/settings/archive/restore", {"folder": ""}, what="Архив клиентов: проверить")
+    post("admin", "/settings/journal-archive/run", what="Архив журнала: обновить")
+    post("admin", "/settings/journal-archive/restore", {"folder": ""}, what="Архив журнала: проверить")
+    post("admin", "/settings/data-archive/stock/run", what="Архив «Склад»: обновить")
+    post("admin", "/settings/data-archive/stock/restore", {"folder": ""}, what="Архив «Склад»: проверить")
+    get("admin", "/settings/data-archive/stock/xlsx", what="Архив «Склад»: Excel")
+    post("admin", "/settings/data/run", what="Данные: обновить всё")
+    post("admin", "/settings/data/restore", {"folder": ""}, what="Данные: проверить всё")
+    post("admin", "/settings/photos/copy", what="Копия фото: обновить")
+    post("admin", "/settings/photos/restore", what="Копия фото: вернуть недостающие")
+    post("admin", "/settings/photos/keep", {"keep_days": "365"}, what="Фотоархив: срок хранения")
+    post("admin", "/settings/photos/cleanup", what="Фотоархив: почистить старые")
+    sp = _first(M.StockPhoto)
+    if sp:
+        post("admin", "/settings/photos/delete", {"kind": "stock", "pid": str(sp.id), "back": "/settings/photos"}, what="Фотоархив: удалить фото склада")
+    # ---- Места для копий: временная папка вне программы — добавить, копия, выключить, сменить, убрать
+    base = Path(tempfile.mkdtemp(prefix="crm-sim-place-"))
+    try:
+        post("admin", "/settings/data/places", {"path": str(base / "a"), "remind": "14", "now": ""}, what="Место для копий: добавить")
+        from app.services import copy_places as cp
+        with SessionLocal() as db:
+            pl = (cp.places(db, one(M.Branch).id) or [None])[-1]
+        pid = pl["id"] if isinstance(pl, dict) and pl.get("id") else None
+        post("admin", "/settings/data/places/run", what="Места для копий: копия во все")
+        if pid:
+            post("admin", f"/settings/data/places/{pid}/run", what="Место для копий: копия сейчас")
+            post("admin", f"/settings/data/places/{pid}/set", {"active": "", "remind": "8"}, what="Место для копий: выключить")
+            post("admin", f"/settings/data/places/{pid}/change", {"path": str(base / "b")}, what="Место для копий: сменить папку")
+            post("admin", f"/settings/data/places/{pid}/remove", what="Место для копий: убрать из списка")
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
 
 
 def screen_tour():
@@ -3419,8 +3631,10 @@ def run():
         # 20.11.2026 (брат): всего 20–30 машин — за прошлые дни по 1–2 (насыщенные наряды), сегодняшние машины
         # заводит leave_for_today (каждая — под свою кнопку)
         if day < TODAY:   # 22.11.2026 (брат): плотнее — 2–3 машины в день
-            for _ in range((5, 4, 6, 5, 4)[n % 5]):   # 29.11.2026 (брат): большая имитация — 4–6 машин в день
-                new_order(day, rnd.choice(MANAGERS), f"{rnd.randint(8, 12):02d}:{rnd.randint(0, 59):02d}")
+            # 08.12.2026 (брат): машин меньше, наряды «по темам» — каждый день слесарный (с диагностикой и без),
+            # электрик / моторист, ремонт с мойкой / детейлингом; через день — работа без деталей («запчасти не нужны»)
+            for kind_, scen_ in THEMES[n % len(THEMES)]:
+                new_order(day, rnd.choice(MANAGERS), f"{rnd.randint(8, 12):02d}:{rnd.randint(0, 59):02d}", kind=kind_, scen=scen_)
         if day < TODAY and n in (2, 4, 7):   # быстрая мойка за прошлые дни (сегодняшние — в wash_today)
             quick_wash(day, f"{rnd.randint(9, 15):02d}:{rnd.randint(0, 59):02d}")
         # Двигаем наряды по шагам
@@ -3633,7 +3847,7 @@ def final_checks():
         # 26.11.2026: нарядов больше вместе с историей; машин — как было (клиенты возвращаются)
         f_ = DAYS / 13
         # 27.11.2026: «Приехали по записи» больше не заводит второй наряд — нарядов меньше, нижняя граница 40/13 в день
-        lo_c, hi_c, lo_o, hi_o = 60, 115, round(45 * f_), round(110 * f_)   # 29.11.2026: большая имитация
+        lo_c, hi_c, lo_o, hi_o = 25, 60, round(30 * f_), round(70 * f_)   # 08.12.2026: машин меньше, каждая кнопка
         R.check(lo_c <= cars <= hi_c and lo_o <= orders <= hi_o, f"машин на СТО {lo_c}–{hi_c}, нарядов {lo_o}–{hi_o}",
                 f"машин {cars}, нарядов {orders}")
         print(f"\nМашин: {cars}, нарядов: {orders}")
