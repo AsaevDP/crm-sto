@@ -130,6 +130,14 @@
   <p class="hint warn" style="margin:8px 0 0">Менеджер заполняет работы — подбор запчастей начнётся после «Работы записаны».</p>
   {% elif phase == "picking" %}
   <p class="hint ok-hint" style="margin:8px 0 0">✓ Работы записаны{% if works_sent_who %} · {{ works_sent_who.short_name }}{% endif %}{% if wo.works_sent_at %} · {{ wo.works_sent_at.astimezone().strftime("%d.%m %H:%M") }}{% endif %} — ждём подбор запчастей.</p>
+  {# 08.12.2026 (брат): работы ушли на подбор сами (приёмка без диагностики), деталей не нужно — пока запчастист ничего
+     не добавил, менеджер может отменить подбор #}
+  {% if can_approve|default(false) and can_skip_picking %}
+  <form method="post" action="/orders/{{ wo.id }}/works-sent" style="margin-top:8px"><input type="hidden" name="no_parts" value="1">
+    <button class="btn btn-gray btn-block" id="btn-works-noparts">Запчасти не нужны — сразу к звонку клиенту</button></form>
+  <p class="hint" style="margin:6px 0 0">Запчастист ещё ничего не добавил. Нажмите, если для этих работ деталей не нужно — подбор
+    отменится, запчастисту придёт «Подбирать не нужно».</p>
+  {% endif %}
   {% elif phase == "call" and can_approve|default(false) %}
   {% set left_ = works|selectattr("id", "in", round_ids)|selectattr("approval", "equalto", "pending")|list|length %}
   {# 25.11.2026 (брат, наряд 39): после работ — запчасти («Да / Нет», выбрать вариант), и только потом «Согласовал» #}

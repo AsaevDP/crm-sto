@@ -1166,6 +1166,18 @@ def send_works(db: Session, wo: WorkOrder, user, no_parts: bool = False, auto: b
     """«Работы записаны → на подбор» (или «— запчасти не нужны»). Запчастисту 🔴 и окошко «Подберите запчасти».
     Ошибка — текст, иначе ''."""
     from ..db import now
+    if no_parts and can_skip_picking(db, wo):
+        # 08.12.2026 (брат): работы ушли на подбор сами (приёмка без диагностики), а деталей не нужно — пока запчастист
+        # ничего не добавил, менеджер отменяет подбор: шаг «Подбор» пропускается, запчастисту — «Подбирать не нужно»
+        wo.works_no_parts = True
+        event(db, wo, "status", "Запчасти не нужны — подбор отменён (запчастист ещё ничего не добавил)")
+        if wo.partsman_id:
+            from . import notify
+            notify.send(db, [wo.partsman_id], "works_no_parts", f"Подбирать не нужно · {wo.number}",
+                        f"{notify.car(db, wo)} · менеджер отметил: запчасти не нужны", f"/orders/{wo.id}", wo,
+                        skip=user.id if user else None)
+        db.flush()
+        return ""
     if wo.status != "approve" or wo.works_sent_at:
         return "Работы уже отправлены на подбор"
     r = approve_round(db, wo)
@@ -1184,6 +1196,12 @@ def send_works(db: Session, wo: WorkOrder, user, no_parts: bool = False, auto: b
                     skip=user.id if user else None)
     db.flush()
     return ""
+
+
+def can_skip_picking(db: Session, wo: WorkOrder) -> bool:
+    """Работы уже на подборе, запчастист ещё не завершил и в этом круге ничего не добавил — можно «запчасти не нужны»."""
+    return (wo.status == "approve" and bool(wo.works_sent_at) and not wo.works_no_parts and not wo.picked_at
+            and not round_parts(db, wo))
 
 
 def fill_works_sent(db: Session):

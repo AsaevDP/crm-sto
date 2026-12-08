@@ -315,9 +315,13 @@ def order(mgr, pm, master, keeper, issuer=None):
             n, a, b, cost = job[2]
             post(pm, f"{url}/parts", {"name": n, "article": a, "brand": b, "qty": "1", "cost": str(cost), "markup_pct": "35",
                                       "wo_work_id": str(w0.id), "action": "order"}, what=f"Заказать: {n}")
-    # сценарий А: работы из приёмки уже ушли на подбор — запчастист жмёт «Подбор завершён» и тогда, когда деталей нет
-    if wo().works_sent_at is not None and wo().picked_at is None:
-        post(pm, f"{url}/picking-done", what="Подбор завершён" + (" (деталей не нужно)" if no_parts else ""))
+    # сценарий А: работы из приёмки уже ушли на подбор. Деталей не нужно — менеджер «Запчасти не нужны» (08.12.2026),
+    # иначе запчастист «Подбор завершён»
+    if no_parts and wo().works_sent_at is not None and not wo().works_no_parts:
+        post(mgr, f"{url}/works-sent", {"no_parts": "1"}, what="Запчасти не нужны — сразу к звонку")
+        R.check(wo().works_no_parts, "менеджер отменил подбор — запчасти не нужны", wo().number)
+    elif wo().works_sent_at is not None and wo().picked_at is None:
+        post(pm, f"{url}/picking-done", what="Подбор завершён")
     # Звонок клиенту
     for w in q(M.WoWork, M.WoWork.work_order_id == wid, M.WoWork.approval == "pending"):
         post(mgr, f"{url}/works/{w.id}/approval", {"value": "yes"}, what="Клиент согласен на работу", fetch=True)
@@ -384,10 +388,7 @@ def close_open(wid, mgr, pm, master):
     for w in q(M.WoWork, M.WoWork.work_order_id == wid):
         post(mgr, f"{url}/works/{w.id}", {"name": w.name, "pricing": "fixed", "rate": "500", "qty": "1", "time_h": "1",
                                           "mechanic_id": str(uid(master))}, what="Цена")
-    if one(M.WorkOrder, M.WorkOrder.id == wid).works_sent_at is None:
-        post(mgr, f"{url}/works-sent", {"no_parts": "1"}, what="Работы — запчасти не нужны")
-    else:
-        post(pm, f"{url}/picking-done", what="Подбор завершён (деталей не нужно)")
+    post(mgr, f"{url}/works-sent", {"no_parts": "1"}, what="Работы — запчасти не нужны")
     for w in q(M.WoWork, M.WoWork.work_order_id == wid, M.WoWork.approval == "pending"):
         post(mgr, f"{url}/works/{w.id}/approval", {"value": "yes"}, fetch=True, what="Да")
     post(mgr, f"{url}/approval-done", {"no_parts": "1"}, what="Согласовал")

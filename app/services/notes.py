@@ -12,7 +12,7 @@ from ..models import IssueRequest, Notification, OrderMessage, WoPart, WorkOrder
 # Плитки-фильтры: ключ → (подпись, виды уведомлений)
 GROUPS = {
     "parts": ("Запчасти", {"parts_in", "parts_ready", "picked", "to_order", "new_problem", "diag_to_mgr", "order_cancel", "refused", "refused_done",
-                           "refused_info", "urgent_in", "urgent_ask", "works_todo", "works_sent"}),
+                           "refused_info", "urgent_in", "urgent_ask", "works_todo", "works_sent", "works_no_parts"}),
     "stock": ("Склад и выдача", {"prepare", "held_info", "issue_ready", "issued", "part_go", "part_ask", "part_ask_info", "part_ok", "part_no",
                                  "tool_ready", "tool_issued", "chem_ask", "chem_ready", "chem_ok", "chem_no", "site_post"}),
     "msg": ("Переписка", {"msg"}),
@@ -87,7 +87,8 @@ def is_done(db: Session, n: Notification, user) -> bool:
     if k == "works_todo":   # 23.11.2026: менеджеру — вписать работы и «Работы записаны»
         return wo is not None and (wo.status != "approve" or wo.works_sent_at is not None)
     if k == "works_sent":   # запчастисту — подобрать (пока не нажал «Подбор завершён»)
-        return wo is not None and (wo.status != "approve" or wo.picked_at is not None)
+        # 08.12.2026: менеджер отметил «запчасти не нужны» — подбирать больше нечего
+        return wo is not None and (wo.status != "approve" or wo.picked_at is not None or bool(wo.works_no_parts))
     if k in ("prepare", "held_info"):   # кладовщику: подготовить к выдаче / отложено под наряд
         from . import keeper_watch as kw
         zones = kw.zones_for(db, user)

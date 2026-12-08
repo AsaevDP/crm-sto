@@ -624,6 +624,7 @@ def order_view(order_id: str, ctx: Ctx = Depends(get_ctx)):
         can_fill_intake=bool(wo.intake_pending) and _can_fill(ctx, wo),
         extra=extra, diag_state=hsvc.diag_state(db, wo) if wo.status == "diag" or extra else [],
         readonly=hsvc.read_only(ctx, wo), senior_view=svc.senior_view(ctx, wo),
+        can_skip_picking=svc.can_skip_picking(db, wo),   # 08.12.2026: «запчасти не нужны» после авто-отправки на подбор
         can_money=ctx.can("money.accept") and (wo.status not in ("closed", "cancel")
                                                or (wo.status == "closed" and money_svc.totals(db, wo).due > 0)),
         can_edit_works=ctx.can("orders.approve") and wo.status in ("created", "diag", "approve", "picking", "waiting", "instock", "work", "ready"),
