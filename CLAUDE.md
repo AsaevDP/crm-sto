@@ -1390,6 +1390,18 @@
   запускать программы вне папки проекта). Тесты на PostgreSQL: `$env:CRM_TEST_PG="postgresql+psycopg://postgres@127.0.0.1:5433/crm_test"`
   (база очищается), свои — `tests/test_pro_pg.py`. Preview `crmsto-pro` (8890, база `crm_dev` — перенесённая копия
   рабочей). Драйвер — `requirements-pro.txt`. Инструкция — `docs/owner/04-versiya-pro.md`.
+  **Шаг 3 (10.12) — установщик «Для Windows 10-11 Pro»** (`build.py pro`, `.iss` с `/DPro`): отдельная программа рядом
+  с Lite — `C:\Program Files\CRM-STO-Pro`, данные `C:\ProgramData\CRM-STO-Pro`, службы «CRM STO Pro» (WinSW, `<depend>`
+  на базу) и «CRM-STO-PG» (`pg_ctl register`, **от NetworkService**), группа «Пуск» «CRM СТО Pro» (`config.APP_TITLE`,
+  `SERVICE_ID`; без адреса PostgreSQL CRM Pro не стартует). Внутри PostgreSQL 18.7 (bin/lib/share). `app/pro_setup.py`:
+  `init` (initdb ru-RU, `crm-sto.conf` — только localhost, порт 5440+, роль и база `crm`, `pg-secret.json` + `.env` только
+  SYSTEM/админам) и `move-lite` (Lite — `start= demand`, перенос суперпользователем + таблицы отдать `crm`, файлы и `tls`
+  копией, Pro на порту Lite, отчёт «Переезд из Lite — …txt», `moved-from-lite.txt`; не вышло — база Pro чистая, Lite
+  снова запущена). Окно «Перенести данные из CRM Lite» — пока нет `moved-from-lite.txt` (и поверх неудачной установки).
+  Ярлык «Вернуть копию базы» (`service/restore.bat`). Выучено: **права на папку — только на саму папку + `/reset`
+  внутри** (icacls `/T` с `(OI)(CI)` оставлял файлы без прав — база не стартовала); строка `.iss`, начинающаяся с `#`, —
+  команда сборщика. Проверено на ПК брата: перенос проверочной Lite 1.2.0 (8812) — совпало, вход прежним логином,
+  «Вернуть копию базы» — работает. Не проверено: обновление Pro поверх рабочей Pro.
 - Принтера наклеек и сканера пока нет: размер и режим — «Настройки → Наклейки и принтер», принтер — в окне печати.
 - **Шаг 8** (сервер Ubuntu/Docker, HTTPS, Alembic, PWA-иконка, бэкапы, ИБП) **не начинать без явного «го»** —
   сначала проверка готового и общий список правок.
