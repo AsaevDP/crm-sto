@@ -98,7 +98,10 @@ CREATE_FIELDS = ("full_name", "name", "login", "permission", "key", "uid", "numb
 SKIP_SHOW = {"id", "branch_id", "created_by", "updated_at", "created_at"}
 
 ACTIONS = {"create": "создал", "update": "изменил", "delete": "удалил", "login": "вошёл", "logout": "вышел",
-           "view_as": "смотрел глазами", "view_as_stop": "вернулся к себе", "restore": "восстановил"}
+           "view_as": "смотрел глазами", "view_as_stop": "вернулся к себе", "restore": "восстановил",
+           # 09.12.2026: установка и сброс пароля админа
+           "setup": "первый запуск", "admin_from_installer": "админ задан при установке",
+           "password_reset_local": "пароль сброшен на компьютере CRM"}
 ACTION_FILTERS = {"create": "Создание", "update": "Изменение", "delete": "Удаление", "login": "Входы и выходы"}
 PERIODS = {"today": "Сегодня", "week": "7 дней", "month": "30 дней", "all": "Всё"}
 PERIOD_KINDS = ("day", "week", "month", "quarter", "year", "custom", "all")

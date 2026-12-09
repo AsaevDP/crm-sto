@@ -24,9 +24,11 @@ def _branding(db: Session) -> dict:
 def _login_page(request: Request, db: Session, error: str = "", tab: str = "", status: int = 200):
     branding = _branding(db)
     staff = db.scalars(select(User).where(User.active.is_(True), User.pin_hash != "").order_by(User.full_name)).all()
+    flash = request.session.pop("flash", None)   # 09.12.2026: «Готово. Войдите логином и паролем…» после «Первого запуска»
     return templates.TemplateResponse(request, "login.html", {
         "branding": branding, "accent": accent_style(branding.get("accent", "blue")),
-        "staff": staff, "error": error, "tab": tab,
+        "staff": staff, "error": error, "tab": "password" if flash and not tab else tab,
+        "notice": (flash or {}).get("text", ""),
     }, status_code=status)
 
 

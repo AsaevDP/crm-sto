@@ -16,13 +16,9 @@
         </span>
         {% if branding.logo %}<span style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" name="remove_logo" value="1"> убрать логотип</span>{% endif %}
       </label>
-      <label>Иконка приложения на iPhone (квадрат 512×512)
-        <span style="display:flex;gap:10px;align-items:center">
-          {% if branding.icon %}<img class="logo-img" src="{{ branding.icon }}" alt="">{% endif %}
-          <input class="field" type="file" name="icon" accept="image/png,image/jpeg,image/webp">
-        </span>
-      </label>
     </div>
+    <p class="hint">Логотип — в шапке CRM, на экране входа и на документах. Значок на телефоне и ярлык на компьютере —
+      отдельно, ниже: «Значок приложения».</p>
   </div>
 
   <div class="card form">
@@ -40,4 +36,79 @@
 
   <button class="btn">Сохранить</button>
 </form>
+
+{# 09.12.2026 (брат): свой значок — экран телефона и ярлык на рабочем столе / в «Пуске» (отдельно от логотипа).
+   Картинку обрезает до квадрата браузер, превью — как будет; сервер получает готовые PNG (services/app_icon.py). #}
+<div class="card form" id="app-icon" style="margin-top:16px">
+  <div class="headline">Значок приложения — телефон и ярлык на компьютере</div>
+  <p class="hint">Любая картинка (PNG, JPG): CRM обрежет её до квадрата по центру. Значок появится на экране iPhone и
+    Android (добавьте значок на телефоне заново) и у ярлыков «CRM СТО» на рабочем столе и в «Пуске» этого компьютера.</p>
+  <div style="display:flex;gap:24px;align-items:flex-end;flex-wrap:wrap">
+    <figure style="margin:0;text-align:center"><canvas id="ai-phone" width="120" height="120"
+      style="width:60px;height:60px;border-radius:14px;box-shadow:var(--shadow-2)"></canvas>
+      <figcaption class="footnote">Телефон</figcaption></figure>
+    <figure style="margin:0;text-align:center"><canvas id="ai-pc" width="96" height="96"
+      style="width:48px;height:48px"></canvas>
+      <figcaption class="footnote">Рабочий стол</figcaption></figure>
+    <figure style="margin:0;text-align:center"><canvas id="ai-tab" width="32" height="32"
+      style="width:16px;height:16px"></canvas>
+      <figcaption class="footnote">Вкладка</figcaption></figure>
+  </div>
+  <input class="field" type="file" id="ai-file" accept="image/png,image/jpeg,image/webp">
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button type="button" class="btn" id="ai-save" disabled>Сохранить значок</button>
+    {% if branding.app_icon %}
+    <form method="post" action="/settings/app-icon/reset" style="margin:0"><button class="btn btn-gray">Вернуть стандартный «СТО»</button></form>
+    {% endif %}
+  </div>
+  <p class="footnote" id="ai-msg"></p>
+</div>
+<script>
+(function () {
+  const cur = new Image();
+  cur.src = '/app-icon/512.png?v={{ branding.app_icon or "std" }}';
+  let img = null;
+  function draw(src) {
+    [['ai-phone', 120], ['ai-pc', 96], ['ai-tab', 32]].forEach(([id, s]) => {
+      const c = document.getElementById(id).getContext('2d');
+      c.clearRect(0, 0, s, s);
+      if (src === cur) { c.drawImage(src, 0, 0, s, s); return; }
+      c.fillStyle = '#fff'; c.fillRect(0, 0, s, s);
+      const m = Math.min(src.width, src.height);
+      c.drawImage(src, (src.width - m) / 2, (src.height - m) / 2, m, m, 0, 0, s, s);
+    });
+  }
+  cur.onload = () => draw(cur);
+  function png(size) {
+    const c = document.createElement('canvas'); c.width = c.height = size;
+    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
+    x.fillStyle = '#fff'; x.fillRect(0, 0, size, size);   // iPhone закрашивает прозрачное чёрным — делаем белым
+    const m = Math.min(img.width, img.height);
+    x.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, size, size);
+    return new Promise(r => c.toBlob(r, 'image/png'));
+  }
+  document.getElementById('ai-file').addEventListener('change', e => {
+    const f = e.target.files[0]; if (!f) return;
+    const i = new Image();
+    i.onload = () => { img = i; draw(i); document.getElementById('ai-save').disabled = false;
+      document.getElementById('ai-msg').textContent = i.width < 256 || i.height < 256
+        ? 'Картинка маленькая (' + i.width + '×' + i.height + ') — на телефоне может быть нечёткой. Лучше от 512×512.' : ''; };
+    i.src = URL.createObjectURL(f);
+  });
+  document.getElementById('ai-save').addEventListener('click', async () => {
+    const b = document.getElementById('ai-save'); b.disabled = true; b.textContent = 'Сохраняю…';
+    const fd = new FormData();
+    for (const s of [512, 192, 180, 48, 32, 16]) fd.append('i' + s, await png(s), s + '.png');
+    try {
+      const r = await fetch('/settings/app-icon', { method: 'POST', body: fd, headers: { 'x-requested-with': 'fetch' } });
+      const j = await r.json();
+      if (!j.ok) throw new Error(j.error || 'Не получилось');
+      document.getElementById('ai-msg').textContent = 'Сохранено.' + (j.shortcuts ? ' Ярлыки на этом компьютере обновлены.' : '') +
+        ' На телефоне удалите значок CRM и добавьте заново — появится новый.';
+      setTimeout(() => location.reload(), 1800);
+    } catch (err) { document.getElementById('ai-msg').textContent = err.message; b.disabled = false; }
+    b.textContent = 'Сохранить значок';
+  });
+})();
+</script>
 {% endblock %}

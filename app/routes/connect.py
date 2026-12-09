@@ -78,16 +78,36 @@ def _static(name: str):
     return ROOT / "app" / "static" / "icons" / name
 
 
+def _icon_tag(db: Session) -> str:
+    """Свой значок из «Настройки → Оформление» (метка) или пусто — стандартный «СТО»."""
+    branch = db.scalar(select(Branch))
+    return (st.get(db, branch.id, "branding").get("app_icon") or "") if branch else ""
+
+
+def _icon(db: Session, own: str, default: str, media: str):
+    from ..services import app_icon
+    p = app_icon.path_for(_icon_tag(db), own) or _static(default)
+    return FileResponse(p, media_type=media, headers={"Cache-Control": "no-cache"})
+
+
 @router.get("/apple-touch-icon.png")
 @router.get("/apple-touch-icon-precomposed.png")
-def apple_icon():
+def apple_icon(db: Session = Depends(get_db)):
     """iPhone сам просит значок по этим адресам («На экран „Домой“»): квадрат, углы скругляет iPhone."""
-    return FileResponse(_static("sto-180.png"), media_type="image/png", headers={"Cache-Control": "max-age=86400"})
+    return _icon(db, "sto-180.png", "sto-180.png", "image/png")
 
 
 @router.get("/favicon.ico")
-def favicon():
-    return FileResponse(_static("favicon.ico"), media_type="image/x-icon", headers={"Cache-Control": "max-age=86400"})
+def favicon(db: Session = Depends(get_db)):
+    return _icon(db, "crm.ico", "favicon.ico", "image/x-icon")
+
+
+@router.get("/app-icon/{size}.png")
+def app_icon_png(size: int, db: Session = Depends(get_db)):
+    """Значок приложения 192 / 512 (Android, «паспорт приложения»)."""
+    if size not in (192, 512):
+        size = 512
+    return _icon(db, f"sto-{size}.png", f"sto-{size}.png", "image/png")
 
 
 @router.get("/manifest.webmanifest")
@@ -99,9 +119,10 @@ def manifest(db: Session = Depends(get_db)):
     return JSONResponse({
         "name": f"CRM · {name}", "short_name": name[:12], "start_url": "/", "scope": "/", "display": "standalone",
         "background_color": "#ffffff", "theme_color": "#007aff", "lang": "ru",
-        "icons": [{"src": "/static/icons/sto-192.png", "sizes": "192x192", "type": "image/png"},
-                  {"src": "/static/icons/sto-512.png", "sizes": "512x512", "type": "image/png"},
-                  {"src": "/static/icons/sto-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
+        "icons": [{"src": f"/app-icon/192.png?v={_icon_tag(db) or 'std'}", "sizes": "192x192", "type": "image/png"},
+                  {"src": f"/app-icon/512.png?v={_icon_tag(db) or 'std'}", "sizes": "512x512", "type": "image/png"},
+                  {"src": f"/app-icon/512.png?v={_icon_tag(db) or 'std'}", "sizes": "512x512", "type": "image/png",
+                   "purpose": "maskable"}],
     }, media_type="application/manifest+json")
 
 

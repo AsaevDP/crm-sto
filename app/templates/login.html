@@ -59,6 +59,7 @@
   </div>
   {% endif %}
 
+  {% if notice %}<p class="footnote" style="text-align:center;margin:0;color:var(--green)">{{ notice }}</p>{% endif %}
   <p class="error" id="err">{{ error }}</p>
 
   {# Логин и пароль #}

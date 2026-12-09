@@ -1,10 +1,10 @@
-{# 09.12.2026 (брат): CRM как приложение на телефоне — значок «СТО» на экране, на весь экран, «Установить приложение»
-   на Android (у версии с шифрованием). Своя иконка из «Настройки → Оформление» — главнее. #}
+{# 09.12.2026 (брат): CRM как приложение на телефоне — значок на экране, на весь экран, «Установить приложение»
+   на Android (у версии с шифрованием). Значок — свой из «Настройки → Оформление → Значок приложения» или «СТО». #}
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="{{ (branding.name or 'CRM СТО')[:20] }}">
 <meta name="theme-color" content="#007aff">
 <link rel="manifest" href="/manifest.webmanifest">
-{% if branding.icon %}<link rel="apple-touch-icon" href="{{ branding.icon }}"><link rel="icon" href="{{ branding.icon }}">
-{% else %}<link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="icon" href="/favicon.ico" sizes="any">{% endif %}
+{% set iv = branding.app_icon or 'std' %}
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v={{ iv }}"><link rel="icon" href="/favicon.ico?v={{ iv }}" sizes="any">
 <script>if ('serviceWorker' in navigator && window.isSecureContext) { navigator.serviceWorker.register('/sw.js').catch(function () {}); }</script>

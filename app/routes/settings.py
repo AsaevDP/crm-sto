@@ -116,6 +116,39 @@ async def _save_image(upload: UploadFile, prefix: str) -> str | None:
     return f"/media/branding/{name}"
 
 
+@router.post("/app-icon")
+async def app_icon_save(ctx: Ctx = Depends(get_ctx)):
+    """09.12.2026 (брат): свой значок приложения — телефон и ярлыки на компьютере (отдельно от логотипа СТО).
+    Браузер присылает готовые квадратные PNG всех размеров (обрезал сам, превью показал)."""
+    ctx.need("settings.access")
+    from ..services import app_icon
+    form = await ctx.request.form()
+    files = {}
+    for s in app_icon.SIZES:
+        f = form.get(f"i{s}")
+        if f is not None and hasattr(f, "read"):
+            files[s] = await f.read()
+    try:
+        tag = app_icon.save(files)
+    except ValueError as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
+    st.put(ctx.db, ctx.branch.id, "branding", {"app_icon": tag})
+    ctx.db.commit()
+    n = app_icon.apply_shortcuts(tag)
+    return JSONResponse({"ok": True, "shortcuts": n})
+
+
+@router.post("/app-icon/reset")
+def app_icon_reset(ctx: Ctx = Depends(get_ctx)):
+    ctx.need("settings.access")
+    from ..services import app_icon
+    st.put(ctx.db, ctx.branch.id, "branding", {"app_icon": ""})
+    ctx.db.commit()
+    app_icon.apply_shortcuts("")
+    flash(ctx.request, "Значок приложения — снова стандартный «СТО»")
+    return _back("/settings/branding#app-icon")
+
+
 @router.post("/branding")
 async def branding_save(ctx: Ctx = Depends(get_ctx), name: str = Form(""), accent: str = Form("blue"),
                         idle_minutes: int = Form(60), logo: UploadFile = File(None), icon: UploadFile = File(None),

@@ -49,6 +49,52 @@ with TestClient(app) as c:
 '''
 
 
+SCRIPT_INSTALLER = r'''
+import json, os, tempfile
+d = tempfile.mkdtemp()
+os.environ["DATABASE_URL"] = "sqlite:///" + d.replace("\\", "/") + "/prod.db"
+os.environ["CRM_DATA_DIR"] = d
+# установщик положил админа (UTF-8 с BOM — так пишет Inno Setup)
+open(os.path.join(d, "admin-setup.json"), "w", encoding="utf-8-sig").write(json.dumps(
+    {"name": "Иван Владелец", "login": "Ivan", "password": "Krepkiy-2026"}, ensure_ascii=False))
+from fastapi.testclient import TestClient
+from app.main import app
+with TestClient(app) as c:
+    print("FILE", os.path.exists(os.path.join(d, "admin-setup.json")))
+    page = c.get("/setup").text
+    print("STO_ONLY", "задан при установке" in page and 'name="password"' not in page)
+    r = c.post("/setup", data={"name": "СТО Из Установщика", "city": "", "country": "UA"}, follow_redirects=False)
+    print("DONE", r.headers.get("location"))
+    print("LOGINPAGE", "Войдите логином" in c.get("/login").text)
+    r = c.post("/login", data={"login": "ivan", "password": "Krepkiy-2026"}, follow_redirects=False)
+    print("LOGIN", r.headers.get("location"))
+    print("SETUP_AFTER", c.get("/setup", follow_redirects=False).headers.get("location"))
+    from app.db import SessionLocal
+    from app.models import AuditLog
+    from sqlalchemy import select
+    with SessionLocal() as db:
+        print("AUDIT", bool(db.scalar(select(AuditLog.id).where(AuditLog.action == "admin_from_installer"))))
+'''
+
+
+def test_prod_admin_from_installer():
+    """09.12.2026: админ задан в установщике — «Первый запуск» спрашивает только СТО и страну, потом вход."""
+    root = Path(__file__).resolve().parent.parent
+    env = {**os.environ, "CRM_PROD": "1", "PYTHONIOENCODING": "utf-8"}
+    env.pop("DEMO", None)
+    r = subprocess.run([sys.executable, "-c", SCRIPT_INSTALLER], cwd=root, env=env, capture_output=True, text=True,
+                       encoding="utf-8", timeout=300)
+    assert r.returncode == 0, r.stderr[-3000:]
+    out = dict(line.split(" ", 1) for line in r.stdout.splitlines() if " " in line)
+    assert out["FILE"] == "False", out           # файл с паролем удалён сразу
+    assert out["STO_ONLY"] == "True", out        # админа больше не спрашивают
+    assert out["DONE"] == "/login", out
+    assert out["LOGINPAGE"] == "True", out
+    assert out["LOGIN"] == "/", out              # логин из установщика (регистр не важен)
+    assert out["SETUP_AFTER"] == "/", out
+    assert out["AUDIT"] == "True", out
+
+
 def test_prod_first_run():
     root = Path(__file__).resolve().parent.parent
     env = {**os.environ, "CRM_PROD": "1", "PYTHONIOENCODING": "utf-8"}

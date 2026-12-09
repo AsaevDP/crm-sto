@@ -25,8 +25,13 @@
 <div class="setup">
   <span class="logo">СТО</span>
   <h1 class="title-2">Первый запуск</h1>
+  {% if mode == "sto" %}
+  <p class="lead">CRM установлена, админ «{{ admin_name }}» задан при установке. Осталось: название СТО и страна.
+    Сотрудников добавите потом в «Настройках».</p>
+  {% else %}
   <p class="lead">CRM установлена. Осталось три вещи: название СТО, страна и пароль админа.
     Сотрудников добавите потом в «Настройках».</p>
+  {% endif %}
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
   <form class="card form" method="post" action="/setup" autocomplete="off">
     <div class="group-title">СТО</div>
@@ -44,6 +49,7 @@
         </optgroup>
       </select></label>
 
+    {% if mode != "sto" %}
     <div class="group-title">Админ (владелец)</div>
     <label>Имя и фамилия
       <input class="field" name="full_name" value="{{ form.full_name }}" required maxlength="80"></label>
@@ -54,7 +60,8 @@
       <input class="field" name="password" type="password" required minlength="{{ min_pw }}" autocomplete="new-password"></label>
     <label>Пароль ещё раз
       <input class="field" name="password2" type="password" required minlength="{{ min_pw }}" autocomplete="new-password"></label>
-    <button class="btn btn-block">Готово — войти в CRM</button>
+    {% endif %}
+    <button class="btn btn-block">{{ "Готово — ко входу в CRM" if mode == "sto" else "Готово — войти в CRM" }}</button>
   </form>
 </div>
 </body>

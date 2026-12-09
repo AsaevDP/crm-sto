@@ -78,6 +78,7 @@ Name: "{group}\Папка с данными и копиями"; Filename: "{comm
 Name: "{group}\Сертификат для телефонов и компьютеров"; Filename: "{commonappdata}\CRM-STO\tls"
 #endif
 Name: "{group}\Откатить обновление"; Filename: "{app}\service\rollback.bat"
+Name: "{group}\Сбросить пароль админа"; Filename: "{app}\service\reset-admin.bat"
 Name: "{group}\Удалить программу (данные останутся)"; Filename: "{uninstallexe}"
 
 [Run]
@@ -104,6 +105,41 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=
 // «порт занят, введите другой», установка не идёт дальше, пока не введут свободный.
 var
   PortPage: TInputQueryWizardPage;
+  DataPage: TInputOptionWizardPage;    // 09.12.2026: нашлись данные прошлой установки — продолжить или начать чисто
+  AdminPage: TInputQueryWizardPage;    // 09.12.2026: админ (владелец) — только при новой установке
+  IsUpgrade, HasOldData: Boolean;
+
+function DataDir: String;
+begin
+  Result := ExpandConstant('{commonappdata}\CRM-STO');
+end;
+
+function CleanStart: Boolean;
+begin
+  Result := HasOldData and (DataPage.SelectedValueIndex = 1);
+end;
+
+function NeedAdmin: Boolean;
+begin
+  Result := (not IsUpgrade) and ((not HasOldData) or CleanStart);
+end;
+
+function JsonEsc(S: String): String;
+begin
+  Result := S;
+  StringChangeEx(Result, '\', '\\', True);
+  StringChangeEx(Result, '"', '\"', True);
+end;
+
+function LoginOk(L: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := (Length(L) >= 3) and (Length(L) <= 30);
+  for I := 1 to Length(L) do
+    if Pos(L[I], 'abcdefghijklmnopqrstuvwxyz0123456789._-') = 0 then
+      Result := False;
+end;
 
 function GetPort(Param: String): String;
 begin
@@ -215,8 +251,36 @@ begin
   PortPage.Add('Порт:', False);
   // обновление — тот порт, на котором CRM уже работает; новая установка — 8810
   PortPage.Values[0] := InstalledPort;
+  IsUpgrade := PortPage.Values[0] <> '';
   if PortPage.Values[0] = '' then
     PortPage.Values[0] := GetPreviousData('Port', '8810');
+  HasOldData := (not IsUpgrade) and FileExists(DataDir + '\crm.db');
+
+  DataPage := CreateInputOptionPage(PortPage.ID, 'Найдены данные прошлой установки',
+    'На этом компьютере уже была CRM СТО — её база, сотрудники и фото остались в C:\ProgramData\CRM-STO',
+    'Что сделать с ними?', True, False);
+  DataPage.Add('Продолжить с этими данными (сотрудники, наряды, логин и пароль админа — прежние)');
+  DataPage.Add('Начать с чистой базы (прежние данные не удаляются — переложу в папку «CRM-STO-старые-<дата>»)');
+  DataPage.SelectedValueIndex := 0;
+
+  AdminPage := CreateInputQueryPage(DataPage.ID, 'Админ (владелец)',
+    'Главный вход в CRM — у него все права',
+    'Логин и пароль понадобятся при каждом входе. Запишите их и храните в надёжном месте: пароль потом нельзя ' +
+    'подсмотреть, только задать новый (Пуск → CRM СТО → «Сбросить пароль админа»). Название СТО и страну спросит ' +
+    'сама CRM при первом открытии.');
+  AdminPage.Add('Имя и фамилия:', False);
+  AdminPage.Add('Логин (латиница и цифры, например ivan):', False);
+  AdminPage.Add('Пароль (не короче 8 знаков):', True);
+  AdminPage.Add('Пароль ещё раз:', True);
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := False;
+  if PageID = DataPage.ID then
+    Result := not HasOldData;
+  if PageID = AdminPage.ID then
+    Result := not NeedAdmin;
 end;
 
 procedure RegisterPreviousData(PreviousDataKey: Integer);
@@ -251,6 +315,50 @@ begin
       Result := False;
     end;
   end;
+  if CurPageID = AdminPage.ID then
+  begin
+    AdminPage.Values[0] := Trim(AdminPage.Values[0]);
+    AdminPage.Values[1] := Lowercase(Trim(AdminPage.Values[1]));
+    if AdminPage.Values[0] = '' then
+      P := 'Впишите имя и фамилию админа.'
+    else if not LoginOk(AdminPage.Values[1]) then
+      P := 'Логин — латиница, цифры, точка, дефис; от 3 до 30 знаков (например ivan).'
+    else if Length(AdminPage.Values[2]) < 8 then
+      P := 'Пароль — не короче 8 знаков.'
+    else if AdminPage.Values[2] <> AdminPage.Values[3] then
+      P := 'Пароли не совпадают — впишите ещё раз.'
+    else if (Lowercase(AdminPage.Values[2]) = 'admin123') or (AdminPage.Values[2] = '12345678') or
+            (Lowercase(AdminPage.Values[2]) = 'password') or (Lowercase(AdminPage.Values[2]) = AdminPage.Values[1]) then
+      P := 'Слишком простой пароль — придумайте другой.'
+    else
+      P := '';
+    if P <> '' then
+    begin
+      MsgBox(P, mbError, MB_OK);
+      Result := False;
+    end;
+  end;
+end;
+
+// Админа из окна установщика — в файл для CRM. Файл видят только SYSTEM и администраторы Windows; CRM при запуске
+// превращает пароль в «отпечаток» и сразу удаляет файл.
+procedure WriteAdmin;
+var
+  F: String;
+  Lines: TArrayOfString;
+  Code: Integer;
+begin
+  if not NeedAdmin then
+    Exit;
+  F := DataDir + '\admin-setup.json';
+  SetArrayLength(Lines, 1);
+  Lines[0] := '';
+  SaveStringsToUTF8File(F, Lines, False);
+  Exec(ExpandConstant('{sys}\icacls.exe'), '"' + F + '" /inheritance:r /grant:r *S-1-5-18:F *S-1-5-32-544:F',
+       '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Lines[0] := '{"name": "' + JsonEsc(AdminPage.Values[0]) + '", "login": "' + JsonEsc(AdminPage.Values[1]) +
+              '", "password": "' + JsonEsc(AdminPage.Values[2]) + '"}';
+  SaveStringsToUTF8File(F, Lines, False);
 end;
 
 // Вписать порт и шифрование в настройки службы (вызывается перед её регистрацией)
@@ -273,6 +381,7 @@ begin
     SaveStringToFile(F, AnsiString(U), False);
   end;
   SaveStringToFile(ExpandConstant('{commonappdata}\CRM-STO\port.txt'), AnsiString(GetPort('')), False);
+  WriteAdmin;
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
@@ -314,14 +423,46 @@ end;
 
 // Обновление: перед заменой файлов останавливаем работающую CRM (копию базы «перед обновлением» CRM сделает сама
 // при первом запуске новой версии).
-procedure CurStepChanged(CurStep: TSetupStep);
+// CRM ещё работает? (её Python из папки программы) — PowerShell 2.0 из Windows 7 тоже умеет Get-WmiObject
+function CrmRunning: Boolean;
 var
   Code: Integer;
 begin
-  if (CurStep = ssInstall) and FileExists(ExpandConstant('{app}\service\CRM-STO-service.exe')) then
+  Result := False;
+  if Exec('powershell.exe', '-NoProfile -NonInteractive -Command "if (Get-WmiObject Win32_Process | Where-Object { ' +
+          '$_.ExecutablePath -like ''*\CRM-STO\python\python*.exe'' }) { exit 1 } else { exit 0 }"',
+          '', SW_HIDE, ewWaitUntilTerminated, Code) then
+    Result := (Code = 1);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Code, I: Integer;
+  Old: String;
+begin
+  if CurStep <> ssInstall then
+    Exit;
+  if FileExists(ExpandConstant('{app}\service\CRM-STO-service.exe')) then
   begin
     WizardForm.StatusLabel.Caption := 'Останавливаю работающую CRM…';
     Exec(ExpandConstant('{app}\service\CRM-STO-service.exe'), 'stop', '', SW_HIDE, ewWaitUntilTerminated, Code);
-    Sleep(2000);
+    // 09.12.2026: ждём, пока CRM ПОЛНОСТЬЮ закроется (раньше ждали 2 с — файл libcrypto-3.dll ещё был занят)
+    for I := 1 to 60 do
+    begin
+      if not CrmRunning then
+        Break;
+      WizardForm.StatusLabel.Caption := 'Жду, пока CRM закроется… ' + IntToStr(I) + ' с';
+      Sleep(1000);
+    end;
+  end;
+  // 09.12.2026: «Начать с чистой базы» — прежние данные не удаляем, а перекладываем в отдельную папку
+  if CleanStart then
+  begin
+    Old := DataDir + '-старые-' + GetDateTimeString('yyyy-mm-dd_hh-nn', #0, #0);
+    if RenameFile(DataDir, Old) then
+      ForceDirectories(DataDir)
+    else
+      MsgBox('Не получилось переложить прежние данные в «' + Old + '». Установка продолжится с прежними данными.',
+             mbError, MB_OK);
   end;
 end;

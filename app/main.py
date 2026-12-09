@@ -27,6 +27,8 @@ async def lifespan(_app):
     from .db import ensure_unique_indexes
     ensure_unique_indexes()
     seed()
+    from .routes import setup as setup_route
+    setup_route.apply_installer_admin()   # 09.12.2026: админ из установщика (новая установка) — и файл удаляется
     from .db import SessionLocal
     from .services.stock import backfill_categories
     from .services.stock_cat import backfill_barcodes  # импорт включает и штрихкод у новых позиций
@@ -69,6 +71,16 @@ async def lifespan(_app):
         from .services import regional
         regional.load(db)   # 05.12.2026: «Страна и форматы» — телефон, госномер, валюта
     dbversion.stamp()   # 09.12.2026: структура базы дополнена — записываем версию программы
+    try:   # 09.12.2026: свой значок приложения — у ярлыков (после обновления установщик ставит стандартный)
+        from sqlalchemy import select as _sel
+        from .models import Branch as _B
+        from .services import app_icon, settings as _st
+        with SessionLocal() as db:
+            bid = db.scalar(_sel(_B.id))
+            if bid:
+                app_icon.apply_shortcuts(_st.get(db, bid, "branding").get("app_icon") or "")
+    except Exception:   # noqa: BLE001 — значок не должен мешать запуску
+        pass
     if DEMO:
         from .demo_data import populate
         populate()  # демо: выдуманные клиенты, наряды на всех этапах, склад

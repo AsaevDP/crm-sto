@@ -130,10 +130,11 @@ def build_tree(target: str) -> str:
         sys.exit("CRM-STO-service.xml: только латиница и метки __PORT__, __HTTPS__")
     (svc / "CRM-STO-service.xml").write_text(xml, encoding="ascii")
     # 09.12.2026: .bat — только латиница и концы строк CRLF, иначе cmd.exe читает файл кусками (первая версия сломалась)
-    bat = (HERE / "service" / "rollback.bat").read_text(encoding="utf-8")
-    if not bat.isascii():
-        sys.exit("rollback.bat: только латиница — русский текст в app/rollback.py")
-    (svc / "rollback.bat").write_bytes(bat.replace("\r\n", "\n").replace("\n", "\r\n").encode("ascii"))
+    for name in ("rollback.bat", "reset-admin.bat"):
+        bat = (HERE / "service" / name).read_text(encoding="utf-8")
+        if not bat.isascii():
+            sys.exit(f"{name}: только латиница — русский текст в app/*.py")
+        (svc / name).write_bytes(bat.replace("\r\n", "\n").replace("\n", "\r\n").encode("ascii"))
     sys.path.insert(0, str(HERE))
     import make_icon
     make_icon.make(svc / "crm.ico")   # значок ярлыков «СТО»
