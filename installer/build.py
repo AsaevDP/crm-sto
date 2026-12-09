@@ -88,7 +88,10 @@ def build_tree() -> str:
     svc = BUILD / "service"
     svc.mkdir()
     shutil.copy2(WINSW, svc / "CRM-STO-service.exe")
-    shutil.copy2(HERE / "service" / "CRM-STO-service.xml", svc / "CRM-STO-service.xml")
+    xml = (HERE / "service" / "CRM-STO-service.xml").read_text(encoding="utf-8")
+    if not xml.isascii() or "__PORT__" not in xml:   # установщик правит файл как простой текст — только латиница
+        sys.exit("CRM-STO-service.xml: только латиница и метка __PORT__")
+    (svc / "CRM-STO-service.xml").write_text(xml, encoding="ascii")
     # 09.12.2026: .bat — только латиница и концы строк CRLF, иначе cmd.exe читает файл кусками (первая версия сломалась)
     bat = (HERE / "service" / "rollback.bat").read_text(encoding="utf-8")
     if not bat.isascii():

@@ -93,7 +93,11 @@ from .services.regional import CurrencyMiddleware, patch_openpyxl  # noqa: E402
 app.add_middleware(CurrencyMiddleware)   # 05.12.2026: «₴» → выбранная валюта (если не гривна)
 app.add_middleware(setup.SetupMiddleware)   # 09.12.2026: боевая установка — сначала «Первый запуск»
 patch_openpyxl()                         # и в Excel
-app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY, session_cookie="crm_session",
+# 09.12.2026: браузер хранит вход по имени компьютера, не различая порт — у двух CRM на одном ПК (8810 и 8812) вход
+# путался. Не на 8810 — своё имя «пропуска» (на 8810 прежнее, чтобы никого не выкинуло из рабочей CRM).
+from .config import PORT  # noqa: E402
+app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY,
+                   session_cookie="crm_session" if PORT == 8810 else f"crm_session_{PORT}",
                    max_age=14 * 24 * 3600, same_site="lax", https_only=COOKIE_SECURE)
 
 app.mount("/static", StaticFiles(directory=ROOT / "app" / "static"), name="static")
