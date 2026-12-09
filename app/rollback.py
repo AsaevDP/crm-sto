@@ -35,7 +35,8 @@ def main(argv: list[str]) -> int:
     if svc:
         print("  Останавливаю CRM…")
         # чтобы CRM не запустилась сама снова (служба перезапускается при сбое, и после перезагрузки)
-        subprocess.run(["sc", "config", "CRM-STO", "start=", "demand"], capture_output=True)
+        from .config import SERVICE_ID   # 10.12.2026: у Pro служба «CRM-STO-Pro»
+        subprocess.run(["sc", "config", SERVICE_ID, "start=", "demand"], capture_output=True)
         subprocess.run([svc, "stop"], capture_output=True)
     # 09.12.2026: ждём, пока CRM ДЕЙСТВИТЕЛЬНО закроется и отпустит файл базы (до 2 минут)
     for _ in range(120):

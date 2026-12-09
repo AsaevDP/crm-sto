@@ -15,7 +15,8 @@ from ..config import DATA_DIR, MEDIA_DIR, PROD, ROOT
 
 SIZES = (512, 192, 180, 48, 32, 16)
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
-SHORTCUTS = ("CRM СТО.url", "CRM СТО — открыть.url")
+from ..config import APP_TITLE   # noqa: E402 — 10.12.2026: у версии Pro ярлыки «CRM СТО Pro»
+SHORTCUTS = (f"{APP_TITLE}.url", f"{APP_TITLE} — открыть.url")
 
 
 def folder() -> Path:
@@ -75,7 +76,7 @@ def shortcut_files() -> list[Path]:
     if os.name != "nt":
         return []
     pub = Path(os.environ.get("PUBLIC", r"C:\Users\Public")) / "Desktop"
-    menu = Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "CRM СТО"
+    menu = Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / APP_TITLE
     return [p for p in (pub / SHORTCUTS[0], menu / SHORTCUTS[1]) if p.exists()]
 
 

@@ -45,7 +45,14 @@ TARGETS = {
     # Windows 7 / 8 / 8.1: 32-разрядный Python 3.11 для Windows 7; служба — две версии, установщик ставит подходящую
     "win7": {"label": "Win7-8", "py": TOOLS / "python-3.11.18-embed-win32.zip",
              "winsw": {"winsw-net4.exe": TOOLS / "WinSW.NET4.exe", "winsw-net2.exe": TOOLS / "WinSW.NET2.exe"}},
+    # 10.12.2026: версия Pro — Windows 10/11, внутри ещё PostgreSQL (bin, lib, share — без pgAdmin и справки)
+    "pro": {"label": "Win10-11", "py": TOOLS / "python-3.11.9-embed-amd64.zip",
+            "winsw": {"CRM-STO-service.exe": TOOLS / "WinSW.NET461.exe"},
+            "pg": TOOLS / "postgresql-18.7-3-windows-x64-binaries.zip"},
 }
+PG_KEEP = ("pgsql/bin/", "pgsql/lib/", "pgsql/share/")
+# драйвер PostgreSQL нужен только Pro
+SKIP_LITE = re.compile(r"^(psycopg|psycopg_binary|psycopg_c)([-_.].*)?$", re.I)
 # Только для тестов и разработки — в установщик не кладём
 SKIP_PKGS = re.compile(r"^(pytest|_pytest|pluggy|iniconfig|pip|setuptools|wheel|_distutils_hack|httpx|httpcore|"
                        r"certifi|distutils-precedence\.pth|py\.py)([-_.].*)?$", re.I)
@@ -82,7 +89,7 @@ def build_dir(target: str) -> Path:
 def build_tree(target: str) -> str:
     t = TARGETS[target]
     ver = version()
-    for need in [t["py"], *t["winsw"].values()]:
+    for need in [t["py"], *t["winsw"].values(), *([t["pg"]] if "pg" in t else [])]:
         if not need.exists():
             sys.exit(f"Нет файла {need} — см. начало build.py")
     build = build_dir(target)
@@ -102,6 +109,8 @@ def build_tree(target: str) -> str:
         if SKIP_PKGS.match(item.name) or item.name == "__pycache__":
             continue
         if target == "win7" and SKIP_WIN7.match(item.name):
+            continue
+        if target != "pro" and SKIP_LITE.match(item.name):
             continue
         if item.is_dir():
             shutil.copytree(item, dst / item.name, ignore=_ignore)
@@ -128,13 +137,35 @@ def build_tree(target: str) -> str:
     xml = (HERE / "service" / "CRM-STO-service.xml").read_text(encoding="utf-8")
     if not xml.isascii() or "__PORT__" not in xml or "__HTTPS__" not in xml:   # установщик правит как простой текст
         sys.exit("CRM-STO-service.xml: только латиница и метки __PORT__, __HTTPS__")
+    if target == "pro":   # своя служба и папка данных, запуск после базы PostgreSQL
+        xml = (xml.replace("<id>CRM-STO</id>", "<id>CRM-STO-Pro</id>").replace("<name>CRM STO</name>", "<name>CRM STO Pro</name>")
+               .replace("%ProgramData%\\CRM-STO", "%ProgramData%\\CRM-STO-Pro")
+               .replace("<startmode>", "<env name=\"CRM_EDITION\" value=\"pro\"/>\n  <depend>CRM-STO-PG</depend>\n  <startmode>"))
+        if "<id>CRM-STO-Pro</id>" not in xml or "<depend>CRM-STO-PG</depend>" not in xml:
+            sys.exit("CRM-STO-service.xml: не получилось сделать вариант Pro")
     (svc / "CRM-STO-service.xml").write_text(xml, encoding="ascii")
     # 09.12.2026: .bat — только латиница и концы строк CRLF, иначе cmd.exe читает файл кусками (первая версия сломалась)
-    for name in ("rollback.bat", "reset-admin.bat"):
+    for name in ("rollback.bat", "reset-admin.bat", "restore.bat"):
         bat = (HERE / "service" / name).read_text(encoding="utf-8")
         if not bat.isascii():
             sys.exit(f"{name}: только латиница — русский текст в app/*.py")
+        if target == "pro":   # 10.12.2026: папка данных Pro и «это Pro»
+            bat = bat.replace("%ProgramData%\\CRM-STO\"", "%ProgramData%\\CRM-STO-Pro\"").replace(
+                "set PYTHONUTF8=1", "set CRM_EDITION=pro\nset PYTHONUTF8=1")
+            if "CRM-STO-Pro" not in bat:
+                sys.exit(f"{name}: не получилось сделать вариант Pro")
         (svc / name).write_bytes(bat.replace("\r\n", "\n").replace("\n", "\r\n").encode("ascii"))
+    if "pg" in t:   # PostgreSQL: только программы и их файлы
+        with zipfile.ZipFile(t["pg"]) as z:
+            for m in z.infolist():
+                n = m.filename.replace("\\", "/")
+                if n.startswith(PG_KEEP) and not n.endswith((".lib", ".pdb")) and not m.is_dir():
+                    out = build / n
+                    out.parent.mkdir(parents=True, exist_ok=True)
+                    with z.open(m) as src, open(out, "wb") as dst_f:
+                        shutil.copyfileobj(src, dst_f)
+        if not (build / "pgsql" / "bin" / "postgres.exe").exists():
+            sys.exit("В архиве PostgreSQL нет pgsql/bin/postgres.exe")
     sys.path.insert(0, str(HERE))
     import make_icon
     make_icon.make(svc / "crm.ico")   # значок ярлыков «СТО»
@@ -153,6 +184,7 @@ def smoke(target: str) -> None:
     build = build_dir(target)
     env = {**os.environ, "CRM_DATA_DIR": str(HERE / "build" / target / "smoke-data"), "CRM_PROD": "1"}
     r = subprocess.run([str(build / "python" / "python.exe"), "-c",
+                        ("import psycopg, app.pro_setup, app.to_pro; " if target == "pro" else "") +
                         "import struct, pydantic, app.main, app.version as v; "
                         "print(v.VERSION, struct.calcsize('P') * 8, 'бит, pydantic', pydantic.VERSION)"],
                        cwd=build, capture_output=True, text=True, env=env, encoding="utf-8")
@@ -162,7 +194,8 @@ def smoke(target: str) -> None:
 
 
 # 09.12.2026 (брат): два комплекта для флешки — каждый в своей папке installer/out
-KITS = {"http": "Для Windows без шифрования", "https": "Для Windows с шифрованием"}
+# 10.12.2026: брат переименовал папки Lite («… Lite»); Pro — своя папка, всегда с шифрованием
+KITS = {"http": "Для Windows без шифрования Lite", "https": "Для Windows с шифрованием Lite", "pro": "Для Windows 10-11 Pro"}
 # что ещё кладём в каждый комплект (из папки «без шифрования», где они лежат с первого раза)
 KIT_EXTRAS = ("Браузер-Supermium-для-Win7-8.exe", "Обновление-Windows7-32-бит-KB3063858.msu",
               "Обновление-Windows7-64-бит-KB3063858.msu")
@@ -177,23 +210,28 @@ def compile_setup(target: str, ver: str, kit: str) -> Path:
     args = [str(iscc), f"/DAppVer={ver}", f"/DBuildDir={build_dir(target)}", f"/DTarget={label}"]
     if target == "win7":
         args.append("/DWin7")
-    if kit == "https":
+    if kit in ("https", "pro"):
         args.append("/DHttps")
+    if kit == "pro":
+        args.append("/DPro")
     r = subprocess.run(args + [str(HERE / "crm-sto.iss")], cwd=HERE, capture_output=True, text=True,
                        encoding="cp866", errors="replace")
     if r.returncode != 0:
         sys.exit(f"[{target}/{kit}] Inno Setup:\n" + (r.stdout + r.stderr)[-3000:])
-    for extra in KIT_EXTRAS:   # браузер и обновления Windows 7 — в каждый комплект
+    for extra in (KIT_EXTRAS if kit != "pro" else ()):   # браузер и обновления Windows 7 — в комплекты Lite
         src, dst = OUT / KITS["http"] / extra, OUT / KITS[kit] / extra
         if src.exists() and not dst.exists():
             shutil.copy2(src, dst)
+    if kit == "pro":
+        return OUT / KITS[kit] / f"CRM-STO-Pro-Setup-{ver}-{label}.exe"
     return OUT / KITS[kit] / f"CRM-STO-Setup-{ver}-{label}{'-HTTPS' if kit == 'https' else ''}.exe"
 
 
 if __name__ == "__main__":
     targets = [a for a in sys.argv[1:] if a in TARGETS] or list(TARGETS)
-    kits = [a for a in sys.argv[1:] if a in KITS] or list(KITS)
+    lite_kits = [a for a in sys.argv[1:] if a in ("http", "https")] or ["http", "https"]
     for tg in targets:
+        kits = ["pro"] if tg == "pro" else lite_kits
         v = build_tree(tg)
         precompile(tg)
         smoke(tg)
