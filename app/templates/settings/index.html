@@ -21,6 +21,8 @@
   {{ tile("/settings/branding", "Оформление", branding.name ~ " · логотип, цвет", "blue", "palette") }}
   {{ tile("/settings/numbering", "Номер наряда", "как нумеруются наряды", "orange", "hash") }}
   {{ tile("/settings/locale", "Страна и форматы", locale_name ~ " · телефон, госномер, валюта " ~ cur(), "teal", "globe") }}
+  {# 09.12.2026: QR-код, сертификат СТО (у версии с шифрованием), значок на экран телефона #}
+  {% if ctx.can("settings.access") %}{{ tile("/settings/connect", "Подключить телефон или компьютер", "QR-код · значок на экран" ~ (" · сертификат СТО" if ctx.request.url.scheme == "https" else ""), "blue", "lock") }}{% endif %}
   {{ tile("/settings/lifts", "Рабочие места", "подъёмники, электрики, мотористы, мойка, детейлинг", "gray", "lift") }}
   {{ tile("/settings/keys", "Ячейки ключей", "крючки в шкафах · какие заняты", "yellow", "lock") }}
   {{ tile("/settings/pricing", "Цена часа и наценка", "работы и запчасти", "green", "money") }}

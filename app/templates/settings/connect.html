@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{# 09.12.2026 (брат): «Подключить телефон или компьютер» — QR-код с адресом страницы подключения. #}
+{% block content %}
+<header class="page-head">
+  <div><a class="back" href="/settings">{{ icon("back") }}Настройки</a><h1 class="large-title">Подключить телефон или компьютер</h1></div>
+</header>
+<div class="ov-grid" style="align-items:start">
+  <div class="card" style="display:grid;gap:12px;justify-items:center;text-align:center">
+    <div style="width:240px;max-width:100%;background:#fff;padding:8px;border-radius:12px">{{ qr|safe }}</div>
+    <div class="headline">Наведите камеру телефона на код</div>
+    <div class="footnote">Телефон должен быть в <b>том же Wi-Fi</b>, что и компьютер с CRM.</div>
+    <div class="footnote">Или наберите в браузере: <b>{{ main }}/connect</b></div>
+  </div>
+  <div class="card" style="display:grid;gap:10px">
+    {% if https %}
+    <div class="headline">Шифрование включено</div>
+    <ol class="footnote" style="margin:0;padding-left:18px;display:grid;gap:6px">
+      <li>Телефон откроет страницу подключения. При самом первом открытии будет предупреждение «Подключение не
+        защищено» — нажмите «Подробнее» → «Перейти на сайт» (на iPhone: «Показать подробности» → «посетить этот
+        веб-сайт»).</li>
+      <li>Страница сама поймёт, iPhone это или Android, и покажет шаги: скачать сертификат СТО → поставить → значок на
+        экран. Один раз на каждый телефон.</li>
+      <li>Другие компьютеры сотрудников — та же страница, вкладка «Компьютер».</li>
+    </ol>
+    <div class="footnote">Сертификат СТО — в папке <b>C:\ProgramData\CRM-STO\tls</b> (Пуск → CRM СТО → «Сертификат для
+      телефонов и компьютеров»): <b>crm-sto.crt</b> / <b>ca.der</b> — Android и Windows, <b>sto.mobileconfig</b> — iPhone.
+      Сменится адрес компьютера в Wi-Fi — CRM обновит свой сертификат сама, на телефонах ничего переставлять не нужно.</div>
+    {% else %}
+    <div class="headline">Без шифрования</div>
+    <div class="footnote">Сертификат не нужен: телефон откроет страницу подключения, там — как добавить значок CRM на
+      экран (iPhone, Android) или закладку (компьютер).</div>
+    {% endif %}
+    {% if urls|length > 1 %}<div class="footnote">Другие адреса этого компьютера: {{ urls[1:]|join(", ") }}</div>{% endif %}
+  </div>
+</div>
+{% endblock %}

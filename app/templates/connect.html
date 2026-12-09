@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ru" style="{{ accent }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Подключить · {{ branding.name }}</title>
+<link rel="stylesheet" href="{{ asset('/static/css/app.css') }}">
+<link rel="stylesheet" href="{{ asset('/static/css/layout.css') }}">
+<style>
+  body { padding: 20px 16px 40px; }
+  .cn { max-width: 560px; margin: 0 auto; display: grid; gap: 16px; }
+  .cn .logo { width: 56px; height: 56px; border-radius: 16px; font-size: 16px; justify-self: center; }
+  .cn h1 { text-align: center; margin: 0; font-size: 24px; }
+  .cn .lead { text-align: center; color: var(--text-2); margin: 0; }
+  .cn ol { margin: 0; padding-left: 22px; display: grid; gap: 10px; }
+  .cn li b { font-weight: 600; }
+  .cn .dl { display: block; text-align: center; font-size: 17px; padding: 14px; }
+  .cn .tabs { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+  .cn .tabs a { padding: 6px 12px; border-radius: 999px; background: var(--fill); color: var(--text); text-decoration: none; font-size: 14px; }
+  .cn .tabs a.on { background: var(--accent); color: #fff; }
+  .cn .note { font-size: 13px; color: var(--text-2); }
+</style>
+</head>
+<body>
+<div class="cn">
+  <span class="logo">СТО</span>
+  <h1>Подключить к CRM «{{ branding.name }}»</h1>
+  <p class="lead">{{ "Шифрование включено: сначала сертификат СТО (один раз), потом значок на экран." if https else "Достаточно добавить значок CRM на экран." }}</p>
+  <nav class="tabs">
+    <a href="?d=ios" class="{{ 'on' if dev == 'ios' }}">iPhone / iPad</a>
+    <a href="?d=android" class="{{ 'on' if dev == 'android' }}">Android</a>
+    <a href="?d=pc" class="{{ 'on' if dev == 'pc' }}">Компьютер</a>
+  </nav>
+
+  {% if dev == "ios" %}
+  <div class="card">
+    {% if https %}
+    <a class="btn dl" href="/connect/sto.mobileconfig">1. Скачать сертификат СТО</a>
+    <ol style="margin-top:14px">
+      <li>Нажмите кнопку выше → «<b>Разрешить</b>» → «Закрыть».</li>
+      <li>Откройте <b>Настройки</b> → вверху «<b>Профиль загружен</b>» → «<b>Установить</b>» → код телефона →
+        «Установить» → «Готово».</li>
+      <li><b>Настройки → Основные → Об этом устройстве</b> → в самом низу «<b>Доверие сертификатам</b>» → включите
+        «CRM {{ branding.name }}» → «Продолжить».</li>
+      <li>Вернитесь в <b>Safari</b> на эту страницу и откройте CRM: <a href="{{ home }}/">{{ home }}</a> — замок в адресе,
+        без предупреждений.</li>
+      <li>Значок: кнопка «<b>Поделиться</b>» (квадрат со стрелкой) → «<b>На экран „Домой“</b>» → «Добавить».</li>
+    </ol>
+    {% else %}
+    <ol>
+      <li>Откройте CRM в <b>Safari</b>: <a href="{{ home }}/">{{ home }}</a>.</li>
+      <li>Кнопка «<b>Поделиться</b>» (квадрат со стрелкой) → «<b>На экран „Домой“</b>» → «Добавить».</li>
+    </ol>
+    {% endif %}
+  </div>
+  <p class="note">CRM выглядит правильно на iOS 16.2 и новее (iPhone 8 и новее). На более старых iPhone откроется,
+    но часть цветов может отличаться.</p>
+
+  {% elif dev == "android" %}
+  <div class="card">
+    {% if https %}
+    <a class="btn dl" href="/connect/crm-sto.crt">1. Скачать сертификат СТО</a>
+    <ol style="margin-top:14px">
+      <li>Нажмите кнопку выше — файл «crm-sto.crt» скачается.</li>
+      <li>Откройте <b>Настройки</b> → в поиске наберите «<b>сертификат</b>» → «<b>Установить сертификат</b>» (или
+        «Сертификат ЦС») → «Всё равно установить» → код телефона → выберите <b>crm-sto.crt</b> из «Загрузок».
+        <span class="note">На разных телефонах пункт называется по-разному: «Безопасность → Шифрование и учётные
+        данные → Установить из памяти».</span></li>
+      <li>Откройте CRM в <b>Chrome</b>: <a href="{{ home }}/">{{ home }}</a> — замок в адресе.</li>
+      <li>Значок: меню <b>⋮</b> → «<b>Установить приложение</b>» (или «Добавить на главный экран»).</li>
+    </ol>
+    {% else %}
+    <ol>
+      <li>Откройте CRM в <b>Chrome</b>: <a href="{{ home }}/">{{ home }}</a>.</li>
+      <li>Меню <b>⋮</b> → «<b>Добавить на главный экран</b>».</li>
+    </ol>
+    {% endif %}
+  </div>
+
+  {% else %}
+  <div class="card">
+    {% if https %}
+    <a class="btn dl" href="/connect/crm-sto.crt">1. Скачать сертификат СТО</a>
+    <ol style="margin-top:14px">
+      <li>Откройте скачанный файл <b>crm-sto.crt</b> → «<b>Установить сертификат</b>».</li>
+      <li>«<b>Локальный компьютер</b>» → Далее → «Да».</li>
+      <li>«<b>Поместить все сертификаты в следующее хранилище</b>» → «Обзор» → «<b>Доверенные корневые центры
+        сертификации</b>» → ОК → Далее → «Готово».</li>
+      <li>Закройте и снова откройте браузер, откройте CRM: <a href="{{ home }}/">{{ home }}</a> — замок в адресе.
+        Сделайте закладку.</li>
+    </ol>
+    <p class="note">На компьютере, где установлена CRM, сертификат уже стоит — установщик поставил его сам.</p>
+    {% else %}
+    <ol>
+      <li>Откройте CRM в браузере: <a href="{{ home }}/">{{ home }}</a> и сделайте закладку.</li>
+    </ol>
+    {% endif %}
+    <p class="note">Windows 7 / 8 — открывайте CRM в браузере Supermium (обычный Chrome там слишком старый).</p>
+  </div>
+  {% endif %}
+
+  {% if https %}
+  <p class="note">Предупреждение «Подключение не защищено» при самом первом открытии этой страницы — это нормально:
+    телефон ещё не знает сертификат вашей СТО. После шагов выше предупреждений не будет.</p>
+  {% endif %}
+</div>
+</body>
+</html>

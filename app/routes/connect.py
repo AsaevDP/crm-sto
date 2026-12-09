@@ -1,0 +1,88 @@
+"""«Подключить телефон или компьютер» (09.12.2026, брат: телефоны, сертификаты, значок на экран).
+
+- `/settings/connect` (админ, «Настройки»): QR-код с адресом CRM в Wi-Fi СТО — навести камеру телефона.
+- `/connect` (без входа — телефон ещё не вошёл): по телефону сама показывает шаги для iPhone / Android / компьютера:
+  у версии с шифрованием — скачать и поставить сертификат СТО, потом значок на экран; без шифрования — сразу значок.
+- `/connect/sto.mobileconfig` (iPhone) и `/connect/crm-sto.crt` (Android, Windows) — корневой сертификат СТО
+  (только открытая часть — её можно раздавать; ключ остаётся на компьютере СТО)."""
+import socket
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import FileResponse, HTMLResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..config import HTTPS
+from ..db import get_db
+from ..models import Branch
+from ..services import settings as st
+from ..web import Ctx, accent_style, get_ctx, templates
+
+router = APIRouter()
+
+
+def lan_urls(request: Request) -> list[str]:
+    """Адреса CRM в Wi-Fi СТО (как внизу «Настроек»)."""
+    from ..services import tls
+    port = request.url.port or (443 if request.url.scheme == "https" else 80)
+    return [f"{request.url.scheme}://{ip}:{port}" for ip in tls.local_ips()]
+
+
+def qr_svg(text: str) -> str:
+    import qrcode
+    import qrcode.image.svg
+    img = qrcode.make(text, image_factory=qrcode.image.svg.SvgPathImage, box_size=10, border=2)
+    return img.to_string(encoding="unicode")
+
+
+def _device(request: Request) -> str:
+    ua = request.headers.get("user-agent", "")
+    if "iPhone" in ua or "iPad" in ua or ("Macintosh" in ua and "Mobile" in ua):
+        return "ios"
+    if "Android" in ua:
+        return "android"
+    return "pc"
+
+
+@router.get("/settings/connect")
+def connect_admin(ctx: Ctx = Depends(get_ctx)):
+    ctx.need("settings.access")
+    urls = lan_urls(ctx.request)
+    main = urls[0] if urls else f"{ctx.request.url.scheme}://{socket.gethostname()}:{ctx.request.url.port}"
+    return ctx.render("settings/connect.html", title="Подключить телефон или компьютер", https=HTTPS,
+                      urls=urls, main=main, qr=qr_svg(main + "/connect"))
+
+
+@router.get("/connect", response_class=HTMLResponse)
+def connect_public(request: Request, db: Session = Depends(get_db), d: str = ""):
+    branch = db.scalar(select(Branch))
+    branding = st.get(db, branch.id, "branding") if branch else {"name": "CRM СТО"}
+    dev = d if d in ("ios", "android", "pc") else _device(request)
+    return templates.TemplateResponse(request, "connect.html", {
+        "branding": branding, "accent": accent_style(branding.get("accent", "blue")), "https": HTTPS,
+        "dev": dev, "home": str(request.base_url).rstrip("/")})
+
+
+def _ca_file(name: str):
+    from ..services import tls
+    if not HTTPS:
+        return None
+    tls.ensure()
+    f = tls.folder() / name
+    return f if f.exists() else None
+
+
+@router.get("/connect/sto.mobileconfig")
+def connect_ios():
+    f = _ca_file("sto.mobileconfig")
+    if not f:
+        return HTMLResponse("Шифрование не включено — сертификат не нужен.", status_code=404)
+    return FileResponse(f, media_type="application/x-apple-aspen-config", filename="CRM-STO.mobileconfig")
+
+
+@router.get("/connect/crm-sto.crt")
+def connect_crt():
+    f = _ca_file("ca.der")
+    if not f:
+        return HTMLResponse("Шифрование не включено — сертификат не нужен.", status_code=404)
+    return FileResponse(f, media_type="application/x-x509-ca-cert", filename="crm-sto.crt")

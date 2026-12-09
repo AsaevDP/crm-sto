@@ -6,11 +6,12 @@
   <name>CRM STO</name>
   <description>CRM STO (http://localhost:__PORT__)</description>
   <executable>%BASE%\..\python\python.exe</executable>
-  <arguments>-m uvicorn app.main:app --host 0.0.0.0 --port __PORT__</arguments>
+  <arguments>-m app.serve</arguments>
   <workingdirectory>%BASE%\..</workingdirectory>
   <env name="CRM_PROD" value="1"/>
   <env name="CRM_DATA_DIR" value="%ProgramData%\CRM-STO"/>
   <env name="PORT" value="__PORT__"/>
+  <env name="CRM_HTTPS" value="__HTTPS__"/>
   <env name="PYTHONUTF8" value="1"/>
   <env name="PYTHONIOENCODING" value="utf-8"/>
   <startmode>Automatic</startmode>

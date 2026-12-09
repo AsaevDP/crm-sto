@@ -1338,6 +1338,18 @@
   проверялась.** Комплект для флешки в `installer/out`: оба установщика, `Обновление-Windows7-32/64-бит-KB3063858.msu`
   (Microsoft), `Браузер-Supermium-для-Win7-8.exe` (Chrome 109 — последний для 7/8 — не знает `color-mix`, оформление
   ломается; Supermium — новый Chromium для Windows 7). Инструкция — `docs/owner/02`, раздел 5.
+  **Версия с шифрованием** (09.12, брат, 1.1.0): `CRM_HTTPS=1` → `python -m app.serve` (служба теперь всегда
+  запускается так: порт из `PORT`, https — сертификат `services/tls.py`, раз в 10 мин `needs_renew` → выход, служба
+  перезапускает). **Свой сертификат без библиотек** (`tls.py`: RSA-2048 и X.509 вручную — `cryptography` на Windows 7 не
+  работает): корневой СТО (10 лет, `ca.crt/ca.der/sto.mobileconfig`) + сертификат компьютера (397 дней, адреса Wi-Fi +
+  localhost, обновляется сам при смене адреса), папка `<данные>/tls`. Cookie Secure при https. Установщик: `/DHttps`
+  → `…-HTTPS.exe`, `https://` в ярлыках, `certutil -addstore Root` (этот ПК доверяет сам), `WaitForCrm` не проверяет
+  сертификат. xml службы — метки `__PORT__`, `__HTTPS__`. **Комплекты**: `installer/out/Для Windows без шифрования` и
+  `…/Для Windows с шифрованием` (+ Supermium и обновления Windows 7 в каждом), `build.py [win10|win7] [http|https]`.
+  **«Подключить телефон или компьютер»** (`routes/connect.py`): `/settings/connect` — QR-код (библиотека `qrcode`, чистый
+  Python), `/connect` без входа — шаги по устройству (iPhone / Android / компьютер, с шифрованием и без),
+  `/connect/sto.mobileconfig`, `/connect/crm-sto.crt`. Инструкция — `docs/owner/03-shifrovanie-i-telefony.md`.
+  Тесты: `test_tls.py` (настоящее TLS-соединение), `test_connect.py`. На телефонах ещё не проверено.
 - Принтера наклеек и сканера пока нет: размер и режим — «Настройки → Наклейки и принтер», принтер — в окне печати.
 - **Шаг 8** (сервер Ubuntu/Docker, HTTPS, Alembic, PWA-иконка, бэкапы, ИБП) **не начинать без явного «го»** —
   сначала проверка готового и общий список правок.

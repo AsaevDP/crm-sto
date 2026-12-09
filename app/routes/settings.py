@@ -63,7 +63,8 @@ def index(ctx: Ctx = Depends(get_ctx)):
         def _lan_ip(ip: str) -> bool:   # домашние / офисные сети (Wi-Fi роутера); не VPN (Tailscale 100.64–127.x)
             a = [int(x) for x in ip.split(".")]
             return a[0] == 10 or (a[0] == 192 and a[1] == 168) or (a[0] == 172 and 16 <= a[1] <= 31)
-        lan = [f"http://{ip}:{port}" for ip in sorted(ips) if _lan_ip(ip)]
+        scheme = ctx.request.url.scheme   # 09.12.2026: у версии с шифрованием — https
+        lan = [f"{scheme}://{ip}:{port}" for ip in sorted(ips) if _lan_ip(ip)]
     return ctx.render("settings/index.html", title="Настройки", n_users=n_users, size_hint=hint, version=VERSION, lan=lan,
                       data_dir=str(DATA_DIR.resolve()) if ctx.user.role.code == ADMIN_ROLE else "",
                       locale_name=cn.COUNTRIES.get(rg.CFG["country"], {}).get("name", ""))

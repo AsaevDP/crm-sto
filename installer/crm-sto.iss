@@ -1,15 +1,24 @@
 ; 09.12.2026 (брат): установщик CRM СТО для Windows (маленькая СТО, 1–2 компьютера, без сервера).
 ; Собирает installer/build.py (он же подставляет версию). Внутри — всё: Python, библиотеки, CRM, служба Windows.
 ; Программа — C:\Program Files\CRM-STO (при обновлении заменяется), данные — C:\ProgramData\CRM-STO (не трогаются).
+; Варианты (build.py): Windows 10/11 или 7/8 (Win7), без шифрования или с шифрованием (Https).
 #ifndef AppVer
   #define AppVer "1.0.0"
 #endif
 #ifndef BuildDir
   #define BuildDir "build\win10\CRM-STO"
 #endif
-; 09.12.2026 (брат): два установщика — для Windows 10/11 и для Windows 7/8 (build.py передаёт Target и Win7)
 #ifndef Target
   #define Target "Win10-11"
+#endif
+#ifdef Https
+  #define Scheme "https"
+  #define OutSub "Для Windows с шифрованием"
+  #define Suffix "-HTTPS"
+#else
+  #define Scheme "http"
+  #define OutSub "Для Windows без шифрования"
+  #define Suffix ""
 #endif
 
 [Setup]
@@ -30,8 +39,8 @@ ArchitecturesInstallIn64BitMode=x64compatible
 #endif
 ; запускается на 7 SP1 и новее; «не та Windows» — понятное сообщение в InitializeSetup
 MinVersion=6.1sp1
-OutputDir=out
-OutputBaseFilename=CRM-STO-Setup-{#AppVer}-{#Target}
+OutputDir=out\{#OutSub}
+OutputBaseFilename=CRM-STO-Setup-{#AppVer}-{#Target}{#Suffix}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -62,20 +71,28 @@ Type: filesandordirs; Name: "{app}\app"
 Type: filesandordirs; Name: "{app}\python"
 
 [Icons]
-Name: "{group}\CRM СТО — открыть"; Filename: "http://localhost:{code:GetPort}"; IconFilename: "{app}\service\crm.ico"
-Name: "{commondesktop}\CRM СТО"; Filename: "http://localhost:{code:GetPort}"; IconFilename: "{app}\service\crm.ico"
+Name: "{group}\CRM СТО — открыть"; Filename: "{#Scheme}://localhost:{code:GetPort}"; IconFilename: "{app}\service\crm.ico"
+Name: "{commondesktop}\CRM СТО"; Filename: "{#Scheme}://localhost:{code:GetPort}"; IconFilename: "{app}\service\crm.ico"
 Name: "{group}\Папка с данными и копиями"; Filename: "{commonappdata}\CRM-STO"
+#ifdef Https
+Name: "{group}\Сертификат для телефонов и компьютеров"; Filename: "{commonappdata}\CRM-STO\tls"
+#endif
 Name: "{group}\Откатить обновление"; Filename: "{app}\service\rollback.bat"
 Name: "{group}\Удалить программу (данные останутся)"; Filename: "{uninstallexe}"
 
 [Run]
-; служба: вписываем выбранный порт, заново регистрируем (на случай обновления), разрешаем вход с телефонов по Wi-Fi, запускаем
-Filename: "{app}\service\CRM-STO-service.exe"; Parameters: "uninstall"; Flags: runhidden waituntilterminated; BeforeInstall: WritePort
+; служба: вписываем выбранный порт и шифрование, заново регистрируем (на случай обновления), разрешаем вход с телефонов
+; по Wi-Fi, запускаем
+Filename: "{app}\service\CRM-STO-service.exe"; Parameters: "uninstall"; Flags: runhidden waituntilterminated; BeforeInstall: WriteSettings
 Filename: "{app}\service\CRM-STO-service.exe"; Parameters: "install"; Flags: runhidden waituntilterminated; StatusMsg: "Регистрирую службу CRM СТО…"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""CRM СТО"""; Flags: runhidden waituntilterminated
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""CRM СТО"" dir=in action=allow protocol=TCP localport={code:GetPort} profile=private,domain"; Flags: runhidden waituntilterminated; StatusMsg: "Разрешаю вход с телефонов по Wi-Fi…"
 Filename: "{app}\service\CRM-STO-service.exe"; Parameters: "start"; Flags: runhidden waituntilterminated; StatusMsg: "Запускаю CRM…"; AfterInstall: WaitForCrm
-Filename: "http://localhost:{code:GetPort}"; Description: "Открыть CRM СТО"; Flags: postinstall shellexec nowait skipifsilent
+#ifdef Https
+; корневой сертификат СТО — в доверенные этого компьютера (браузеры здесь сразу с «замком»)
+Filename: "{sys}\certutil.exe"; Parameters: "-addstore -f Root ""{commonappdata}\CRM-STO\tls\ca.crt"""; Flags: runhidden waituntilterminated; StatusMsg: "Добавляю сертификат СТО на этот компьютер…"
+#endif
+Filename: "{#Scheme}://localhost:{code:GetPort}"; Description: "Открыть CRM СТО"; Flags: postinstall shellexec nowait skipifsilent
 
 [UninstallRun]
 Filename: "{app}\service\CRM-STO-service.exe"; Parameters: "stop"; Flags: runhidden waituntilterminated; RunOnceId: "StopSvc"
@@ -93,26 +110,36 @@ begin
   Result := Trim(PortPage.Values[0]);
 end;
 
-// На каком порту работает уже установленная CRM (из настроек её службы: «--port 8810»); нет — пусто
-function InstalledPort: String;
+// Цифры после метки Mark в строке T (пусто — метки нет)
+function DigitsAfter(T, Mark: String): String;
 var
-  S: AnsiString;
-  T: String;
   I: Integer;
 begin
   Result := '';
-  if not LoadStringFromFile(ExpandConstant('{autopf}\CRM-STO\service\CRM-STO-service.xml'), S) then
-    Exit;
-  T := String(S);
-  I := Pos('--port ', T);
+  I := Pos(Mark, T);
   if I = 0 then
     Exit;
-  I := I + 7;
+  I := I + Length(Mark);
   while (I <= Length(T)) and (T[I] >= '0') and (T[I] <= '9') do
   begin
     Result := Result + T[I];
     I := I + 1;
   end;
+end;
+
+// На каком порту работает уже установленная CRM (из настроек её службы); нет — пусто
+function InstalledPort: String;
+var
+  S: AnsiString;
+  T: String;
+begin
+  Result := '';
+  if not LoadStringFromFile(ExpandConstant('{autopf}\CRM-STO\service\CRM-STO-service.xml'), S) then
+    Exit;
+  T := String(S);
+  Result := DigitsAfter(T, 'name="PORT" value="');   // с 1.1.0
+  if Result = '' then
+    Result := DigitsAfter(T, '--port ');             // 1.0.x
 end;
 
 // Порт кто-то слушает? netstat есть во всех Windows (PowerShell-команды для этого в Windows 7 нет); строка
@@ -166,16 +193,14 @@ begin
   if V.Major >= 10 then
   begin
     MsgBox('Этот установщик — для старых Windows 7 и 8.' + #13#10 + #13#10 +
-           'У вас Windows 10 или 11 — запустите установщик с «Win10-11» в названии (CRM-STO-Setup-…-Win10-11.exe).',
-           mbError, MB_OK);
+           'У вас Windows 10 или 11 — запустите установщик с «Win10-11» в названии.', mbError, MB_OK);
     Result := False;
   end;
 #else
   if V.Major < 10 then
   begin
     MsgBox('Этот установщик — для Windows 10 и 11.' + #13#10 + #13#10 +
-           'У вас Windows 7 или 8 — запустите установщик с «Win7-8» в названии (CRM-STO-Setup-…-Win7-8.exe).',
-           mbError, MB_OK);
+           'У вас Windows 7 или 8 — запустите установщик с «Win7-8» в названии.', mbError, MB_OK);
     Result := False;
   end;
 #endif
@@ -186,7 +211,7 @@ begin
   PortPage := CreateInputQueryPage(wpWelcome, 'Адрес CRM (порт)',
     'На каком «номере двери» (порту) компьютера будет работать CRM',
     'Обычно — 8810, его и оставьте. Другой номер нужен, только если 8810 уже занят другой программой — ' +
-    'тогда установщик скажет об этом. Адрес CRM будет http://localhost:<порт>.');
+    'тогда установщик скажет об этом. Адрес CRM будет {#Scheme}://localhost:<порт>.');
   PortPage.Add('Порт:', False);
   // обновление — тот порт, на котором CRM уже работает; новая установка — 8810
   PortPage.Values[0] := InstalledPort;
@@ -228,8 +253,8 @@ begin
   end;
 end;
 
-// Вписать выбранный порт в настройки службы (вызывается перед её регистрацией)
-procedure WritePort;
+// Вписать порт и шифрование в настройки службы (вызывается перед её регистрацией)
+procedure WriteSettings;
 var
   F: String;
   S: AnsiString;
@@ -240,6 +265,11 @@ begin
   begin
     U := String(S);
     StringChangeEx(U, '__PORT__', GetPort(''), True);
+#ifdef Https
+    StringChangeEx(U, '__HTTPS__', '1', True);
+#else
+    StringChangeEx(U, '__HTTPS__', '0', True);
+#endif
     SaveStringToFile(F, AnsiString(U), False);
   end;
   SaveStringToFile(ExpandConstant('{commonappdata}\CRM-STO\port.txt'), AnsiString(GetPort('')), False);
@@ -249,13 +279,17 @@ procedure CurPageChanged(CurPageID: Integer);
 begin
   if CurPageID = wpFinished then
     WizardForm.FinishedLabel.Caption := 'CRM СТО установлена и работает.' + #13#10 + #13#10 +
-      'На этом компьютере: http://localhost:' + GetPort('') + ' (ярлык «CRM СТО» на рабочем столе).' + #13#10 +
+      'На этом компьютере: {#Scheme}://localhost:' + GetPort('') + ' (ярлык «CRM СТО» на рабочем столе).' + #13#10 +
+#ifdef Https
+      'Шифрование включено. Телефоны и другие компьютеры: в CRM — «Настройки → Подключить телефон или компьютер».' + #13#10 + #13#10 +
+#else
       'Другие компьютеры и телефоны в Wi-Fi СТО — адрес внизу «Настроек» CRM.' + #13#10 + #13#10 +
+#endif
       'Данные и копии: C:\ProgramData\CRM-STO — при обновлении и удалении программы они остаются.';
 end;
 
 // 09.12.2026: браузер открывался раньше, чем CRM успевала запуститься («Не удаётся получить доступ к сайту»).
-// Ждём, пока CRM ответит (до 2 минут), и только потом показываем «Готово» и открываем браузер.
+// Ждём, пока CRM ответит (до 2 минут; с шифрованием первый запуск ещё и делает сертификат), потом «Готово».
 procedure WaitForCrm;
 var
   Http: Variant;
@@ -267,7 +301,8 @@ begin
     try
       Http := CreateOleObject('WinHttp.WinHttpRequest.5.1');
       Http.SetTimeouts(1000, 1000, 1000, 2000);
-      Http.Open('GET', 'http://localhost:' + GetPort('') + '/login', False);
+      Http.Option[4] := 13056;   // свой сертификат СТО ещё не в доверенных — не проверять
+      Http.Open('GET', '{#Scheme}://localhost:' + GetPort('') + '/login', False);
       Http.Send('');
       if Http.Status = 200 then
         Exit;

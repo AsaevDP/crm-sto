@@ -58,4 +58,5 @@ PROD = os.getenv("CRM_PROD") == "1"
 if PROD and DEMO:
     raise RuntimeError("CRM_PROD и DEMO вместе нельзя")
 # Cookie только по HTTPS (на хостинге и на шаге 8)
-COOKIE_SECURE = os.getenv("COOKIE_SECURE") == "1"
+COOKIE_SECURE = os.getenv("COOKIE_SECURE") == "1" or os.getenv("CRM_HTTPS") == "1"   # 09.12.2026: и у версии с шифрованием
+HTTPS = os.getenv("CRM_HTTPS") == "1"

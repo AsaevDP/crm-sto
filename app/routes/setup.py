@@ -50,7 +50,7 @@ def reset_cache():
 
 class SetupMiddleware:
     """Пока «Первый запуск» не пройден — все страницы ведут на /setup (кроме самой формы и файлов оформления)."""
-    FREE = ("/setup", "/static/", "/favicon")
+    FREE = ("/setup", "/static/", "/favicon", "/connect")
 
     def __init__(self, app):
         self.app = app

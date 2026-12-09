@@ -10,7 +10,7 @@ from . import audit  # noqa: F401 — подключает автоматиче�
 from .services import clients_card  # noqa: F401 — номер клиента и телефоны выдаются сами (25.11.2026)
 from .config import COOKIE_SECURE, DEMO, MEDIA_DIR, ROOT, SECRET_KEY
 from .db import Base, add_missing_columns, engine
-from .routes import (attendance, auth, cash, data_admin, diagnosis, expenses, folders, losses, money, mqueue, orders, pages, razbor,
+from .routes import (attendance, auth, cash, connect, data_admin, diagnosis, expenses, folders, losses, money, mqueue, orders, pages, razbor,
                      reports, schedule, settings, setup, site, stock, tools, wash)
 from .seed import seed
 from .web import Forbidden, NotLoggedIn, ViewOnly, flash, templates
@@ -104,6 +104,7 @@ app.mount("/static", StaticFiles(directory=ROOT / "app" / "static"), name="stati
 app.mount("/media", StaticFiles(directory=MEDIA_DIR), name="media")
 
 app.include_router(setup.router)
+app.include_router(connect.router)   # 09.12.2026: «Подключить телефон или компьютер» (до settings — свой адрес)
 app.include_router(auth.router)
 app.include_router(pages.router)
 app.include_router(mqueue.router)   # 27.11.2026: «Очередь мастеров» — до orders, иначе /orders/queue = наряд «queue»

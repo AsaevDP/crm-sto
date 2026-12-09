@@ -4,7 +4,11 @@
                             .venv\\Scripts\\python installer\\build.py win10      — только Windows 10/11
                             .venv\\Scripts\\python installer\\build.py win7       — только Windows 7/8
                             … --no-setup — только папка программы (без Setup.exe)
-Результат: installer/out/CRM-STO-Setup-<версия>-Win10-11.exe и …-Win7-8.exe.
+                            … http | https — только без шифрования / только с шифрованием
+Результат (09.12.2026 — два комплекта для флешки):
+  installer/out/Для Windows без шифрования/CRM-STO-Setup-<версия>-Win10-11.exe, …-Win7-8.exe
+  installer/out/Для Windows с шифрованием/CRM-STO-Setup-<версия>-Win10-11-HTTPS.exe, …-Win7-8-HTTPS.exe
+  (+ в каждом — браузер Supermium и обновления Windows 7). Программа в них одна, разница — в установщике.
 
 Нужно один раз (installer/tools, в git не попадает):
   Windows 10/11: python-3.11.9-embed-amd64.zip (python.org), WinSW.NET461.exe (github.com/winsw);
@@ -122,8 +126,8 @@ def build_tree(target: str) -> str:
     for name, src in t["winsw"].items():
         shutil.copy2(src, svc / name)
     xml = (HERE / "service" / "CRM-STO-service.xml").read_text(encoding="utf-8")
-    if not xml.isascii() or "__PORT__" not in xml:   # установщик правит файл как простой текст — только латиница
-        sys.exit("CRM-STO-service.xml: только латиница и метка __PORT__")
+    if not xml.isascii() or "__PORT__" not in xml or "__HTTPS__" not in xml:   # установщик правит как простой текст
+        sys.exit("CRM-STO-service.xml: только латиница и метки __PORT__, __HTTPS__")
     (svc / "CRM-STO-service.xml").write_text(xml, encoding="ascii")
     # 09.12.2026: .bat — только латиница и концы строк CRLF, иначе cmd.exe читает файл кусками (первая версия сломалась)
     bat = (HERE / "service" / "rollback.bat").read_text(encoding="utf-8")
@@ -156,26 +160,44 @@ def smoke(target: str) -> None:
     print(f"[{target}] проверка сборки: версия {r.stdout.strip()}")
 
 
-def compile_setup(target: str, ver: str) -> Path:
+# 09.12.2026 (брат): два комплекта для флешки — каждый в своей папке installer/out
+KITS = {"http": "Для Windows без шифрования", "https": "Для Windows с шифрованием"}
+# что ещё кладём в каждый комплект (из папки «без шифрования», где они лежат с первого раза)
+KIT_EXTRAS = ("Браузер-Supermium-для-Win7-8.exe", "Обновление-Windows7-32-бит-KB3063858.msu",
+              "Обновление-Windows7-64-бит-KB3063858.msu")
+
+
+def compile_setup(target: str, ver: str, kit: str) -> Path:
     iscc = _iscc()
     if not iscc.exists():
         sys.exit("Нет Inno Setup — установите installer/tools/innosetup-7.1.1-x64.exe (Далее → Далее → Готово)")
-    OUT.mkdir(exist_ok=True)
+    (OUT / KITS[kit]).mkdir(parents=True, exist_ok=True)
     label = TARGETS[target]["label"]
     args = [str(iscc), f"/DAppVer={ver}", f"/DBuildDir={build_dir(target)}", f"/DTarget={label}"]
     if target == "win7":
         args.append("/DWin7")
-    subprocess.run(args + [str(HERE / "crm-sto.iss")], check=True, cwd=HERE, capture_output=True)
-    return OUT / f"CRM-STO-Setup-{ver}-{label}.exe"
+    if kit == "https":
+        args.append("/DHttps")
+    r = subprocess.run(args + [str(HERE / "crm-sto.iss")], cwd=HERE, capture_output=True, text=True,
+                       encoding="cp866", errors="replace")
+    if r.returncode != 0:
+        sys.exit(f"[{target}/{kit}] Inno Setup:\n" + (r.stdout + r.stderr)[-3000:])
+    for extra in KIT_EXTRAS:   # браузер и обновления Windows 7 — в каждый комплект
+        src, dst = OUT / KITS["http"] / extra, OUT / KITS[kit] / extra
+        if src.exists() and not dst.exists():
+            shutil.copy2(src, dst)
+    return OUT / KITS[kit] / f"CRM-STO-Setup-{ver}-{label}{'-HTTPS' if kit == 'https' else ''}.exe"
 
 
 if __name__ == "__main__":
     targets = [a for a in sys.argv[1:] if a in TARGETS] or list(TARGETS)
+    kits = [a for a in sys.argv[1:] if a in KITS] or list(KITS)
     for tg in targets:
         v = build_tree(tg)
         precompile(tg)
         smoke(tg)
         if "--no-setup" in sys.argv:
             print(f"[{tg}] папка программы собрана:", build_dir(tg))
-        else:
-            print(f"[{tg}] готово:", compile_setup(tg, v))
+            continue
+        for kit in kits:
+            print(f"[{tg}/{kit}] готово:", compile_setup(tg, v, kit))
