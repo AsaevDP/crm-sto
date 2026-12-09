@@ -1328,6 +1328,16 @@
   xml — только латиница), брандмауэр, ярлыки, `WaitForCrm`, `port.txt` в папке данных. Вход в браузере: не на 8810 —
   cookie `crm_session_<порт>` (`main.py`, `config.PORT`). Проверено: рабочая на 8810 + установленная на 8812 сразу.
   Версия 1.0.5.
+  **Два установщика** (09.12, брат): `build.py [win10|win7]` → `CRM-STO-Setup-<вер>-Win10-11.exe` (Python 3.11 x64,
+  python.org) и `…-Win7-8.exe` (Windows 7 SP1 / 8 / 8.1: неофициальный Python 3.11.18 **32-разрядный** из
+  github.com/adang1345/PythonWin7; без pydantic 2 / pydantic_core / greenlet и без всех `.pyd` — вместо них
+  pydantic 1.10 из `tools/win7-wheels`, CRM pydantic напрямую не использует; служба WinSW .NET4 или .NET2 — по тому,
+  что есть, `HasNet4`). `.iss`: `#ifdef Win7`, `InitializeSetup` — «не та Windows» и для 7 проверка обновления
+  KB3063858 (`SetDefaultDllDirectories` в kernel32); порт — через `netstat` (в Windows 7 нет `Get-NetTCPConnection`).
+  Сборка для 7 проверена на этом ПК: 120 страниц без ошибок, 342 теста на её Python. **На настоящей Windows 7 не
+  проверялась.** Комплект для флешки в `installer/out`: оба установщика, `Обновление-Windows7-32/64-бит-KB3063858.msu`
+  (Microsoft), `Браузер-Supermium-для-Win7-8.exe` (Chrome 109 — последний для 7/8 — не знает `color-mix`, оформление
+  ломается; Supermium — новый Chromium для Windows 7). Инструкция — `docs/owner/02`, раздел 5.
 - Принтера наклеек и сканера пока нет: размер и режим — «Настройки → Наклейки и принтер», принтер — в окне печати.
 - **Шаг 8** (сервер Ubuntu/Docker, HTTPS, Alembic, PWA-иконка, бэкапы, ИБП) **не начинать без явного «го»** —
   сначала проверка готового и общий список правок.

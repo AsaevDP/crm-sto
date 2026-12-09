@@ -1,18 +1,27 @@
-"""Сборка установщика CRM СТО для Windows (09.12.2026).
+"""Сборка установщиков CRM СТО для Windows (09.12.2026).
 
-Запуск (из папки проекта):  .venv\\Scripts\\python installer\\build.py
+Запуск (из папки проекта):  .venv\\Scripts\\python installer\\build.py            — оба установщика
+                            .venv\\Scripts\\python installer\\build.py win10      — только Windows 10/11
+                            .venv\\Scripts\\python installer\\build.py win7       — только Windows 7/8
+                            … --no-setup — только папка программы (без Setup.exe)
+Результат: installer/out/CRM-STO-Setup-<версия>-Win10-11.exe и …-Win7-8.exe.
+
 Нужно один раз (installer/tools, в git не попадает):
-  python-3.11.9-embed-amd64.zip — python.org (Python внутри установщика, без установки на ПК СТО);
-  WinSW.NET461.exe — github.com/winsw (CRM как служба Windows);
-  inno/ISCC.exe — Inno Setup (собирает один файл Setup.exe).
-Результат: installer/out/CRM-STO-Setup-<версия>.exe.
+  Windows 10/11: python-3.11.9-embed-amd64.zip (python.org), WinSW.NET461.exe (github.com/winsw);
+  Windows 7/8:   python-3.11.18-embed-win32.zip (github.com/adang1345/PythonWin7 — неофициальный Python 3.11 для
+                 Windows 7, 32-разрядный: работает и на 32-, и на 64-разрядной Windows), WinSW.NET2.exe и WinSW.NET4.exe
+                 (служба под тот .NET, что есть: в Windows 7 — 3.5, в Windows 8 — 4.5),
+                 win7-wheels/pydantic-1.10.*.whl (старая pydantic без скомпилированных частей — новая на Windows 7
+                 не запускается; CRM pydantic напрямую не использует, её берёт FastAPI);
+  inno/ISCC.exe или обычная установка Inno Setup 7.
 
-Что внутри (папка installer/build/CRM-STO = будущая C:\\Program Files\\CRM-STO):
+Что внутри (папка installer/build/<цель>/CRM-STO = будущая C:\\Program Files\\CRM-STO):
   python/   — встроенный Python 3.11 + библиотеки из .venv (без тестовых: pytest, httpx…)
   app/      — программа CRM
-  service/  — служба Windows (WinSW + настройки), «Откатить обновление»
+  service/  — служба Windows (WinSW + настройки), «Откатить обновление», значок
   VERSION   — номер версии
 """
+import os
 import re
 import shutil
 import subprocess
@@ -23,13 +32,25 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 HERE = ROOT / "installer"
 TOOLS = HERE / "tools"
-BUILD = HERE / "build" / "CRM-STO"
 OUT = HERE / "out"
-PY_ZIP = TOOLS / "python-3.11.9-embed-amd64.zip"
-WINSW = TOOLS / "WinSW.NET461.exe"
+SITE = ROOT / ".venv" / "Lib" / "site-packages"
+
+TARGETS = {
+    "win10": {"label": "Win10-11", "py": TOOLS / "python-3.11.9-embed-amd64.zip",
+              "winsw": {"CRM-STO-service.exe": TOOLS / "WinSW.NET461.exe"}},
+    # Windows 7 / 8 / 8.1: 32-разрядный Python 3.11 для Windows 7; служба — две версии, установщик ставит подходящую
+    "win7": {"label": "Win7-8", "py": TOOLS / "python-3.11.18-embed-win32.zip",
+             "winsw": {"winsw-net4.exe": TOOLS / "WinSW.NET4.exe", "winsw-net2.exe": TOOLS / "WinSW.NET2.exe"}},
+}
+# Только для тестов и разработки — в установщик не кладём
+SKIP_PKGS = re.compile(r"^(pytest|_pytest|pluggy|iniconfig|pip|setuptools|wheel|_distutils_hack|httpx|httpcore|"
+                       r"certifi|distutils-precedence\.pth|py\.py)([-_.].*)?$", re.I)
+# Windows 7: новые pydantic (pydantic_core — Rust) и greenlet там не запускаются — заменяем / убираем
+SKIP_WIN7 = re.compile(r"^(pydantic|pydantic_core|annotated_types|typing_inspection|greenlet)([-_.].*)?$", re.I)
+
+
 def _iscc() -> Path:
     """Inno Setup: своя папка installer/tools/inno или обычная установка («Далее, Далее, Готово»)."""
-    import os
     for p in (TOOLS / "inno",
               Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Inno Setup 7",
               Path(os.environ.get("ProgramFiles", "")) / "Inno Setup 7",
@@ -41,13 +62,6 @@ def _iscc() -> Path:
     return TOOLS / "inno" / "ISCC.exe"
 
 
-ISCC = _iscc()
-SITE = ROOT / ".venv" / "Lib" / "site-packages"
-# Только для тестов и разработки — в установщик не кладём
-SKIP_PKGS = re.compile(r"^(pytest|_pytest|pluggy|iniconfig|pip|setuptools|wheel|_distutils_hack|httpx|httpcore|"
-                       r"certifi|distutils-precedence\.pth|py\.py)([-_.].*)?$", re.I)
-
-
 def version() -> str:
     text = (ROOT / "app" / "version.py").read_text(encoding="utf-8")
     return re.search(r'VERSION = "([^"]+)"', text).group(1)
@@ -57,37 +71,56 @@ def _ignore(_dir, names):   # чужие .pyc из .venv не берём — com
     return [n for n in names if n in ("__pycache__",) or n.endswith((".pyc", ".pyo"))]
 
 
-def build_tree() -> str:
+def build_dir(target: str) -> Path:
+    return HERE / "build" / target / "CRM-STO"
+
+
+def build_tree(target: str) -> str:
+    t = TARGETS[target]
     ver = version()
-    for need in (PY_ZIP, WINSW):
+    for need in [t["py"], *t["winsw"].values()]:
         if not need.exists():
             sys.exit(f"Нет файла {need} — см. начало build.py")
-    if BUILD.exists():
-        shutil.rmtree(BUILD)
-    BUILD.mkdir(parents=True)
+    build = build_dir(target)
+    if build.parent.exists():
+        shutil.rmtree(build.parent)
+    build.mkdir(parents=True)
     # 1) Python: встроенный пакет + путь к библиотекам и к программе
-    py = BUILD / "python"
-    with zipfile.ZipFile(PY_ZIP) as z:
+    py = build / "python"
+    with zipfile.ZipFile(t["py"]) as z:
         z.extractall(py)
     pth = next(py.glob("python3*._pth"))
     pth.write_text("python311.zip\n.\nLib\\site-packages\n..\nimport site\n", encoding="utf-8")
-    # 2) библиотеки из .venv (кроме тестовых)
+    # 2) библиотеки из .venv (кроме тестовых; для Windows 7 — без скомпилированных частей)
     dst = py / "Lib" / "site-packages"
     dst.mkdir(parents=True)
     for item in SITE.iterdir():
         if SKIP_PKGS.match(item.name) or item.name == "__pycache__":
             continue
+        if target == "win7" and SKIP_WIN7.match(item.name):
+            continue
         if item.is_dir():
             shutil.copytree(item, dst / item.name, ignore=_ignore)
         else:
             shutil.copy2(item, dst / item.name)
+    if target == "win7":
+        wheels = sorted((TOOLS / "win7-wheels").glob("pydantic-1.10*.whl"))
+        if not wheels:
+            sys.exit("Нет installer/tools/win7-wheels/pydantic-1.10*.whl — см. начало build.py")
+        with zipfile.ZipFile(wheels[-1]) as z:
+            z.extractall(dst)
+        # скомпилированные ускорители (MarkupSafe, SQLAlchemy) — 64-разрядные, в 32-разрядном Python не загрузятся;
+        # без них библиотеки сами работают на обычном Python (чуть медленнее, для СТО незаметно)
+        for pyd in dst.rglob("*.pyd"):
+            pyd.unlink()
     # 3) программа
-    shutil.copytree(ROOT / "app", BUILD / "app", ignore=_ignore)
-    (BUILD / "VERSION").write_text(ver, encoding="utf-8")
-    # 4) служба и «Откатить обновление»
-    svc = BUILD / "service"
+    shutil.copytree(ROOT / "app", build / "app", ignore=_ignore)
+    (build / "VERSION").write_text(ver, encoding="utf-8")
+    # 4) служба, «Откатить обновление», значок
+    svc = build / "service"
     svc.mkdir()
-    shutil.copy2(WINSW, svc / "CRM-STO-service.exe")
+    for name, src in t["winsw"].items():
+        shutil.copy2(src, svc / name)
     xml = (HERE / "service" / "CRM-STO-service.xml").read_text(encoding="utf-8")
     if not xml.isascii() or "__PORT__" not in xml:   # установщик правит файл как простой текст — только латиница
         sys.exit("CRM-STO-service.xml: только латиница и метка __PORT__")
@@ -103,37 +136,46 @@ def build_tree() -> str:
     return ver
 
 
-def precompile() -> None:
-    """09.12.2026: первый запуск после установки шёл ~35 с — Python переводил все файлы CRM в быстрый вид (.pyc).
-    Делаем это при сборке (тем же встроенным Python), запуск — за несколько секунд."""
-    py = BUILD / "python" / "python.exe"
-    subprocess.run([str(py), "-m", "compileall", "-q", "-j", "0", "app", "python\\Lib\\site-packages"],
-                   cwd=BUILD, check=True)
+def precompile(target: str) -> None:
+    """09.12.2026: файлы CRM в быстрый вид (.pyc) — при сборке, тем же встроенным Python."""
+    build = build_dir(target)
+    subprocess.run([str(build / "python" / "python.exe"), "-m", "compileall", "-q", "-j", "0", "app",
+                    "python\\Lib\\site-packages"], cwd=build, check=True)
 
 
-def smoke() -> None:
-    """Проверка сборки: встроенный Python видит библиотеки и программу (импорт app.main)."""
-    py = BUILD / "python" / "python.exe"
-    r = subprocess.run([str(py), "-c", "import fastapi, uvicorn, sqlalchemy, openpyxl, app.version as v; print(v.VERSION)"],
-                       cwd=BUILD, capture_output=True, text=True)
+def smoke(target: str) -> None:
+    """Встроенный Python видит библиотеки и программу; CRM целиком загружается (import app.main)."""
+    build = build_dir(target)
+    env = {**os.environ, "CRM_DATA_DIR": str(HERE / "build" / target / "smoke-data"), "CRM_PROD": "1"}
+    r = subprocess.run([str(build / "python" / "python.exe"), "-c",
+                        "import struct, pydantic, app.main, app.version as v; "
+                        "print(v.VERSION, struct.calcsize('P') * 8, 'бит, pydantic', pydantic.VERSION)"],
+                       cwd=build, capture_output=True, text=True, env=env, encoding="utf-8")
     if r.returncode != 0:
-        sys.exit("Встроенный Python не запускает CRM:\n" + r.stderr[-2000:])
-    print("Проверка сборки: версия", r.stdout.strip())
+        sys.exit(f"[{target}] встроенный Python не запускает CRM:\n" + r.stderr[-3000:])
+    print(f"[{target}] проверка сборки: версия {r.stdout.strip()}")
 
 
-def compile_setup(ver: str) -> Path:
-    if not ISCC.exists():
+def compile_setup(target: str, ver: str) -> Path:
+    iscc = _iscc()
+    if not iscc.exists():
         sys.exit("Нет Inno Setup — установите installer/tools/innosetup-7.1.1-x64.exe (Далее → Далее → Готово)")
     OUT.mkdir(exist_ok=True)
-    subprocess.run([str(ISCC), f"/DAppVer={ver}", f"/DBuildDir={BUILD}", str(HERE / "crm-sto.iss")], check=True, cwd=HERE)
-    return OUT / f"CRM-STO-Setup-{ver}.exe"
+    label = TARGETS[target]["label"]
+    args = [str(iscc), f"/DAppVer={ver}", f"/DBuildDir={build_dir(target)}", f"/DTarget={label}"]
+    if target == "win7":
+        args.append("/DWin7")
+    subprocess.run(args + [str(HERE / "crm-sto.iss")], check=True, cwd=HERE, capture_output=True)
+    return OUT / f"CRM-STO-Setup-{ver}-{label}.exe"
 
 
 if __name__ == "__main__":
-    v = build_tree()
-    precompile()
-    smoke()
-    if "--no-setup" in sys.argv:
-        print("Папка программы собрана:", BUILD)
-    else:
-        print("Готово:", compile_setup(v))
+    targets = [a for a in sys.argv[1:] if a in TARGETS] or list(TARGETS)
+    for tg in targets:
+        v = build_tree(tg)
+        precompile(tg)
+        smoke(tg)
+        if "--no-setup" in sys.argv:
+            print(f"[{tg}] папка программы собрана:", build_dir(tg))
+        else:
+            print(f"[{tg}] готово:", compile_setup(tg, v))

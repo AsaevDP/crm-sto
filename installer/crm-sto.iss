@@ -5,7 +5,11 @@
   #define AppVer "1.0.0"
 #endif
 #ifndef BuildDir
-  #define BuildDir "build\CRM-STO"
+  #define BuildDir "build\win10\CRM-STO"
+#endif
+; 09.12.2026 (брат): два установщика — для Windows 10/11 и для Windows 7/8 (build.py передаёт Target и Win7)
+#ifndef Target
+  #define Target "Win10-11"
 #endif
 
 [Setup]
@@ -19,17 +23,21 @@ DefaultGroupName=CRM СТО
 DisableProgramGroupPage=yes
 DisableDirPage=yes
 PrivilegesRequired=admin
+#ifndef Win7
+; Windows 10/11 — 64-разрядный Python
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-MinVersion=10.0
+#endif
+; запускается на 7 SP1 и новее; «не та Windows» — понятное сообщение в InitializeSetup
+MinVersion=6.1sp1
 OutputDir=out
-OutputBaseFilename=CRM-STO-Setup-{#AppVer}
+OutputBaseFilename=CRM-STO-Setup-{#AppVer}-{#Target}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayName=CRM СТО {#AppVer}
 UninstallDisplayIcon={app}\service\crm.ico
-SetupIconFile=build\CRM-STO\service\crm.ico
+SetupIconFile={#BuildDir}\service\crm.ico
 CloseApplications=no
 
 [Languages]
@@ -40,7 +48,14 @@ Name: "{commonappdata}\CRM-STO"; Flags: uninsneveruninstall
 
 [Files]
 ; при обновлении старые файлы программы убираются целиком (кроме данных — они не здесь)
+#ifdef Win7
+Source: "{#BuildDir}\*"; DestDir: "{app}"; Excludes: "winsw-*.exe"; Flags: ignoreversion recursesubdirs createallsubdirs
+; служба: в Windows 8 / 8.1 есть .NET 4.5, в Windows 7 — 3.5 — ставим подходящую
+Source: "{#BuildDir}\service\winsw-net4.exe"; DestDir: "{app}\service"; DestName: "CRM-STO-service.exe"; Flags: ignoreversion; Check: HasNet4
+Source: "{#BuildDir}\service\winsw-net2.exe"; DestDir: "{app}\service"; DestName: "CRM-STO-service.exe"; Flags: ignoreversion; Check: not HasNet4
+#else
 Source: "{#BuildDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#endif
 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\app"
@@ -100,15 +115,70 @@ begin
   end;
 end;
 
-// Порт кто-то слушает? (PowerShell: Get-NetTCPConnection понимает и русскую Windows)
+// Порт кто-то слушает? netstat есть во всех Windows (PowerShell-команды для этого в Windows 7 нет); строка
+// «TCP 0.0.0.0:8810 0.0.0.0:0 …» — порт слушают (слово LISTENING в русской Windows другое, поэтому по адресам)
 function PortBusy(Port: String): Boolean;
 var
   Code: Integer;
 begin
   Result := False;
-  if Exec('powershell.exe', '-NoProfile -NonInteractive -Command "if (Get-NetTCPConnection -State Listen -LocalPort ' + Port +
-          ' -ErrorAction SilentlyContinue) { exit 1 } else { exit 0 }"', '', SW_HIDE, ewWaitUntilTerminated, Code) then
-    Result := (Code = 1);
+  if Exec(ExpandConstant('{cmd}'), '/C netstat -an -p tcp | findstr /R /C:"TCP  *[0-9.]*:' + Port + '  *0\.0\.0\.0:0 "',
+          '', SW_HIDE, ewWaitUntilTerminated, Code) then
+    Result := (Code = 0);
+end;
+
+function HasNet4: Boolean;
+begin
+  Result := IsDotNetInstalled(net45, 0);
+end;
+
+#ifdef Win7
+// Windows 7: Python нужен «SetDefaultDllDirectories» из обновления KB2533623 / KB3063858 — есть ли он в Windows
+function GetModuleHandleW(Name: String): THandle; external 'GetModuleHandleW@kernel32.dll stdcall';
+function GetProcAddress(Module: THandle; Name: AnsiString): THandle; external 'GetProcAddress@kernel32.dll stdcall';
+
+function HasDllDirsUpdate: Boolean;
+begin
+  Result := GetProcAddress(GetModuleHandleW('kernel32.dll'), 'SetDefaultDllDirectories') <> 0;
+end;
+#endif
+
+// 09.12.2026: два установщика — запустили не тот, понятно сказать, какой нужен
+function InitializeSetup: Boolean;
+var
+  V: TWindowsVersion;
+begin
+  Result := True;
+  GetWindowsVersionEx(V);
+#ifdef Win7
+  if not HasDllDirsUpdate then
+  begin
+    MsgBox('Для CRM в Windows 7 нужно одно обновление Windows (KB3063858).' + #13#10 + #13#10 +
+           'Оно лежит на флешке рядом с этим установщиком:' + #13#10 +
+           '  «Обновление-Windows7-32-бит-KB3063858.msu» — для 32-разрядной Windows,' + #13#10 +
+           '  «Обновление-Windows7-64-бит-KB3063858.msu» — для 64-разрядной.' + #13#10 +
+           '(Разрядность: Пуск → правой кнопкой «Компьютер» → Свойства → «Тип системы».)' + #13#10 + #13#10 +
+           'Установите его двойным щелчком, перезагрузите компьютер и запустите этот установщик снова.',
+           mbError, MB_OK);
+    Result := False;
+    Exit;
+  end;
+  if V.Major >= 10 then
+  begin
+    MsgBox('Этот установщик — для старых Windows 7 и 8.' + #13#10 + #13#10 +
+           'У вас Windows 10 или 11 — запустите установщик с «Win10-11» в названии (CRM-STO-Setup-…-Win10-11.exe).',
+           mbError, MB_OK);
+    Result := False;
+  end;
+#else
+  if V.Major < 10 then
+  begin
+    MsgBox('Этот установщик — для Windows 10 и 11.' + #13#10 + #13#10 +
+           'У вас Windows 7 или 8 — запустите установщик с «Win7-8» в названии (CRM-STO-Setup-…-Win7-8.exe).',
+           mbError, MB_OK);
+    Result := False;
+  end;
+#endif
 end;
 
 procedure InitializeWizard;
