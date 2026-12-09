@@ -115,9 +115,14 @@ PG_ACCOUNT = r"NT AUTHORITY\NetworkService"
 
 
 def grant_pgdata(pgdata: Path):
+    """Права — только на саму папку (наследуемые), всё внутри — «как у папки» (/reset).
+    10.12.2026: первая версия ставила права с /T на каждый файл: у файла пометки (OI)(CI) не бывает, и файлы
+    оставались вообще без прав — их не мог прочитать никто, даже Windows («Permission denied» у службы базы).
+    /reset чинит и такие файлы (у владельца — администраторов — право менять права есть всегда). Проверено на папке."""
     if os.name == "nt" and not os.getenv("CRM_SETUP_NO_ACL"):
         run(["icacls", str(pgdata), "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F",
-             "*S-1-5-20:(OI)(CI)F", "/T", "/Q"], check=False)
+             "*S-1-5-20:(OI)(CI)F", "/Q"], check=False)
+        run(["icacls", str(pgdata / "*"), "/reset", "/T", "/C", "/Q"], check=False)
 
 
 def _conf(pgdata: Path, port: int):

@@ -154,12 +154,23 @@ begin
   Result := HasOldData and (DataPage.SelectedValueIndex = 1);
 end;
 
+// Предлагать перенос из Lite: Lite с базой есть, а переноса ещё не было (и при повторной установке поверх неудачной;
+// если в базе Pro уже есть данные, переносчик сам откажет и Lite запустится снова)
+function LiteOffer: Boolean;
+begin
+#ifdef Pro
+  Result := HasLite and not FileExists(DataDir + '\moved-from-lite.txt');
+#else
+  Result := False;
+#endif
+end;
+
 function MoveLite: Boolean;
 begin
 #ifdef Pro
   // 10.12.2026: и когда остались данные прошлой Pro (неудачная установка) — переносчик сам откажет, если в базе Pro
   // уже есть данные, и Lite запустится снова
-  Result := HasLite and (not IsUpgrade) and (MovePage.SelectedValueIndex = 0);
+  Result := LiteOffer and (MovePage.SelectedValueIndex = 0);
 #else
   Result := False;
 #endif
@@ -330,7 +341,8 @@ begin
   After := wpWelcome;
   IsUpgrade := InstalledPort <> '';
 #ifdef Pro
-  HasOldData := (not IsUpgrade) and FileExists(DataDir + '\pgdata\PG_VERSION');
+  // папку базы видно и тогда, когда внутрь не заглянуть (права) — поэтому сама папка, а не файл в ней
+  HasOldData := (not IsUpgrade) and DirExists(DataDir + '\pgdata');
   HasLite := FileExists(ExpandConstant('{commonappdata}\CRM-STO\crm.db'));
   LitePort := PortOfInstall('CRM-STO');
   LiteVer := ReadLiteVersion;
@@ -383,7 +395,7 @@ begin
     Result := not NeedAdmin;
 #ifdef Pro
   if PageID = MovePage.ID then
-    Result := not (HasLite and (not IsUpgrade));
+    Result := not LiteOffer;
 #endif
 end;
 
