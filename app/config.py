@@ -60,6 +60,10 @@ if PROD and DEMO:
 # Cookie только по HTTPS (на хостинге и на шаге 8)
 # 10.12.2026: версия Pro (PostgreSQL) ставится отдельной программой рядом с Lite — свои ярлыки «CRM СТО Pro» и служба
 PRO = os.getenv("CRM_EDITION") == "pro" or DATABASE_URL.startswith("postgresql")
+if os.getenv("CRM_EDITION") == "pro" and not DATABASE_URL.startswith("postgresql"):
+    # 10.12.2026: установка Pro не доделана (нет .env с адресом базы) — не запускаемся молча на пустой SQLite
+    raise RuntimeError(f"CRM Pro: не найден адрес базы PostgreSQL (файл {DATA_DIR / '.env'}). "
+                       "Запустите установщик CRM СТО Pro ещё раз.")
 APP_TITLE = "CRM СТО Pro" if os.getenv("CRM_EDITION") == "pro" else "CRM СТО"   # группа «Пуск», ярлыки
 SERVICE_ID = os.getenv("CRM_SERVICE_ID", "CRM-STO-Pro" if os.getenv("CRM_EDITION") == "pro" else "CRM-STO")
 COOKIE_SECURE = os.getenv("COOKIE_SECURE") == "1" or os.getenv("CRM_HTTPS") == "1"   # 09.12.2026: и у версии с шифрованием

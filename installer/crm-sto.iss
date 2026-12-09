@@ -157,7 +157,9 @@ end;
 function MoveLite: Boolean;
 begin
 #ifdef Pro
-  Result := HasLite and (not IsUpgrade) and (not HasOldData) and (MovePage.SelectedValueIndex = 0);
+  // 10.12.2026: и когда остались данные прошлой Pro (неудачная установка) — переносчик сам откажет, если в базе Pro
+  // уже есть данные, и Lite запустится снова
+  Result := HasLite and (not IsUpgrade) and (MovePage.SelectedValueIndex = 0);
 #else
   Result := False;
 #endif
@@ -381,7 +383,7 @@ begin
     Result := not NeedAdmin;
 #ifdef Pro
   if PageID = MovePage.ID then
-    Result := not (HasLite and (not IsUpgrade) and (not HasOldData));
+    Result := not (HasLite and (not IsUpgrade));
 #endif
 end;
 

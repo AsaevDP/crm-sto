@@ -96,13 +96,28 @@ def service_state(name: str) -> str:
 
 def wait_db(sec: dict, superuser=True, seconds=90) -> bool:
     import psycopg
-    for _ in range(seconds):
+    end = time.time() + seconds
+    while time.time() < end:
         try:
             with psycopg.connect(url(sec, superuser, "postgres").replace("+psycopg", ""), connect_timeout=3):
                 return True
         except Exception:  # noqa: BLE001
+            # служба базы уже остановилась сама (ошибка при запуске) — ждать дальше нечего
+            if os.name == "nt" and time.time() > end - seconds + 15 and service_state(PG_SERVICE) == "STOPPED":
+                return False
             time.sleep(1)
     return False
+
+
+# 10.12.2026: служба базы — от встроенного пользователя Windows NetworkService (как у официального установщика
+# PostgreSQL). Папка базы — только ему, Windows и администраторам; обычным пользователям компьютера её не прочитать.
+PG_ACCOUNT = r"NT AUTHORITY\NetworkService"
+
+
+def grant_pgdata(pgdata: Path):
+    if os.name == "nt" and not os.getenv("CRM_SETUP_NO_ACL"):
+        run(["icacls", str(pgdata), "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F",
+             "*S-1-5-20:(OI)(CI)F", "/T", "/Q"], check=False)
 
 
 def _conf(pgdata: Path, port: int):
@@ -135,11 +150,6 @@ def init(data: Path, pgbin: Path, port: int, no_service: bool = False) -> int:
         finally:
             pw.unlink(missing_ok=True)
         _conf(pgdata, port)
-        # папку базы — только Windows (служба базы работает от её имени) и администраторам; обычным пользователям
-        # компьютера файлы базы не прочитать
-        if os.name == "nt" and not os.getenv("CRM_SETUP_NO_ACL"):
-            run(["icacls", str(pgdata), "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F",
-                 "*S-1-5-32-544:(OI)(CI)F", "/T", "/Q"], check=False)
     elif not sec:
         raise RuntimeError(f"Папка базы {pgdata} есть, а файла с паролем {secret_file(data)} нет — "
                            "восстановите его из копии или начните с чистой базы")
@@ -151,17 +161,24 @@ def init(data: Path, pgbin: Path, port: int, no_service: bool = False) -> int:
                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                        env={**os.environ, "LC_ALL": "C"}, creationflags=NOWIN, timeout=120)
     state = "RUNNING" if no_service else service_state(PG_SERVICE)
+    if not no_service:
+        grant_pgdata(pgdata)
     if not state:
         say(f"Регистрирую службу {PG_SERVICE}")
-        run([str(pgbin / "pg_ctl.exe"), "register", "-N", PG_SERVICE, "-D", str(pgdata), "-S", "auto", "-w"])
+        run([str(pgbin / "pg_ctl.exe"), "register", "-N", PG_SERVICE, "-D", str(pgdata), "-S", "auto", "-w",
+             "-U", PG_ACCOUNT])
         run(["sc", "description", PG_SERVICE, "База PostgreSQL для CRM СТО Pro (только этот компьютер)"], check=False)
         run(["sc", "failure", PG_SERVICE, "reset=", "3600", "actions=", "restart/10000/restart/30000/restart/60000"],
             check=False)
+    if not no_service:
+        # 10.12.2026: первая версия регистрировала службу от LocalSystem — та с урезанными правами не читала свою папку
+        run(["sc", "config", PG_SERVICE, "obj=", PG_ACCOUNT, "password=", ""], check=False)
     if not no_service and service_state(PG_SERVICE) != "RUNNING":
         say(f"Запускаю службу {PG_SERVICE}")
         run(["sc", "start", PG_SERVICE], check=False)
     if not wait_db(sec):
-        raise RuntimeError(f"База PostgreSQL не отвечает (порт {sec['port']}). Журнал базы: {pgdata / 'log'}")
+        raise RuntimeError(f"База PostgreSQL не отвечает (порт {sec['port']}). Журнал базы: {pgdata / 'log'}, "
+                           "а также «Просмотр событий Windows → Приложение», источник PostgreSQL")
     import psycopg
     with psycopg.connect(url(sec, True, "postgres").replace("+psycopg", ""), autocommit=True) as c:
         if not c.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (ROLE,)).fetchone():
