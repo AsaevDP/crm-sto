@@ -38,9 +38,8 @@ def main(argv: list[str]) -> int:
         subprocess.run(["sc", "config", "CRM-STO", "start=", "demand"], capture_output=True)
         subprocess.run([svc, "stop"], capture_output=True)
     # 09.12.2026: ждём, пока CRM ДЕЙСТВИТЕЛЬНО закроется и отпустит файл базы (до 2 минут)
-    p = dbversion._path()
     for _ in range(120):
-        if not p or dbversion.db_free(p):
+        if dbversion.is_free():   # 09.12.2026: и для PostgreSQL (версия Pro)
             break
         time.sleep(1)
     else:

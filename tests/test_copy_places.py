@@ -1,3 +1,4 @@
+import os
 """Места для копий (05.12.2026, брат): второй диск / флешка — туда только КОПИЯ всех данных.
 - добавить место (проверки адреса), «Сделать копию сейчас»: база (zip), архивы, копия фото, «КОПИИ — КАК УСТРОЕНО»;
 - переписывается только изменившееся, пропавшее из CRM — убирается (пропало больше половины — ничего не удаляем);
@@ -71,7 +72,8 @@ def test_add_copy_mirror_and_retention(client, tmp_path):
     zips = list((base / cp.DB_DIR).glob("crm-*.zip"))
     assert len(zips) == 1
     with zipfile.ZipFile(zips[0]) as z:
-        assert z.namelist() == ["crm.db"] and z.getinfo("crm.db").file_size > 0
+        name = "crm.dump" if os.getenv("CRM_TEST_PG") else "crm.db"   # 09.12.2026: у версии Pro — копия pg_dump
+        assert z.namelist() == [name] and z.getinfo(name).file_size > 0
     with SessionLocal() as db:
         main_arch = ca.root(db, _bid())
     assert (base / cp.ARCH_DIR / "Бухгалтерия" / "Бухгалтерия.xlsx").exists()

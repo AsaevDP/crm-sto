@@ -13,3 +13,6 @@ media/
 installer/tools/
 installer/build/
 installer/out/
+
+# PostgreSQL для проверки версии Pro на этом ПК (09.12.2026)
+.pg/

@@ -8,6 +8,15 @@ _tmp = tempfile.mkdtemp()
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/test.db".replace("\\", "/")
 os.environ["CRM_DATA_DIR"] = _tmp  # фото тестов — тоже во временную папку
 
+# 09.12.2026 (версия Pro): CRM_TEST_PG=postgresql+psycopg://… — те же тесты на PostgreSQL. База очищается целиком.
+if os.getenv("CRM_TEST_PG"):
+    os.environ["DATABASE_URL"] = os.environ["CRM_TEST_PG"]
+    import psycopg  # noqa: E402
+    with psycopg.connect(os.environ["CRM_TEST_PG"].replace("postgresql+psycopg://", "postgresql://"),
+                         autocommit=True) as _c:
+        _c.execute("DROP SCHEMA public CASCADE")
+        _c.execute("CREATE SCHEMA public")
+
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.main import app  # noqa: E402

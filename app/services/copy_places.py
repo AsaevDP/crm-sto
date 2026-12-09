@@ -222,27 +222,32 @@ def _db_file() -> Path | None:
 def _db_copy(folder: Path, force: bool) -> Path | None:
     """Копия базы на сегодня: снимок встроенным способом SQLite (с тем, что ещё в -wal) → zip. Сегодняшняя уже есть —
     только по кнопке (force) переписываем."""
-    src = _db_file()
-    if src is None:
+    from . import pgtools
+    pg = pgtools.is_pg()   # 09.12.2026 (версия Pro): внутри zip — crm.dump (pg_dump) вместо crm.db
+    src = None if pg else _db_file()
+    if src is None and not pg:
         return None
     folder.mkdir(parents=True, exist_ok=True)
     out = folder / f"crm-{date.today():%Y-%m-%d}.zip"
     if out.exists() and not force:
         return out
     with tempfile.TemporaryDirectory(dir=folder) as tmpd:
-        snap = Path(tmpd) / "crm.db"
-        con = sqlite3.connect(str(src), timeout=30)
-        try:
-            o = sqlite3.connect(str(snap))
+        snap = Path(tmpd) / ("crm.dump" if pg else "crm.db")
+        if pg:
+            pgtools.dump(snap)
+        else:
+            con = sqlite3.connect(str(src), timeout=30)
             try:
-                con.backup(o)
+                o = sqlite3.connect(str(snap))
+                try:
+                    con.backup(o)
+                finally:
+                    o.close()
             finally:
-                o.close()
-        finally:
-            con.close()
+                con.close()
         tmpzip = Path(tmpd) / "crm.zip"
         with zipfile.ZipFile(tmpzip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as z:
-            z.write(snap, "crm.db")
+            z.write(snap, snap.name)
         shutil.move(str(tmpzip), str(out))
     return out
 

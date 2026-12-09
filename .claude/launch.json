@@ -46,6 +46,14 @@
       "autoPort": false
     },
     {
+      "name": "crmsto-pro",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8890"],
+      "env": { "CRM_DATA_DIR": "data/try-pro", "DATABASE_URL": "postgresql+psycopg://postgres@127.0.0.1:5433/crm_dev" },
+      "port": 8890,
+      "autoPort": false
+    },
+    {
       "name": "crmsto-5",
       "runtimeExecutable": ".venv/Scripts/python.exe",
       "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8860"],

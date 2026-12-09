@@ -123,8 +123,12 @@ def test_client_archive_export_and_restore(client):
     assert "добавлять нечего" in page, page[page.find('id="restore"'):][:1500]
     # «CRM сломалась»: клиента и его наряд стёрли из базы
     with engine.connect() as con:
-        con.exec_driver_sql("PRAGMA foreign_keys=OFF")
-        ids = {"w": wo.id.hex, "c": cid.hex, "v": wo.vehicle_id.hex}
+        if con.dialect.name == "sqlite":
+            con.exec_driver_sql("PRAGMA foreign_keys=OFF")
+            ids = {"w": wo.id.hex, "c": cid.hex, "v": wo.vehicle_id.hex}
+        else:   # 09.12.2026: те же тесты на PostgreSQL (версия Pro)
+            con.exec_driver_sql("SET session_replication_role = replica")
+            ids = {"w": wo.id, "c": cid, "v": wo.vehicle_id}
         for t in ("wo_works", "wo_parts", "wo_findings", "wo_photos", "wo_status_history", "payments", "order_masters"):
             con.execute(text(f"DELETE FROM {t} WHERE work_order_id=:w"), ids)
         con.execute(text("DELETE FROM audit_log WHERE record_id=:s"), {"s": str(wo.id)})

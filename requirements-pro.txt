@@ -1,0 +1,3 @@
+# Версия Pro (PostgreSQL), 09.12.2026: всё, что у Lite, + драйвер PostgreSQL
+-r requirements.txt
+psycopg[binary]==3.2.3

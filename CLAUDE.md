@@ -1373,6 +1373,23 @@
   каждом запуске — после обновления). Установщик **ждёт полной остановки** старой CRM (`CrmRunning`, до 60 с).
   Инструкция — `docs/owner/02`, разделы 1, 7 («Забыли пароль админа»), 8. Тесты: `test_prod_setup.py`,
   `test_reset_admin.py`, `test_app_icon.py`.
+- 09.12.2026 (брат): **Lite и Pro.** Lite = SQLite (установщики выше; папки в `installer/out` брат назвал «… Lite»),
+  **Pro = PostgreSQL, всегда с шифрованием**: будут папки «Для Windows 10-11 Pro» (.exe: CRM + PostgreSQL службами,
+  без Windows 7/8) и «Для сервера Pro» (Ubuntu Server 24.04, Docker, установка с флешки без интернета). План — 8 шагов
+  (память `pro-version-plan`), к каждому — инструкция. **Код один на обе базы**, база — `DATABASE_URL`.
+  **Шаг 1–2 готовы:** на PostgreSQL текстовые поля без длины (`db._pg_varchar` — в SQLite длина не проверялась, в
+  базе есть значения длиннее String(n)); `db.now()` строго растёт (на Windows часы шагами ~15 мс: равные `created_at`,
+  PostgreSQL отдавал строки не по порядку); пул соединений 10 + 20. Копии на PostgreSQL — `services/pgtools.py`
+  (pg_dump `.dump`, pg_restore; программы — `PG_BIN`, `.pg/pgsql/bin` или PATH): `backup`, `dbversion` (копия «перед
+  обновлением», откат, `is_free`), `copy_places` (в zip — `crm.dump`), «КОПИИ — КАК УСТРОЕНО» (пункт Б для Pro).
+  **Переезд** `python -m app.to_pro --from crm.db --to postgresql+psycopg://…` (`app/to_pro.py`: только в пустую базу,
+  та же версия, сверка строк, денег и связей, отчёт). **«Вернуть копию базы»** — `python -m app.restore_db` (обе базы).
+  Alembic пока не нужен (`add_missing_columns` работает и на PostgreSQL). **PostgreSQL для проверки на этом ПК** —
+  `.pg/` (не в git; 18.7, порт 5433, `postgres` без пароля, только 127.0.0.1; запуск
+  `$env:PGDATA=".pg\data"; .pg\pgsql\bin\pg_ctl -o "-p 5433" -l .pg\log.txt start`; песочница Claude не даёт
+  запускать программы вне папки проекта). Тесты на PostgreSQL: `$env:CRM_TEST_PG="postgresql+psycopg://postgres@127.0.0.1:5433/crm_test"`
+  (база очищается), свои — `tests/test_pro_pg.py`. Preview `crmsto-pro` (8890, база `crm_dev` — перенесённая копия
+  рабочей). Драйвер — `requirements-pro.txt`. Инструкция — `docs/owner/04-versiya-pro.md`.
 - Принтера наклеек и сканера пока нет: размер и режим — «Настройки → Наклейки и принтер», принтер — в окне печати.
 - **Шаг 8** (сервер Ubuntu/Docker, HTTPS, Alembic, PWA-иконка, бэкапы, ИБП) **не начинать без явного «го»** —
   сначала проверка готового и общий список правок.

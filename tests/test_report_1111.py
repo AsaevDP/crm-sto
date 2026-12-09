@@ -2,6 +2,8 @@
 import uuid
 from decimal import Decimal
 
+import pytest
+
 from sqlalchemy import func, select
 
 from app.db import SessionLocal
@@ -397,6 +399,9 @@ def test_lift_one_car_and_stock_adjust_limits(client):
 
 
 def test_backup_restores(tmp_path):
+    import os
+    if os.getenv("CRM_TEST_PG"):
+        pytest.skip("копия SQLite-файла; у PostgreSQL — tests/test_pro_pg.py")
     from app.services import backup
     p = backup.make("test")
     assert p and p.exists() and backup.check(p)

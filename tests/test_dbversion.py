@@ -1,8 +1,12 @@
 """Версия базы и безопасное обновление (09.12.2026): копия «перед обновлением», запрет старой программы на новой
 базе, откат из копии."""
+import os
 import sqlite3
 
 import pytest
+
+# Эти проверки — про файл SQLite (Lite). У PostgreSQL (Pro) свои: tests/test_pro_pg.py
+pytestmark = pytest.mark.skipif(bool(os.getenv("CRM_TEST_PG")), reason="только SQLite")
 
 from app.services import dbversion as dv
 from app.version import VERSION

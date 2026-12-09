@@ -10,9 +10,10 @@
 После запуска (структура базы дополнена — create_all, add_missing_columns, разовые исправления) — `stamp` пишет
 текущую версию.
 
-Почему не Alembic сейчас: на SQLite все изменения CRM — новые таблицы и колонки, их уже 40+ раз безопасно
-добавляют create_all + add_missing_columns на рабочей базе. Alembic (пошаговые миграции) понадобится для
-переезда на PostgreSQL (этап 3) — подключим тогда, начиная с этой версии как исходной точки."""
+Почему не Alembic: все изменения CRM — новые таблицы и колонки, их уже 40+ раз безопасно добавляют create_all +
+add_missing_columns на рабочей базе. 09.12.2026 (версия Pro) проверено: тот же способ работает и на PostgreSQL
+(351 тест на PostgreSQL). Alembic подключим, когда понадобится первое изменение, которое так не сделать
+(переименовать / сменить тип колонки), — с текущей версией как исходной точкой. Копия «перед обновлением» есть всегда."""
 import logging
 import shutil
 import sqlite3
@@ -21,6 +22,11 @@ from pathlib import Path
 
 from ..config import DATA_DIR, DATABASE_URL
 from ..version import VERSION
+from . import pgtools
+
+# 09.12.2026 (версия Pro): на PostgreSQL то же самое — копия pg_dump (.dump), откат — pg_restore
+PG = pgtools.is_pg()
+EXT = pgtools.SUFFIX if PG else ".db"
 
 log = logging.getLogger("crm.version")
 
@@ -53,16 +59,33 @@ def read(con) -> str:
 
 
 def _has_data(con) -> bool:
+    if PG:
+        return bool(con.execute("SELECT to_regclass('public.branches')").fetchone()[0])
     return bool(con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='branches'").fetchone())
+
+
+def _connect():
+    """Соединение с базой: SQLite-файл или PostgreSQL. None — базы (файла) ещё нет."""
+    if PG:
+        return pgtools.connect()
+    p = _path()
+    if not p or not p.exists():
+        return None
+    return sqlite3.connect(str(p), timeout=30)
+
+
+def _write_version(con):
+    q = ("INSERT INTO crm_meta (key, value) VALUES ('version', {0}) "
+         "ON CONFLICT(key) DO UPDATE SET value = excluded.value").format("%s" if PG else "?")
+    con.execute(q, (VERSION,))
 
 
 def before_start() -> dict:
     """До изменений базы. Возвращает {"old": версия базы, "new": версия программы, "backup": путь копии или ""}."""
-    p = _path()
     out = {"old": "", "new": VERSION, "backup": ""}
-    if not p or not p.exists():
+    con = _connect()
+    if con is None:
         return out
-    con = sqlite3.connect(str(p), timeout=30)
     try:
         old = read(con)
         con.commit()
@@ -80,8 +103,13 @@ def before_start() -> dict:
     if parse(old or "0") < parse(VERSION):
         # обновление (или первая версия с номером): отдельная копия, которая сама не удаляется
         folder().mkdir(parents=True, exist_ok=True)
-        dst = folder() / f"crm-до-{VERSION}-с-{old or 'без-номера'}-{datetime.now():%Y-%m-%d_%H-%M-%S}.db"
-        src = sqlite3.connect(str(p), timeout=30)
+        dst = folder() / f"crm-до-{VERSION}-с-{old or 'без-номера'}-{datetime.now():%Y-%m-%d_%H-%M-%S}{EXT}"
+        if PG:
+            pgtools.dump(dst)
+            out["backup"] = str(dst)
+            log.warning("Обновление CRM %s → %s, копия базы: %s", old or "—", VERSION, dst)
+            return out
+        src = sqlite3.connect(str(_path()), timeout=30)
         try:
             to = sqlite3.connect(str(dst))
             try:
@@ -97,24 +125,23 @@ def before_start() -> dict:
 
 def stamp():
     """Структура базы дополнена — записать версию программы."""
-    p = _path()
-    if not p:
+    con = _connect() if PG or _path() else None
+    if con is None and not PG and _path():
+        con = sqlite3.connect(str(_path()), timeout=30)
+    if con is None:
         return
-    con = sqlite3.connect(str(p), timeout=30)
     try:
         read(con)
-        con.execute("INSERT INTO crm_meta (key, value) VALUES ('version', ?) "
-                    "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (VERSION,))
+        _write_version(con)
         con.commit()
     finally:
         con.close()
 
 
 def db_version() -> str:
-    p = _path()
-    if not p or not p.exists():
+    con = _connect()
+    if con is None:
         return ""
-    con = sqlite3.connect(str(p), timeout=30)
     try:
         return read(con)
     finally:
@@ -122,13 +149,15 @@ def db_version() -> str:
 
 
 def last_backup() -> Path | None:
-    files = sorted(folder().glob("crm-до-*.db"), key=lambda f: f.stat().st_mtime, reverse=True) if folder().exists() else []
+    files = sorted(folder().glob("crm-до-*" + EXT), key=lambda f: f.stat().st_mtime, reverse=True) if folder().exists() else []
     return files[0] if files else None
 
 
 def restore_last() -> Path | None:
     """Откат: вернуть базу из последней копии «перед обновлением». CRM должна быть ОСТАНОВЛЕНА (вызывает
     установщик / `python -m app.rollback`). Текущая база сохраняется рядом: crm-после-неудачного-обновления-….db."""
+    if PG:
+        return _restore_last_pg()
     p, src = _path(), last_backup()
     if not p or not src:
         return None
@@ -180,3 +209,23 @@ def db_free(p: Path) -> bool:
         return False
     tmp.rename(p)
     return True
+
+
+def _restore_last_pg() -> Path | None:
+    """Откат на PostgreSQL: база должна быть свободна (CRM остановлена); текущая — в копию «после неудачного обновления»."""
+    src = last_backup()
+    if not src:
+        return None
+    if pgtools.other_connections():
+        raise RuntimeError("CRM ещё работает (к базе подключены) — откат не сделан, ничего не изменено")
+    pgtools.dump(folder() / f"crm-после-неудачного-обновления-{datetime.now():%Y-%m-%d_%H-%M-%S}{EXT}")
+    pgtools.restore(src)
+    return src
+
+
+def is_free() -> bool:
+    """CRM отпустила базу: SQLite — файл никто не держит, PostgreSQL — к базе никто не подключён."""
+    if PG:
+        return pgtools.other_connections() == 0
+    p = _path()
+    return not p or db_free(p)

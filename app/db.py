@@ -8,11 +8,26 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
 
 from .config import DATABASE_URL
 
+_SQLITE = DATABASE_URL.startswith("sqlite")
 engine = create_engine(
     DATABASE_URL,
     # timeout: занятая база — ждём до 15 с, а не падаем через 5 (отчёт тестировщика 11.11.2026)
-    connect_args={"check_same_thread": False, "timeout": 15} if DATABASE_URL.startswith("sqlite") else {},
+    connect_args={"check_same_thread": False, "timeout": 15} if _SQLITE else {},
+    # 09.12.2026 (версия Pro, PostgreSQL): до 30 одновременных соединений, разорванное соединение — переподключиться
+    **({} if _SQLITE else {"pool_size": 10, "max_overflow": 20, "pool_pre_ping": True, "pool_recycle": 1800}),
 )
+
+
+from sqlalchemy import String  # noqa: E402
+from sqlalchemy.ext.compiler import compiles  # noqa: E402
+
+
+@compiles(String, "postgresql")
+def _pg_varchar(type_, compiler, **kw):
+    """09.12.2026 (версия Pro): SQLite длину строки не проверяет, и за год в базе накопились значения длиннее, чем
+    String(10) в программе (действие журнала «view_as_stop» и т. п.). PostgreSQL такое не пустил бы — ни в работе,
+    ни при переезде. Поэтому в PostgreSQL текстовые поля без ограничения длины (как в SQLite; по скорости то же самое)."""
+    return "VARCHAR"
 
 
 def _lower(s):
@@ -41,8 +56,23 @@ current_branch_id: ContextVar[uuid.UUID | None] = ContextVar("current_branch_id"
 acting_admin_id: ContextVar[uuid.UUID | None] = ContextVar("acting_admin_id", default=None)
 
 
+_last_now = datetime.min.replace(tzinfo=timezone.utc)
+_now_lock = __import__("threading").Lock()
+
+
 def now() -> datetime:
-    return datetime.now(timezone.utc)
+    """Текущее время UTC, каждый вызов — строго позже предыдущего (09.12.2026, версия Pro).
+    На Windows часы Python идут шагами ~15 мс: у двух работ, созданных подряд, было одинаковое created_at.
+    SQLite при равенстве отдаёт строки в порядке добавления, PostgreSQL — как придётся (мойщик начинал не ту услугу).
+    Теперь порядок по created_at = порядок создания."""
+    global _last_now
+    from datetime import timedelta
+    with _now_lock:
+        t = datetime.now(timezone.utc)
+        if t <= _last_now:
+            t = _last_now + timedelta(microseconds=1)
+        _last_now = t
+        return t
 
 
 class UTCDateTime(TypeDecorator):
