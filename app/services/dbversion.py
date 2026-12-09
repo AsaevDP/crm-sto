@@ -132,11 +132,51 @@ def restore_last() -> Path | None:
     p, src = _path(), last_backup()
     if not p or not src:
         return None
+    # 09.12.2026: первая версия вернула базу, пока CRM ещё закрывалась, — закрываясь, CRM дописала свои изменения
+    # в возвращённую базу. Теперь: база должна быть свободна (никто не держит файл), иначе — ничего не трогаем.
+    if not db_free(p):
+        raise RuntimeError("CRM ещё работает (файл базы занят) — откат не сделан, ничего не изменено")
     if p.exists():
         keep = folder() / f"crm-после-неудачного-обновления-{datetime.now():%Y-%m-%d_%H-%M-%S}.db"
-        shutil.copy2(p, keep)
+        src_con = sqlite3.connect(str(p), timeout=30)   # вместе с тем, что ещё в -wal
+        try:
+            to = sqlite3.connect(str(keep))
+            try:
+                src_con.backup(to)
+            finally:
+                to.close()
+        finally:
+            src_con.close()
     for extra in (p.with_name(p.name + "-wal"), p.with_name(p.name + "-shm")):
         if extra.exists():
             extra.unlink()
-    shutil.copy2(src, p)
+    shutil.copyfile(src, p)
+    # проверка: в базе та же версия, что в копии
+    want = _version_of(src)
+    if _version_of(p) != want:
+        raise RuntimeError(f"После возврата в базе не та версия (ждали {want}) — сообщите разработчику")
     return src
+
+
+def _version_of(path: Path) -> str:
+    con = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+    try:
+        row = con.execute("SELECT value FROM crm_meta WHERE key = 'version'").fetchone()
+        return row[0] if row else ""
+    except sqlite3.Error:
+        return ""
+    finally:
+        con.close()
+
+
+def db_free(p: Path) -> bool:
+    """Файл базы никто не держит открытым (Windows не даёт переименовать занятый файл)."""
+    if not p.exists():
+        return True
+    tmp = p.with_name(p.name + ".check")
+    try:
+        p.rename(tmp)
+    except OSError:
+        return False
+    tmp.rename(p)
+    return True

@@ -53,7 +53,7 @@ def version() -> str:
     return re.search(r'VERSION = "([^"]+)"', text).group(1)
 
 
-def _ignore(_dir, names):
+def _ignore(_dir, names):   # чужие .pyc из .venv не берём — compileall сделает свои (precompile)
     return [n for n in names if n in ("__pycache__",) or n.endswith((".pyc", ".pyo"))]
 
 
@@ -89,8 +89,23 @@ def build_tree() -> str:
     svc.mkdir()
     shutil.copy2(WINSW, svc / "CRM-STO-service.exe")
     shutil.copy2(HERE / "service" / "CRM-STO-service.xml", svc / "CRM-STO-service.xml")
-    shutil.copy2(HERE / "service" / "rollback.bat", svc / "rollback.bat")
+    # 09.12.2026: .bat — только латиница и концы строк CRLF, иначе cmd.exe читает файл кусками (первая версия сломалась)
+    bat = (HERE / "service" / "rollback.bat").read_text(encoding="utf-8")
+    if not bat.isascii():
+        sys.exit("rollback.bat: только латиница — русский текст в app/rollback.py")
+    (svc / "rollback.bat").write_bytes(bat.replace("\r\n", "\n").replace("\n", "\r\n").encode("ascii"))
+    sys.path.insert(0, str(HERE))
+    import make_icon
+    make_icon.make(svc / "crm.ico")   # значок ярлыков «СТО»
     return ver
+
+
+def precompile() -> None:
+    """09.12.2026: первый запуск после установки шёл ~35 с — Python переводил все файлы CRM в быстрый вид (.pyc).
+    Делаем это при сборке (тем же встроенным Python), запуск — за несколько секунд."""
+    py = BUILD / "python" / "python.exe"
+    subprocess.run([str(py), "-m", "compileall", "-q", "-j", "0", "app", "python\\Lib\\site-packages"],
+                   cwd=BUILD, check=True)
 
 
 def smoke() -> None:
@@ -113,6 +128,7 @@ def compile_setup(ver: str) -> Path:
 
 if __name__ == "__main__":
     v = build_tree()
+    precompile()
     smoke()
     if "--no-setup" in sys.argv:
         print("Папка программы собрана:", BUILD)

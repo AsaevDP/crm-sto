@@ -28,6 +28,8 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayName=CRM СТО {#AppVer}
+UninstallDisplayIcon={app}\service\crm.ico
+SetupIconFile=build\CRM-STO\service\crm.ico
 CloseApplications=no
 
 [Languages]
@@ -45,8 +47,8 @@ Type: filesandordirs; Name: "{app}\app"
 Type: filesandordirs; Name: "{app}\python"
 
 [Icons]
-Name: "{group}\CRM СТО — открыть"; Filename: "http://localhost:8810"
-Name: "{commondesktop}\CRM СТО"; Filename: "http://localhost:8810"
+Name: "{group}\CRM СТО — открыть"; Filename: "http://localhost:8810"; IconFilename: "{app}\service\crm.ico"
+Name: "{commondesktop}\CRM СТО"; Filename: "http://localhost:8810"; IconFilename: "{app}\service\crm.ico"
 Name: "{group}\Папка с данными и копиями"; Filename: "{commonappdata}\CRM-STO"
 Name: "{group}\Откатить обновление"; Filename: "{app}\service\rollback.bat"
 Name: "{group}\Удалить программу (данные останутся)"; Filename: "{uninstallexe}"
@@ -57,7 +59,7 @@ Filename: "{app}\service\CRM-STO-service.exe"; Parameters: "uninstall"; Flags: r
 Filename: "{app}\service\CRM-STO-service.exe"; Parameters: "install"; Flags: runhidden waituntilterminated; StatusMsg: "Регистрирую службу CRM СТО…"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""CRM СТО"""; Flags: runhidden waituntilterminated
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""CRM СТО"" dir=in action=allow protocol=TCP localport=8810 profile=private,domain"; Flags: runhidden waituntilterminated; StatusMsg: "Разрешаю вход с телефонов по Wi-Fi…"
-Filename: "{app}\service\CRM-STO-service.exe"; Parameters: "start"; Flags: runhidden waituntilterminated; StatusMsg: "Запускаю CRM…"
+Filename: "{app}\service\CRM-STO-service.exe"; Parameters: "start"; Flags: runhidden waituntilterminated; StatusMsg: "Запускаю CRM…"; AfterInstall: WaitForCrm
 Filename: "http://localhost:8810"; Description: "Открыть CRM СТО"; Flags: postinstall shellexec nowait skipifsilent
 
 [UninstallRun]
@@ -69,6 +71,29 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=
 ru.FinishedLabel=CRM СТО установлена и работает.%n%nНа этом компьютере: http://localhost:8810 (ярлык «CRM СТО» на рабочем столе).%nДругие компьютеры и телефоны в Wi-Fi СТО — адрес внизу «Настроек» CRM.%n%nДанные и копии: C:\ProgramData\CRM-STO — при обновлении и удалении программы они остаются.
 
 [Code]
+// 09.12.2026: браузер открывался раньше, чем CRM успевала запуститься («Не удаётся получить доступ к сайту»).
+// Ждём, пока CRM ответит (до 2 минут), и только потом показываем «Готово» и открываем браузер.
+procedure WaitForCrm;
+var
+  Http: Variant;
+  I: Integer;
+begin
+  for I := 1 to 120 do
+  begin
+    WizardForm.StatusLabel.Caption := 'Запускаю CRM… ' + IntToStr(I) + ' с';
+    try
+      Http := CreateOleObject('WinHttp.WinHttpRequest.5.1');
+      Http.SetTimeouts(1000, 1000, 1000, 2000);
+      Http.Open('GET', 'http://localhost:8810/login', False);
+      Http.Send('');
+      if Http.Status = 200 then
+        Exit;
+    except
+    end;
+    Sleep(1000);
+  end;
+end;
+
 // Обновление: перед заменой файлов останавливаем работающую CRM (копию базы «перед обновлением» CRM сделает сама
 // при первом запуске новой версии).
 procedure CurStepChanged(CurStep: TSetupStep);
