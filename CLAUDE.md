@@ -1349,7 +1349,15 @@
   **«Подключить телефон или компьютер»** (`routes/connect.py`): `/settings/connect` — QR-код (библиотека `qrcode`, чистый
   Python), `/connect` без входа — шаги по устройству (iPhone / Android / компьютер, с шифрованием и без),
   `/connect/sto.mobileconfig`, `/connect/crm-sto.crt`. Инструкция — `docs/owner/03-shifrovanie-i-telefony.md`.
-  Тесты: `test_tls.py` (настоящее TLS-соединение), `test_connect.py`. На телефонах ещё не проверено.
+  Тесты: `test_tls.py` (настоящее TLS-соединение), `test_connect.py`. **Проверено на iPhone брата** (сертификат,
+  вход по https). **1.1.1**: значок «СТО» на экране (`/apple-touch-icon.png` — квадрат 180, `/favicon.ico`,
+  `/static/icons/sto-192/512.png` из `installer/make_icon.py`), `/manifest.webmanifest` (на весь экран), `/sw.js`
+  (пустой, чтобы Android предлагал «Установить приложение»; регистрируется только по https) — `_app_head.html` в base,
+  login, connect. **Цвета для старых браузеров** (`scripts/make_legacy_css.py` → `app/static/css/legacy.css`): все
+  `color-mix()` из app.css / layout.css посчитаны в обычные цвета, внутри `@supports not (color: color-mix(...))`;
+  цвет «у элемента» (`--tc`, `--rim`, `--accent`…) раскладывается по палитре через `:is([style*="--tc:var(--red)"] …)`;
+  подключается только в старом браузере (`_legacy.html`, после основных стилей). **Правишь оформление (app.css /
+  layout.css) — запусти `python scripts/make_legacy_css.py`**, иначе падает `tests/test_legacy_css.py`.
 - Принтера наклеек и сканера пока нет: размер и режим — «Настройки → Наклейки и принтер», принтер — в окне печати.
 - **Шаг 8** (сервер Ubuntu/Docker, HTTPS, Alembic, PWA-иконка, бэкапы, ИБП) **не начинать без явного «го»** —
   сначала проверка готового и общий список правок.

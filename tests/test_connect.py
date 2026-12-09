@@ -18,6 +18,15 @@ def test_connect_pages(client):
     assert "Chrome" in android and "главный экран" in android
     pc = client.get("/connect?d=pc").text
     assert "закладку" in pc
+    # приложение на экране: значок iPhone, значок вкладки, «паспорт приложения», служебный скрипт — без входа
+    r = client.get("/apple-touch-icon.png")
+    assert r.status_code == 200 and r.content[:8] == b"\x89PNG\r\n\x1a\n"
+    assert client.get("/apple-touch-icon-precomposed.png").status_code == 200
+    assert client.get("/favicon.ico").status_code == 200
+    m = client.get("/manifest.webmanifest").json()
+    assert m["display"] == "standalone" and any(i["sizes"] == "512x512" for i in m["icons"])
+    assert "serviceWorker" not in client.get("/sw.js").text and "fetch" in client.get("/sw.js").text
+    assert 'rel="manifest"' in client.get("/login").text and 'apple-touch-icon' in client.get("/login").text
     # тесты идут без шифрования — сертификат не нужен и не отдаётся
     assert client.get("/connect/crm-sto.crt").status_code == 404
     assert client.get("/connect/sto.mobileconfig").status_code == 404

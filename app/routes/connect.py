@@ -72,6 +72,53 @@ def _ca_file(name: str):
     return f if f.exists() else None
 
 
+# ---------------------------------------------------------------- приложение на экране (09.12.2026, шаг 4)
+def _static(name: str):
+    from ..config import ROOT
+    return ROOT / "app" / "static" / "icons" / name
+
+
+@router.get("/apple-touch-icon.png")
+@router.get("/apple-touch-icon-precomposed.png")
+def apple_icon():
+    """iPhone сам просит значок по этим адресам («На экран „Домой“»): квадрат, углы скругляет iPhone."""
+    return FileResponse(_static("sto-180.png"), media_type="image/png", headers={"Cache-Control": "max-age=86400"})
+
+
+@router.get("/favicon.ico")
+def favicon():
+    return FileResponse(_static("favicon.ico"), media_type="image/x-icon", headers={"Cache-Control": "max-age=86400"})
+
+
+@router.get("/manifest.webmanifest")
+def manifest(db: Session = Depends(get_db)):
+    """«Паспорт приложения»: имя и значок на экране телефона, открывается на весь экран (без адресной строки)."""
+    from fastapi.responses import JSONResponse
+    branch = db.scalar(select(Branch))
+    name = (st.get(db, branch.id, "branding").get("name") if branch else "") or "CRM СТО"
+    return JSONResponse({
+        "name": f"CRM · {name}", "short_name": name[:12], "start_url": "/", "scope": "/", "display": "standalone",
+        "background_color": "#ffffff", "theme_color": "#007aff", "lang": "ru",
+        "icons": [{"src": "/static/icons/sto-192.png", "sizes": "192x192", "type": "image/png"},
+                  {"src": "/static/icons/sto-512.png", "sizes": "512x512", "type": "image/png"},
+                  {"src": "/static/icons/sto-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
+    }, media_type="application/manifest+json")
+
+
+SW = """// CRM СТО: служебный скрипт, чтобы Android предлагал «Установить приложение».
+// Ничего не запоминает (страницы всегда свежие с компьютера СТО) — просто пропускает запросы.
+self.addEventListener('install', function () { self.skipWaiting(); });
+self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });
+self.addEventListener('fetch', function () {});
+"""
+
+
+@router.get("/sw.js")
+def service_worker():
+    from fastapi.responses import Response
+    return Response(SW, media_type="application/javascript", headers={"Cache-Control": "no-cache"})
+
+
 @router.get("/connect/sto.mobileconfig")
 def connect_ios():
     f = _ca_file("sto.mobileconfig")

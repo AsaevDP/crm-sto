@@ -10,10 +10,10 @@ BLUE = (0, 122, 255)
 WHITE = (255, 255, 255)
 
 
-def _render(size: int, ss: int = 4) -> bytes:
+def _render(size: int, ss: int = 4, radius: float = 0.22) -> bytes:
     """RGBA size×size: скруглённый синий квадрат + «СТО» (у 16 px — одна «С»)."""
     big = size * ss
-    r = big * 0.22                     # радиус скругления
+    r = max(big * radius, 0.5)         # радиус скругления (0 — квадрат: iPhone скругляет сам)
     text = "СТО" if size >= 24 else "С"
     # гладкие буквы: «О» — кольцо, «С» — кольцо с вырезом справа, «Т» — две полосы
     lw = big * (0.2 if size >= 24 else 0.42)       # ширина буквы
@@ -74,11 +74,11 @@ def _render(size: int, ss: int = 4) -> bytes:
     return bytes(out)
 
 
-def _png(size: int) -> bytes:
+def _png(size: int, radius: float = 0.22) -> bytes:
     def chunk(t, d):
         return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
     ihdr = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(_render(size), 9)) + chunk(b"IEND", b"")
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(_render(size, radius=radius), 9)) + chunk(b"IEND", b"")
 
 
 def make(path: Path, sizes=(16, 24, 32, 48, 64, 256)) -> Path:
