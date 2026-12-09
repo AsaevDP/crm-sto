@@ -38,6 +38,7 @@
 
 {# 06.12.2026 (брат): четыре варианта развития СТО. Нажали — СВОЁ окно поверх страницы «Как будет»: схема-пример,
    команды, что изменится в настройках, кого не хватает. «Применить» меняет только разделы и кто ведёт склад. #}
+{% from "settings/_size_hint.html" import size_hint_card %}{{ size_hint_card(size_hint, "/settings/structure") }}
 <p class="footnote og-looks">Сейчас ваша СТО похожа на: <b>{{ presets[looks][0] }}</b> — по тем, кто работает.
   {% if cur_preset and cur_preset != looks %}Настройки — как у «{{ presets[cur_preset][0] }}».{% endif %}</p>
 <div class="st-presets og-presets">

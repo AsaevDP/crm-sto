@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ru" style="{{ accent }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Первый запуск · CRM СТО</title>
+<link rel="stylesheet" href="{{ asset('/static/css/app.css') }}">
+<link rel="stylesheet" href="{{ asset('/static/css/layout.css') }}">
+<style>
+  body { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; }
+  .setup { width: 100%; max-width: 460px; display: grid; gap: 18px; }
+  .setup .logo { width: 64px; height: 64px; border-radius: 18px; font-size: 18px; box-shadow: var(--shadow-2); justify-self: center; }
+  .setup h1 { text-align: center; margin: 0; }
+  .setup .lead { text-align: center; color: var(--text-2); margin: 0; }
+  .setup .form { display: grid; gap: 12px; }
+  .setup label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+  .setup .hint { font-size: 12px; font-weight: 400; color: var(--text-2); }
+  .setup .group-title { margin: 6px 0 0; }
+  .error { color: var(--red); font-size: 15px; margin: 0; }
+</style>
+</head>
+<body>
+<div class="setup">
+  <span class="logo">СТО</span>
+  <h1 class="title-2">Первый запуск</h1>
+  <p class="lead">CRM установлена. Осталось три вещи: название СТО, страна и пароль админа.
+    Сотрудников добавите потом в «Настройках».</p>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <form class="card form" method="post" action="/setup" autocomplete="off">
+    <div class="group-title">СТО</div>
+    <label>Название СТО <span class="hint">видно в шапке, на документах и на экране входа</span>
+      <input class="field" name="name" value="{{ form.name }}" placeholder="Например: СТО «Мотор»" required maxlength="80"></label>
+    <label>Город <span class="hint">можно не заполнять</span>
+      <input class="field" name="city" value="{{ form.city }}" maxlength="60"></label>
+    <label>Страна <span class="hint">формат телефонов, госномеров и валюта; поменять — «Настройки → Страна и форматы»</span>
+      <select class="field" name="country">
+        <optgroup label="Часто выбирают">
+          {% for c in popular %}<option value="{{ c.iso }}" {% if c.iso == form.country %}selected{% endif %}>{{ c.name }} · +{{ c.dial }}</option>{% endfor %}
+        </optgroup>
+        <optgroup label="Все страны">
+          {% for c in countries %}<option value="{{ c.iso }}">{{ c.name }} · +{{ c.dial }}</option>{% endfor %}
+        </optgroup>
+      </select></label>
+
+    <div class="group-title">Админ (владелец)</div>
+    <label>Имя и фамилия
+      <input class="field" name="full_name" value="{{ form.full_name }}" required maxlength="80"></label>
+    <label>Логин для входа <span class="hint">латиница и цифры</span>
+      <input class="field" name="login" value="{{ form.login }}" required autocapitalize="none" autocorrect="off"
+             pattern="[A-Za-z0-9._\-]{3,30}"></label>
+    <label>Пароль <span class="hint">не короче {{ min_pw }} знаков; запишите его и храните в надёжном месте</span>
+      <input class="field" name="password" type="password" required minlength="{{ min_pw }}" autocomplete="new-password"></label>
+    <label>Пароль ещё раз
+      <input class="field" name="password2" type="password" required minlength="{{ min_pw }}" autocomplete="new-password"></label>
+    <button class="btn btn-block">Готово — войти в CRM</button>
+  </form>
+</div>
+</body>
+</html>

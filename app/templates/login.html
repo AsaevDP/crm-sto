@@ -107,7 +107,8 @@
   try { localStorage.removeItem('crm-toasts'); localStorage.removeItem('crm-toasts-closed'); sessionStorage.removeItem('crm-nav'); sessionStorage.removeItem('crm-nav2'); localStorage.removeItem('crm-toasts-min'); } catch (e) {}
   // ---- Вкладки. По умолчанию: iPhone → PIN, ПК → карта ----
   const touch = matchMedia('(pointer: coarse)').matches;
-  const initial = {% if DEMO %}"password"{% else %}"{{ tab }}" || (touch ? "pin" : "card"){% endif %};
+  // 09.12.2026: нет никого с PIN (свежая установка — только админ) — сразу «Логин»
+  const initial = {% if DEMO or not staff %}"{{ tab }}" || "password"{% else %}"{{ tab }}" || (touch ? "pin" : "card"){% endif %};
   const tabs = document.querySelectorAll('[data-tab]');
   function show(name) {
     tabs.forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === name));

@@ -679,6 +679,12 @@ def _compute(ctx, out: "_Out") -> "_Out":
             bad = []
         _add(out, "/settings", "red", len(bad), "копия данных на второй диск / флешку — нужно внимание",
              "/settings/data#places", alone=True, owner=True, sel=[("/settings/data", ".cp-place.rim-red")])
+        # 09.12.2026 (брат): состав сотрудников изменился — СТО похожа на другой вариант (маленькая / средняя / большая)
+        from . import structure as _ss
+        hint = _ss.size_hint(db, bid)
+        _add(out, "/settings", "red", 1 if hint else 0,
+             f"СТО теперь похожа на «{hint['name']}» — применить вариант?" if hint else "",
+             "/settings#size-hint", alone=True, owner=True, sel=[("/settings", "#size-hint"), ("/settings/structure", "#size-hint")])
 
     # ---------- Инструмент после закрытия наряда (24.11.2026, брат) ----------
     # Общий инструмент под наряд, наряд закрыт / отменён, а инструмент у мастера. Мастеру: 🔴 сдать (красная «Сдаю»),

@@ -1,0 +1,17 @@
+{# 09.12.2026 (брат): состав сотрудников изменился — «СТО теперь похожа на …». Только админ. #}
+{% macro size_hint_card(h, back) %}
+{% if h %}
+<div class="card compact rim rim-red" id="size-hint" style="display:grid;gap:8px;margin-bottom:16px">
+  <div class="headline">СТО теперь похожа на «{{ h.name }}»</div>
+  <div class="footnote">По тем, кто сейчас работает. Если применить вариант:</div>
+  <ul class="footnote" style="margin:0;padding-left:18px">{% for c in h.changes %}<li>{{ c }}</li>{% endfor %}</ul>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a class="btn btn-sm" href="/settings/structure?preset={{ h.key }}">Посмотреть и применить</a>
+    <form method="post" action="/settings/structure/hint-skip" style="margin:0">
+      <input type="hidden" name="key" value="{{ h.key }}"><input type="hidden" name="back" value="{{ back }}">
+      <button class="btn btn-sm btn-gray">Оставить как есть</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endmacro %}

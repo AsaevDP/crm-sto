@@ -2,6 +2,7 @@
 {# Настройки (11.11.2026): плитки-кнопки как на «Пульте». Ссылки — те же, что раньше, плюс справочники разделов. #}
 {% block content %}
 <header class="page-head"><h1 class="large-title">Настройки</h1></header>
+{% from "settings/_size_hint.html" import size_hint_card %}{{ size_hint_card(size_hint, "/settings") }}
 {% macro tile(href, title, sub, color, ic) %}
 <a class="ptile set-tile" href="{{ href }}" style="--tc:{{ color_css(color) }}">
   <span class="set-ic">{{ icon(ic) }}</span><span class="ptile-t">{{ title }}</span><span class="ptile-s">{{ sub }}</span></a>
@@ -73,4 +74,7 @@
   {% if ctx.can("wash.prices") %}{{ tile("/wash/prices", "Прайс мойки", "услуги, цены, боксы", "teal", "drop") }}{% endif %}
 </div>
 {% endif %}
+{# 09.12.2026: номер версии и где лежат данные — для обновления и для звонка «какая у вас версия?» #}
+<p class="footnote" id="crm-version" style="margin-top:24px">CRM СТО · версия <b>{{ version }}</b>{% if data_dir %} · данные: {{ data_dir }}{% endif %}
+  {% if lan %}<br>С телефонов и других компьютеров в Wi-Fi СТО: {% for a in lan %}<b>{{ a }}</b>{{ ", " if not loop.last }}{% endfor %}{% endif %}</p>
 {% endblock %}

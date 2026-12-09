@@ -229,9 +229,30 @@ def preset_changes(db: Session, branch_id, key: str) -> list[str]:
     return out
 
 
+def size_hint(db: Session, branch_id) -> dict | None:
+    """09.12.2026 (брат): админ завёл / уволил сотрудников — СТО стала похожа на другой вариант, а разделы и склад
+    настроены по-старому. Подсказка «СТО похожа на … — применить?» (меняет только админ, кнопкой). Нет, если:
+    кроме админа никого; вариант уже применён; админ нажал «Оставить как есть» для этого варианта; применять нечего."""
+    if not [u for u in _staff(db, branch_id) if u.role.code != "admin"]:
+        return None
+    key = looks_like(db, branch_id)
+    cfg = st.get(db, branch_id, KEY)
+    if cfg.get("preset") == key or cfg.get("hint_skip") == key:
+        return None
+    changes = preset_changes(db, branch_id, key)
+    if not changes:
+        return None
+    return {"key": key, "name": PRESETS[key][0], "changes": changes}
+
+
+def skip_hint(db: Session, branch_id, key: str):
+    """«Оставить как есть» — для этого варианта больше не напоминаем (станет похожа на другой — напомним)."""
+    st.put(db, branch_id, KEY, {"hint_skip": key})
+
+
 def apply_preset(db: Session, branch_id, key: str):
     from . import solo_keeper as sk
     _, _, secs, solo = PRESETS[key]
-    st.put(db, branch_id, KEY, {"sections": dict(secs), "preset": key})
+    st.put(db, branch_id, KEY, {"sections": dict(secs), "preset": key, "hint_skip": ""})
     if not solo or sk.role_exists(db):
         sk.set_on(db, branch_id, solo)

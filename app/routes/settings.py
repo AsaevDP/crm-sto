@@ -47,7 +47,21 @@ def index(ctx: Ctx = Depends(get_ctx)):
     n_users = ctx.db.scalar(select(func.count()).select_from(User).where(User.branch_id == ctx.branch.id))
     from ..services import countries as cn
     from ..services import regional as rg
-    return ctx.render("settings/index.html", title="Настройки", n_users=n_users,
+    from ..services import structure as ss
+    hint = ss.size_hint(ctx.db, ctx.branch.id) if ctx.user.role.code == ADMIN_ROLE and not ctx.viewing_as else None
+    from ..config import DATA_DIR
+    from ..version import VERSION
+    lan = []
+    if ctx.can("settings.access"):   # 09.12.2026: адрес для телефонов и других ПК в Wi-Fi СТО
+        import socket
+        try:
+            ips = {a[4][0] for a in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)}
+        except OSError:
+            ips = set()
+        port = ctx.request.url.port or 80
+        lan = [f"http://{ip}:{port}" for ip in sorted(ips) if not ip.startswith(("127.", "169.254."))]
+    return ctx.render("settings/index.html", title="Настройки", n_users=n_users, size_hint=hint, version=VERSION, lan=lan,
+                      data_dir=str(DATA_DIR.resolve()) if ctx.user.role.code == ADMIN_ROLE else "",
                       locale_name=cn.COUNTRIES.get(rg.CFG["country"], {}).get("name", ""))
 
 
@@ -346,7 +360,8 @@ def structure_page(ctx: Ctx = Depends(get_ctx), t: str = "", preset: str = "", v
                       open_pv=open_pv, v=v,
                       tree=tr, teams=hs.teams(ctx.db, ctx.branch.id), person=person, ROLE_COLOR=ss.ROLE_COLOR, DUTIES=ss.DUTIES,
                       presets=ss.PRESETS, looks=ss.looks_like(ctx.db, ctx.branch.id), can_edit=ctx.user.role.code == ADMIN_ROLE and not ctx.viewing_as,
-                      cur_preset=st.get(ctx.db, ctx.branch.id, ss.KEY).get("preset", ""))
+                      cur_preset=st.get(ctx.db, ctx.branch.id, ss.KEY).get("preset", ""),
+                      size_hint=ss.size_hint(ctx.db, ctx.branch.id) if ctx.user.role.code == ADMIN_ROLE and not ctx.viewing_as else None)
 
 
 @router.post("/structure/team")
@@ -450,6 +465,19 @@ def structure_preset(ctx: Ctx = Depends(get_ctx), key: str = Form(...)):
     ctx.db.commit()
     flash(ctx.request, f"Применено: {ss.PRESETS[key][0]}")
     return _back("/settings/structure")
+
+
+@router.post("/structure/hint-skip")
+def structure_hint_skip(ctx: Ctx = Depends(get_ctx), key: str = Form(...), back: str = Form("/settings/structure")):
+    """09.12.2026 (брат): подсказка «СТО похожа на … — применить?» → «Оставить как есть»."""
+    _structure_admin(ctx)
+    from ..services import structure as ss
+    if key not in ss.PRESETS:
+        raise Forbidden()
+    ss.skip_hint(ctx.db, ctx.branch.id, key)
+    ctx.db.commit()
+    flash(ctx.request, "Оставили как есть. Варианты СТО — «Настройки → Как устроена СТО»")
+    return _back(back if back.startswith("/settings") else "/settings")
 
 
 # ---------- Сотрудники ----------

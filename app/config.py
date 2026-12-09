@@ -5,23 +5,27 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.getenv("CRM_DATA_DIR") or ROOT / "data")  # тесты подменяют на временную папку
-MEDIA_DIR = ROOT / "media"
-DATA_DIR.mkdir(exist_ok=True)
-MEDIA_DIR.mkdir(exist_ok=True)
+DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def _load_dotenv():
-    """Простейшее чтение .env (без лишних зависимостей)."""
-    env = ROOT / ".env"
-    if env.exists():
-        for line in env.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if line and not line.startswith("#") and "=" in line:
-                k, v = line.split("=", 1)
-                os.environ.setdefault(k.strip(), v.strip())
+    """Простейшее чтение .env (без лишних зависимостей). 09.12.2026: и из папки данных — у установленной CRM
+    программа заменяется при обновлении, а настройки (порт и т. п.) лежат рядом с базой."""
+    for env in (DATA_DIR / ".env", ROOT / ".env"):
+        if env.exists():
+            for line in env.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    os.environ.setdefault(k.strip(), v.strip())
 
 
 _load_dotenv()
+# 09.12.2026 (брат): у боевой установки ВСЁ, что накопилось (база, фото, логотип, копии, архивы), — в папке данных
+# (C:\ProgramData\CRM-STO), а программа (C:\Program Files\CRM-STO) при обновлении заменяется целиком.
+_PROD_ENV = os.getenv("CRM_PROD") == "1"
+MEDIA_DIR = Path(os.getenv("CRM_MEDIA_DIR") or (DATA_DIR / "media" if _PROD_ENV else ROOT / "media"))
+MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 
 # На шаге 8 здесь будет postgresql+psycopg://...
 DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{(DATA_DIR / 'crm.db').as_posix()}")
@@ -48,5 +52,10 @@ DEMO = os.getenv("DEMO") == "1"
 DEMO_PASSWORD = os.getenv("DEMO_PASSWORD", "")
 if DEMO and len(DEMO_PASSWORD) < 8:
     raise RuntimeError("В демо-режиме нужна переменная DEMO_PASSWORD (от 8 символов)")
+# 09.12.2026 (брат): боевой режим — установка на СТО (ставит установщик). Пустая база: никаких тестовых сотрудников,
+# только админ без пароля → страница «Первый запуск» (пароль, название СТО, страна). Сотрудников заводит админ.
+PROD = os.getenv("CRM_PROD") == "1"
+if PROD and DEMO:
+    raise RuntimeError("CRM_PROD и DEMO вместе нельзя")
 # Cookie только по HTTPS (на хостинге и на шаге 8)
 COOKIE_SECURE = os.getenv("COOKIE_SECURE") == "1"

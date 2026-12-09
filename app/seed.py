@@ -9,7 +9,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .config import DEMO, DEMO_PASSWORD
+from .config import DEMO, DEMO_PASSWORD, PROD
 from .db import SessionLocal, current_branch_id
 from .models import AccessPoint, Branch, Lift, Permission, Role, RolePermission, StaffCard, User
 from .permissions import DEFAULT_ROLES, PERMISSIONS
@@ -123,6 +123,8 @@ def _grant_once(db: Session):
 
 
 def _add_user(db: Session, login, name, role: Role, pwd, pin, card):
+    if PROD:   # 09.12.2026: на боевой базе тестовых сотрудников не бывает
+        return
     if DEMO:
         db.add(User(full_name=name, login=login, role_id=role.id, password_hash=hash_secret(DEMO_PASSWORD), pin_hash=""))
         return
@@ -189,6 +191,12 @@ def seed():
         db.add(AccessPoint(name="Склад", kind="gate"))
         db.add(AccessPoint(name="ПК приёмки", kind="login", counts_presence=False))
 
+        if PROD:
+            # 09.12.2026 (брат): боевая установка — один админ БЕЗ пароля; пароль, название СТО и страну он задаёт
+            # на странице «Первый запуск» (routes/setup.py). Сотрудников заводит сам в «Настройках».
+            db.add(User(full_name="Администратор", login="admin", role_id=roles["admin"].id, password_hash="", pin_hash=""))
+            db.commit()
+            return
         for login, name, role, pwd, pin, card in TEST_USERS:
             if DEMO:
                 # Публичное демо: пароль из настроек хостинга, PIN и карт нет

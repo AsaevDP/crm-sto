@@ -11,7 +11,7 @@ from .services import clients_card  # noqa: F401 — номер клиента �
 from .config import COOKIE_SECURE, DEMO, MEDIA_DIR, ROOT, SECRET_KEY
 from .db import Base, add_missing_columns, engine
 from .routes import (attendance, auth, cash, data_admin, diagnosis, expenses, folders, losses, money, mqueue, orders, pages, razbor,
-                     reports, schedule, settings, site, stock, tools, wash)
+                     reports, schedule, settings, setup, site, stock, tools, wash)
 from .seed import seed
 from .web import Forbidden, NotLoggedIn, ViewOnly, flash, templates
 
@@ -19,7 +19,8 @@ from .web import Forbidden, NotLoggedIn, ViewOnly, flash, templates
 @asynccontextmanager
 async def lifespan(_app):
     # До шага 8 таблицы создаются напрямую. Перед боевой базой подключим Alembic-миграции.
-    from .services import backup
+    from .services import backup, dbversion
+    dbversion.before_start()   # 09.12.2026: версия базы — копия «перед обновлением»; база новее программы — стоп
     backup.on_start()   # копия базы ДО любых изменений при запуске (11.11.2026)
     Base.metadata.create_all(engine)
     add_missing_columns()
@@ -67,6 +68,7 @@ async def lifespan(_app):
         db.commit()
         from .services import regional
         regional.load(db)   # 05.12.2026: «Страна и форматы» — телефон, госномер, валюта
+    dbversion.stamp()   # 09.12.2026: структура базы дополнена — записываем версию программы
     if DEMO:
         from .demo_data import populate
         populate()  # демо: выдуманные клиенты, наряды на всех этапах, склад
@@ -89,6 +91,7 @@ async def lifespan(_app):
 app = FastAPI(title="CRM СТО", lifespan=lifespan, docs_url=None, redoc_url=None)
 from .services.regional import CurrencyMiddleware, patch_openpyxl  # noqa: E402
 app.add_middleware(CurrencyMiddleware)   # 05.12.2026: «₴» → выбранная валюта (если не гривна)
+app.add_middleware(setup.SetupMiddleware)   # 09.12.2026: боевая установка — сначала «Первый запуск»
 patch_openpyxl()                         # и в Excel
 app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY, session_cookie="crm_session",
                    max_age=14 * 24 * 3600, same_site="lax", https_only=COOKIE_SECURE)
@@ -96,6 +99,7 @@ app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY, session_cookie="crm
 app.mount("/static", StaticFiles(directory=ROOT / "app" / "static"), name="static")
 app.mount("/media", StaticFiles(directory=MEDIA_DIR), name="media")
 
+app.include_router(setup.router)
 app.include_router(auth.router)
 app.include_router(pages.router)
 app.include_router(mqueue.router)   # 27.11.2026: «Очередь мастеров» — до orders, иначе /orders/queue = наряд «queue»

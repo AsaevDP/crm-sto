@@ -1,0 +1,25 @@
+<!-- 09.12.2026: CRM СТО как служба Windows (WinSW). Стартует сама вместе с компьютером, без окна;
+     упала — перезапускается. Данные — в %ProgramData%\CRM-STO (их обновление не трогает). -->
+<service>
+  <id>CRM-STO</id>
+  <name>CRM СТО</name>
+  <description>CRM СТО — программа для СТО. Адрес: http://localhost:8810</description>
+  <executable>%BASE%\..\python\python.exe</executable>
+  <arguments>-m uvicorn app.main:app --host 0.0.0.0 --port 8810</arguments>
+  <workingdirectory>%BASE%\..</workingdirectory>
+  <env name="CRM_PROD" value="1"/>
+  <env name="CRM_DATA_DIR" value="%ProgramData%\CRM-STO"/>
+  <env name="PYTHONUTF8" value="1"/>
+  <env name="PYTHONIOENCODING" value="utf-8"/>
+  <startmode>Automatic</startmode>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <onfailure action="restart" delay="60 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>30 sec</stoptimeout>
+  <logpath>%ProgramData%\CRM-STO\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>5120</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+</service>
