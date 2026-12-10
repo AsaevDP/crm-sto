@@ -292,7 +292,70 @@ COVER_CSS = """
 .intro { margin-top: 14pt; }
 h2.sec { break-before: page; margin-top: 0; }
 h2 .num { color: #0a63d6; margin-right: 6pt; }
+.cv-copy { margin: 14pt auto 0; max-width: 150mm; padding: 8pt 12pt; border-radius: 8px; text-align: center; font-size: 11pt; }
+.cv-copy b.big { display: block; font-size: 17pt; letter-spacing: .14em; margin-bottom: 2pt; }
+.cv-copy.main { border: 2px solid #0a63d6; background: #eef3fb; color: #0a3e8a; }
+.cv-copy.copy { border: 3px solid #d32f2f; background: #fdecea; color: #a31515; }
+table.sheet { font-size: 10.5pt; }
+table.sheet td { height: 9mm; }
+table.sheet th { text-align: center; vertical-align: middle; font-size: 9.5pt; }
+table.sheet td:first-child { text-align: center; width: 8mm; color: #777; }
+.sheet-note { font-size: 10.5pt; color: #444; margin: 4pt 0 8pt; }
 """
+
+COPY_TEXT = {
+    "main": ("ОСНОВНОЙ ЭКЗЕМПЛЯР", "Хранится в кабинете директора. Сотрудники расписываются об ознакомлении в листе "
+                                  "ознакомления в конце этого экземпляра. Изменения вносятся только сюда."),
+    "copy": ("КОПИЯ", "Для рабочего места. Ознакомление и изменения — только в основном экземпляре (кабинет "
+                      "директора). Сверяйте версию: копия может быть устаревшей."),
+}
+
+
+def _footer_css(info: dict) -> str:
+    left = ("Основной экземпляр" if info["variant"] == "main" else "КОПИЯ") + f" · версия инструкции {info['doc_version']}"
+    return f'@page {{ @bottom-left {{ content: "{left}"; font-family: \"Segoe UI\", Arial, sans-serif; font-size: 8.5pt; color: #777; }} }}'
+
+
+def _table(head: list[str], rows: list[list[str]], widths: list[str]) -> str:
+    cols = "".join(f'<col style="width:{w}">' for w in widths)
+    th = "".join(f"<th>{html.escape(h)}</th>" for h in head)
+    body = "".join("<tr>" + "".join(f"<td>{_inline_html(c)}</td>" for c in r) + "</tr>" for r in rows)
+    return f'<table class="sheet"><colgroup>{cols}</colgroup><tr>{th}</tr>{body}</table>'
+
+
+CHANGES_HEAD = ["№", "Дата", "Раздел, страница", "Что изменено (кратко)", "Кто внёс, подпись",
+                "Утверждено: подпись директора, дата / «не утверждено»", "В какой версии напечатано"]
+CHANGES_W = ["9mm", "18mm", "20mm", "46mm", "24mm", "34mm", "20mm"]
+HISTORY_HEAD = ["Версия", "Дата", "Что изменилось"]
+READ_HEAD = ["№", "Фамилия, имя", "Должность", "Версия инструкции", "Дата", "Подпись"]
+READ_W = ["9mm", "51mm", "38mm", "22mm", "24mm", "36mm"]
+
+
+def tails(info: dict) -> list[str]:
+    """Листы в конце: основной экземпляр — регистрация изменений и лист ознакомления, копия — только история версий."""
+    return ["Лист регистрации изменений", "Лист ознакомления"] if info["variant"] == "main" else ["История версий"]
+
+
+def _history_rows(info: dict, empty: int) -> list[list[str]]:
+    return [list(h) for h in info["history"]] + [["", "", ""] for _ in range(empty)]
+
+
+def tail_html(name: str, info: dict) -> str:
+    full = f"«{info['kind']} — {info['title']}»"
+    if name == "Лист регистрации изменений":
+        return (f'<h2 class="sec">{name}</h2><p class="sheet-note">Сюда записывают изменения инструкции {full}, '
+                "дописанные от руки. Изменение действует после подписи директора. При перепечатке утверждённые изменения "
+                "входят в новую версию инструкции — её номер вписывают в последнюю колонку.</p>" +
+                _table(CHANGES_HEAD, [[str(i), "", "", "", "", "", ""] for i in range(1, 11)], CHANGES_W) +
+                '<h3 style="margin-top:14pt">История версий</h3>' +
+                _table(HISTORY_HEAD, _history_rows(info, 2), ["22mm", "28mm", "130mm"]))
+    if name == "История версий":
+        return (f'<h2 class="sec">{name}</h2><p class="sheet-note">Действующая версия — в основном экземпляре (кабинет '
+                f"директора). Если там версия новее, чем {info['doc_version']}, — эта копия устарела.</p>" +
+                _table(HISTORY_HEAD, _history_rows(info, 4), ["22mm", "28mm", "130mm"]))
+    return (f'<h2 class="sec">{name}</h2><p class="sheet-note">С инструкцией {full} ознакомлен(а), содержание понятно, '
+            "обязуюсь работать в CRM по этой инструкции.</p>" +
+            _table(READ_HEAD, [[str(i), "", "", "", "", ""] for i in range(1, 19)], READ_W))
 
 
 def cover_html(info: dict) -> str:
@@ -313,15 +376,17 @@ def cover_html(info: dict) -> str:
     <div class="cv-purpose">{_inline_html(info["purpose"])}</div>
     <div class="cv-who">Для кого: <b>{_inline_html(info["who"])}</b></div>
     <div class="cv-note">{_inline_html(info["note"])}</div>
+    <div class="cv-copy {info["variant"]}"><b class="big">{COPY_TEXT[info["variant"]][0]}</b>{COPY_TEXT[info["variant"]][1]}</div>
   </div>
-  <div class="cv-bottom"><span>CRM СТО, версия {html.escape(info["version"])} · подготовлено {html.escape(info["date"])}</span>
-    <span>Экземпляр № <span class="line" style="min-width:14mm"></span></span></div>
+  <div class="cv-bottom"><span><b>Версия инструкции {html.escape(info["doc_version"])}</b> · изменений: {info["changes"]}
+    · CRM {html.escape(info["version"])} · подготовлено {html.escape(info["date"])}</span>
+    <span>{"Экземпляр" if info["variant"] == "main" else "Копия"} № <span class="line" style="min-width:14mm"></span></span></div>
 </div><div class="brk"></div>"""
 
 
 def _page(info: dict, parts: str) -> str:
     return (f'<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>{html.escape(info["title"])}</title>'
-            f"<style>{CSS}{COVER_CSS}</style></head><body>{parts}</body></html>")
+            f"<style>{CSS}{COVER_CSS}{_footer_css(info)}</style></head><body>{parts}</body></html>")
 
 
 def _sec_html(num: int, sec: list[dict], img_dir: Path) -> str:
@@ -330,10 +395,12 @@ def _sec_html(num: int, sec: list[dict], img_dir: Path) -> str:
             "\n".join(_block_html(b, img_dir) for b in sec[1:]))
 
 
-def _toc_html(secs: list[list[dict]], intro: list[dict], img_dir: Path, pages: list[int] | None) -> str:
-    rows = "".join(f'<div class="toc-row"><span class="n">{i}.</span><span>{_inline_html(s[0]["text"])}</span>'
-                   f'<span class="dots"></span><span class="pg">{pages[i - 1] if pages else "00"}</span></div>'
-                   for i, s in enumerate(secs, 1))
+def _toc_html(secs: list[list[dict]], intro: list[dict], img_dir: Path, pages: list[int] | None,
+              tail_names: tuple = ()) -> str:
+    names = [(f"{i}.", s[0]["text"]) for i, s in enumerate(secs, 1)] + [("", t) for t in tail_names]
+    rows = "".join(f'<div class="toc-row"><span class="n">{n}</span><span>{_inline_html(t)}</span>'
+                   f'<span class="dots"></span><span class="pg">{pages[k] if pages else "00"}</span></div>'
+                   for k, (n, t) in enumerate(names))
     return (f'<div class="toc"><div class="toc-title">Содержание</div>{rows}</div>'
             f'<div class="intro">{"".join(_block_html(b, img_dir) for b in intro)}</div>')
 
@@ -362,16 +429,18 @@ def to_pdf(blocks: list[dict], img_dir: Path, pdf: Path, info: dict):
     титул + содержание и каждый раздел (раздел всегда с новой страницы — значит, страницы складываются)."""
     intro, secs = sections(blocks)
     cover = cover_html(info)
+    names = tails(info)
+    parts = [_sec_html(i, s, img_dir) for i, s in enumerate(secs, 1)] + [tail_html(n, info) for n in names]
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td) / "count.pdf"
-        _print(_page(info, cover + _toc_html(secs, intro, img_dir, None)), tmp)
+        _print(_page(info, cover + _toc_html(secs, intro, img_dir, None, names)), tmp)
         page = pdf_pages(tmp) + 1
         starts = []
-        for i, s in enumerate(secs, 1):
+        for part in parts:
             starts.append(page)
-            _print(_page(info, _sec_html(i, s, img_dir)), tmp)
+            _print(_page(info, part), tmp)
             page += pdf_pages(tmp)
-    body = cover + _toc_html(secs, intro, img_dir, starts) + "\n".join(_sec_html(i, s, img_dir) for i, s in enumerate(secs, 1))
+    body = cover + _toc_html(secs, intro, img_dir, starts, names) + "\n".join(parts)
     _print(_page(info, body), pdf)
     return starts
 
@@ -570,10 +639,28 @@ def to_docx(blocks: list[dict], img_dir: Path, path: Path, info: dict):
     note = doc.add_table(rows=1, cols=1)
     cell_fill(note.rows[0].cells[0], "F5F7FA")
     runs(note.rows[0].cells[0].paragraphs[0], info["note"])
-    for _ in range(5):
+    para(after=4)
+    big, small = COPY_TEXT[info["variant"]]
+    ban = doc.add_table(rows=1, cols=1)
+    bc = ban.rows[0].cells[0]
+    cell_fill(bc, "EEF3FB" if info["variant"] == "main" else "FDECEA")
+    color = "0A3E8A" if info["variant"] == "main" else "A31515"
+    p = bc.paragraphs[0]
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    r = p.add_run(big)
+    r.bold, r.font.size, r.font.color.rgb = True, Pt(17), RGBColor.from_string(color)
+    p = bc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    r = p.add_run(small)
+    r.font.size, r.font.color.rgb = Pt(10.5), RGBColor.from_string(color)
+    for _ in range(3):
         para()
-    para(f"CRM СТО, версия {info['version']} · подготовлено {info['date']}          Экземпляр № ______", 10, False,
-         "444444")
+    p = para(after=0)
+    r = p.add_run(f"Версия инструкции {info['doc_version']}")
+    r.bold, r.font.size = True, Pt(10)
+    r = p.add_run(f" · изменений: {info['changes']} · CRM {info['version']} · подготовлено {info['date']}      "
+                  f"{'Экземпляр' if info['variant'] == 'main' else 'Копия'} № ______")
+    r.font.size = Pt(10)
     doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
     # ---- содержание: поле Word (номера страниц считает сам Word)
     para("Содержание", 20, True, None, None, 8)
@@ -586,9 +673,62 @@ def to_docx(blocks: list[dict], img_dir: Path, path: Path, info: dict):
         h.paragraph_format.page_break_before = True
         for b in s[1:]:
             block(b)
-    # ---- номер страницы внизу справа
+    # ---- листы в конце: регистрация изменений и ознакомление (основной), история версий (копия)
+    def sheet(head, rows, widths_mm, row_h=0.9):
+        from docx.shared import Mm
+        tbl = doc.add_table(rows=len(rows) + 1, cols=len(head))
+        tbl.style = "Table Grid"
+        tbl.autofit = False
+        for ri in range(len(rows) + 1):
+            row = tbl.rows[ri]
+            if ri:
+                from docx.enum.table import WD_ROW_HEIGHT_RULE
+                row.height = Cm(row_h)
+                row.height_rule = WD_ROW_HEIGHT_RULE.AT_LEAST
+            for ci in range(len(head)):
+                c = row.cells[ci]
+                c.width = Mm(widths_mm[ci])
+                txt = head[ci] if ri == 0 else rows[ri - 1][ci]
+                c.paragraphs[0].text = ""
+                rr = c.paragraphs[0].add_run(txt)
+                rr.font.size = Pt(9 if ri == 0 else 10)
+                rr.bold = ri == 0 or None
+                if ri == 0:
+                    cell_fill(c, "EEF0F3")
+        para(after=4)
+
+    def mm(ws):
+        return [float(w.rstrip("mm")) for w in ws]
+    full = f"«{info['kind']} — {info['title']}»"
+    for name in tails(info):
+        h = doc.add_heading(name, 2)
+        h.paragraph_format.page_break_before = True
+        if name == "Лист регистрации изменений":
+            para(f"Сюда записывают изменения инструкции {full}, дописанные от руки. Изменение действует после подписи "
+                 "директора. При перепечатке утверждённые изменения входят в новую версию инструкции — её номер вписывают "
+                 "в последнюю колонку.", 10, after=6)
+            sheet(CHANGES_HEAD, [[str(i), "", "", "", "", "", ""] for i in range(1, 11)], mm(CHANGES_W))
+            doc.add_heading("История версий", 3)
+            sheet(HISTORY_HEAD, _history_rows(info, 3), [22, 28, 130], 0.7)
+        elif name == "История версий":
+            para(f"Действующая версия — в основном экземпляре (кабинет директора). Если там версия новее, чем "
+                 f"{info['doc_version']}, — эта копия устарела.", 10, after=6)
+            sheet(HISTORY_HEAD, _history_rows(info, 4), [22, 28, 130], 0.7)
+        else:
+            para(f"С инструкцией {full} ознакомлен(а), содержание понятно, обязуюсь работать в CRM по этой инструкции.",
+                 10, after=6)
+            sheet(READ_HEAD, [[str(i), "", "", "", "", ""] for i in range(1, 19)], mm(READ_W))
+    # ---- внизу: какой экземпляр и версия — слева, номер страницы — справа
     fp = sec.footer.paragraphs[0]
-    fp.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    from docx.enum.text import WD_TAB_ALIGNMENT
+    from docx.shared import Inches
+    ts = fp.paragraph_format.tab_stops   # у стиля «Нижний колонтитул» свои табуляции (по центру и справа) — убираем
+    ts.add_tab_stop(Inches(3.25), WD_TAB_ALIGNMENT.CLEAR)
+    ts.add_tab_stop(Inches(6.5), WD_TAB_ALIGNMENT.CLEAR)
+    ts.add_tab_stop(width, WD_TAB_ALIGNMENT.RIGHT)
+    r = fp.add_run(("Основной экземпляр" if info["variant"] == "main" else "КОПИЯ") +
+                   f" · версия инструкции {info['doc_version']}\t")
+    r.font.size, r.font.color.rgb = Pt(8.5), RGBColor(0x77, 0x77, 0x77)
     field(fp, "PAGE", "1")
     sec.different_first_page_header_footer = True   # на титуле номера нет
     path.parent.mkdir(parents=True, exist_ok=True)

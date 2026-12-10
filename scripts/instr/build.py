@@ -55,6 +55,8 @@ def build(key: str, take: bool, only: list[str] | None = None):
     text = (SRC / key / "text.md").read_text(encoding="utf-8")
     # строки «@назначение: …» в начале текста — для титульного листа
     head = dict(re.findall(r"^@(\w+):\s*(.+)$", text, flags=re.M))
+    # «@history: 1.0 | 10.12.2026 | Первая редакция» — строк сколько угодно (история версий инструкции)
+    history = [tuple(x.strip() for x in h.split("|", 2)) for h in re.findall(r"^@history:\s*(.+)$", text, flags=re.M)]
     text = re.sub(r"^@\w+:.*\n", "", text, flags=re.M)
     blocks = render.parse(text)
     img_dir = SHOTS / key
@@ -85,9 +87,16 @@ def build(key: str, take: bool, only: list[str] | None = None):
             "note": head.get("note") or ("Это инструкция по работе с **программой CRM**: где нажимать и что увидеть на "
                                          "экране. Обязанности сотрудника, порядок работы и ответственность — в его "
                                          "**должностной инструкции**.")}
-    pages = render.to_pdf(blocks, img_dir, folder / f"{name}.pdf", info)
-    render.to_docx(blocks, img_dir, folder / f"{name}.docx", info)
-    print(f"[{key}] готово: {folder} · разделов {len(pages)}, страниц {render.pdf_pages(folder / f'{name}.pdf')}")
+    info["doc_version"] = head.get("version", "1.0")
+    info["changes"] = int(head.get("changes", "0"))
+    info["history"] = history or [(info["doc_version"], info["date"], "Первая редакция")]
+    # два варианта: основной экземпляр (кабинет директора, с листом ознакомления) и копия для рабочего места
+    for variant, suffix in (("main", ""), ("copy", " — копия")):
+        info["variant"] = variant
+        render.to_pdf(blocks, img_dir, folder / f"{name}{suffix}.pdf", info)
+        render.to_docx(blocks, img_dir, folder / f"{name}{suffix}.docx", info)
+    print(f"[{key}] готово: {folder} · страниц: основной {render.pdf_pages(folder / f'{name}.pdf')}, "
+          f"копия {render.pdf_pages(folder / f'{name} — копия.pdf')}")
 
 
 def _all_imgs(blocks):
