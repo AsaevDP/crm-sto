@@ -8,6 +8,7 @@
 Результат:    Инструкции/<группа>/<NN Название>/<NN Название>.pdf и .docx
 """
 import importlib.util
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -52,6 +53,9 @@ def build(key: str, take: bool, only: list[str] | None = None):
     from scripts.instr import render
     group, num, title, who = CATALOG[key]
     text = (SRC / key / "text.md").read_text(encoding="utf-8")
+    # строки «@назначение: …» в начале текста — для титульного листа
+    head = dict(re.findall(r"^@(\w+):\s*(.+)$", text, flags=re.M))
+    text = re.sub(r"^@\w+:.*\n", "", text, flags=re.M)
     blocks = render.parse(text)
     img_dir = SHOTS / key
     shots = _load_shots(key)
@@ -73,11 +77,17 @@ def build(key: str, take: bool, only: list[str] | None = None):
             sh.close()
     name = f"{num:02d} {title}"
     folder = OUT / group / name
-    today = date.today().strftime("%d.%m.%Y")
-    kind = "Инструкция" if not group.startswith("6") else "Инструкция владельца"
-    render.to_pdf(blocks, img_dir, folder / f"{name}.pdf", kind, who, today)
-    render.to_docx(blocks, img_dir, folder / f"{name}.docx", kind, who, today)
-    print(f"[{key}] готово: {folder}")
+    from app.version import VERSION
+    owner = group.startswith("6")
+    info = {"kind": "Инструкция владельца" if owner else "Инструкция по работе в CRM СТО", "title": title,
+            "purpose": head.get("purpose", ""), "who": head.get("who", who), "version": VERSION,
+            "date": date.today().strftime("%d.%m.%Y"),
+            "note": head.get("note") or ("Это инструкция по работе с **программой CRM**: где нажимать и что увидеть на "
+                                         "экране. Обязанности сотрудника, порядок работы и ответственность — в его "
+                                         "**должностной инструкции**.")}
+    pages = render.to_pdf(blocks, img_dir, folder / f"{name}.pdf", info)
+    render.to_docx(blocks, img_dir, folder / f"{name}.docx", info)
+    print(f"[{key}] готово: {folder} · разделов {len(pages)}, страниц {render.pdf_pages(folder / f'{name}.pdf')}")
 
 
 def _all_imgs(blocks):

@@ -148,6 +148,7 @@ def _list(lines, i, base=None):
 # ------------------------------------------------------------------ PDF
 CSS = """
 @page { size: A4; margin: 15mm 14mm 16mm 14mm; @bottom-right { content: counter(page); } }
+@page :first { @bottom-right { content: none; } }
 body { font-family: "Segoe UI", Arial, sans-serif; font-size: 12pt; line-height: 1.5; color: #111; }
 .cover { height: 250mm; display: flex; flex-direction: column; justify-content: center; }
 .cover .kind { font-size: 13pt; color: #555; text-transform: uppercase; letter-spacing: .06em; }
@@ -252,17 +253,92 @@ def meta(blocks: list[dict]) -> dict:
     return {"title": title, "toc": toc}
 
 
-def to_pdf(blocks: list[dict], img_dir: Path, pdf: Path, kind: str, who: str, date: str):
-    m = meta(blocks)
-    body = [b for b in blocks if b["t"] != "h1"]
-    cover = (f'<div class="cover"><div class="kind">{html.escape(kind)}</div><h1>{html.escape(m["title"])}</h1>'
-             f'<div class="who">{_inline_html(who)}</div><div class="date">CRM СТО · {html.escape(date)}</div></div>'
-             '<div class="brk"></div>')
-    toc = ('<div class="toc"><h2>Содержание</h2><ol>' + "".join(f"<li>{_inline_html(x)}</li>" for x in m["toc"]) +
-           '</ol></div><div class="brk"></div>') if len(m["toc"]) > 2 else ""
-    page = (f'<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>{html.escape(m["title"])}</title>'
-            f"<style>{CSS}</style></head><body>{cover}{toc}" + "\n".join(_block_html(b, img_dir) for b in body) +
-            "</body></html>")
+def sections(blocks: list[dict]) -> tuple[list[dict], list[list[dict]]]:
+    """Вступление (до первого раздела) и разделы: каждый — заголовок ## и всё до следующего ##."""
+    intro, secs = [], []
+    for b in blocks:
+        if b["t"] == "h1":
+            continue
+        if b["t"] == "h2":
+            secs.append([b])
+        elif secs:
+            secs[-1].append(b)
+        else:
+            intro.append(b)
+    return intro, secs
+
+
+COVER_CSS = """
+.cover { height: 262mm; display: flex; flex-direction: column; }
+.cv-top { display: flex; justify-content: space-between; gap: 18mm; font-size: 11.5pt; line-height: 1.9; }
+.cv-left { flex: 1; }
+.cv-right { width: 78mm; }
+.cv-cap { font-weight: 700; letter-spacing: .08em; }
+.line { display: inline-block; border-bottom: 1px solid #222; min-width: 40mm; height: 1.25em; vertical-align: bottom; }
+.line.w { min-width: 100%; display: block; }
+.sub { display: block; font-size: 8.5pt; color: #666; line-height: 1.1; margin-top: 1pt; }
+.cv-mid { flex: 1; display: flex; flex-direction: column; justify-content: center; text-align: center; padding: 0 6mm; }
+.cv-kind { font-size: 14pt; font-weight: 700; letter-spacing: .12em; color: #333; }
+.cv-title { font-size: 34pt; font-weight: 800; line-height: 1.1; margin: 10pt 0 6pt; color: #0a3e8a; }
+.cv-purpose { font-size: 13.5pt; color: #222; margin: 6pt 0 14pt; line-height: 1.45; }
+.cv-who { font-size: 12pt; color: #333; }
+.cv-note { font-size: 10.5pt; color: #555; margin-top: 16pt; padding: 7pt 10pt; border: 1px dashed #b7bec8; border-radius: 6px; }
+.cv-bottom { display: flex; justify-content: space-between; font-size: 10.5pt; color: #444; border-top: 1px solid #c9ced6; padding-top: 6pt; }
+.toc-title { font-size: 20pt; font-weight: 800; margin: 0 0 10pt; }
+.toc-row { display: flex; align-items: baseline; font-size: 12.5pt; line-height: 1.85; }
+.toc-row .n { width: 9mm; font-weight: 700; color: #0a63d6; }
+.toc-row .dots { flex: 1; border-bottom: 1.5px dotted #9aa3ad; margin: 0 6px; transform: translateY(-4px); }
+.toc-row .pg { font-weight: 700; min-width: 8mm; text-align: right; }
+.intro { margin-top: 14pt; }
+h2.sec { break-before: page; margin-top: 0; }
+h2 .num { color: #0a63d6; margin-right: 6pt; }
+"""
+
+
+def cover_html(info: dict) -> str:
+    """Титульный лист: шапка «СТО / Утверждаю» с пустыми строками (заполнить от руки), развёрнутое название."""
+    return f"""<div class="cover">
+  <div class="cv-top">
+    <div class="cv-left"><div class="cv-cap">СТО</div><span class="line w"></span><span class="sub">название СТО</span>
+      <span class="line w" style="margin-top:6pt"></span><span class="sub">адрес</span></div>
+    <div class="cv-right"><div class="cv-cap">УТВЕРЖДАЮ</div>
+      <span class="line w"></span><span class="sub">должность</span>
+      <span class="line" style="min-width:30mm"></span> / <span class="line" style="min-width:40mm"></span> /
+      <span class="sub">подпись &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; фамилия, инициалы</span>
+      «<span class="line" style="min-width:9mm"></span>» <span class="line" style="min-width:32mm"></span> 20<span class="line" style="min-width:9mm"></span> г.</div>
+  </div>
+  <div class="cv-mid">
+    <div class="cv-kind">{html.escape(info["kind"].upper())}</div>
+    <div class="cv-title">{html.escape(info["title"])}</div>
+    <div class="cv-purpose">{_inline_html(info["purpose"])}</div>
+    <div class="cv-who">Для кого: <b>{_inline_html(info["who"])}</b></div>
+    <div class="cv-note">{_inline_html(info["note"])}</div>
+  </div>
+  <div class="cv-bottom"><span>CRM СТО, версия {html.escape(info["version"])} · подготовлено {html.escape(info["date"])}</span>
+    <span>Экземпляр № <span class="line" style="min-width:14mm"></span></span></div>
+</div><div class="brk"></div>"""
+
+
+def _page(info: dict, parts: str) -> str:
+    return (f'<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>{html.escape(info["title"])}</title>'
+            f"<style>{CSS}{COVER_CSS}</style></head><body>{parts}</body></html>")
+
+
+def _sec_html(num: int, sec: list[dict], img_dir: Path) -> str:
+    h = sec[0]
+    return (f'<h2 class="sec"><span class="num">{num}.</span>{_inline_html(h["text"])}</h2>' +
+            "\n".join(_block_html(b, img_dir) for b in sec[1:]))
+
+
+def _toc_html(secs: list[list[dict]], intro: list[dict], img_dir: Path, pages: list[int] | None) -> str:
+    rows = "".join(f'<div class="toc-row"><span class="n">{i}.</span><span>{_inline_html(s[0]["text"])}</span>'
+                   f'<span class="dots"></span><span class="pg">{pages[i - 1] if pages else "00"}</span></div>'
+                   for i, s in enumerate(secs, 1))
+    return (f'<div class="toc"><div class="toc-title">Содержание</div>{rows}</div>'
+            f'<div class="intro">{"".join(_block_html(b, img_dir) for b in intro)}</div>')
+
+
+def _print(page: str, pdf: Path):
     edge = next(e for e in EDGE if e.exists())
     with tempfile.TemporaryDirectory() as td:
         h = Path(td) / "page.html"
@@ -275,11 +351,33 @@ def to_pdf(blocks: list[dict], img_dir: Path, pdf: Path, kind: str, who: str, da
                         f"--print-to-pdf={pdf}", h.as_uri()], capture_output=True, timeout=300)
         if not pdf.exists():
             raise RuntimeError(f"PDF не получился: {pdf}")
-        (Path(td) / "page.html").replace(pdf.with_suffix(".html")) if False else None
+
+
+def pdf_pages(pdf: Path) -> int:
+    return len(re.findall(rb"/Type\s*/Page[^s]", pdf.read_bytes()))
+
+
+def to_pdf(blocks: list[dict], img_dir: Path, pdf: Path, info: dict):
+    """Каждый раздел — с новой страницы, в содержании — номера страниц. Чтобы их узнать, сначала печатаем отдельно
+    титул + содержание и каждый раздел (раздел всегда с новой страницы — значит, страницы складываются)."""
+    intro, secs = sections(blocks)
+    cover = cover_html(info)
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td) / "count.pdf"
+        _print(_page(info, cover + _toc_html(secs, intro, img_dir, None)), tmp)
+        page = pdf_pages(tmp) + 1
+        starts = []
+        for i, s in enumerate(secs, 1):
+            starts.append(page)
+            _print(_page(info, _sec_html(i, s, img_dir)), tmp)
+            page += pdf_pages(tmp)
+    body = cover + _toc_html(secs, intro, img_dir, starts) + "\n".join(_sec_html(i, s, img_dir) for i, s in enumerate(secs, 1))
+    _print(_page(info, body), pdf)
+    return starts
 
 
 # ------------------------------------------------------------------ Word
-def to_docx(blocks: list[dict], img_dir: Path, path: Path, kind: str, who: str, date: str):
+def to_docx(blocks: list[dict], img_dir: Path, path: Path, info: dict):
     from docx import Document
     from docx.enum.section import WD_SECTION
     from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
@@ -401,30 +499,110 @@ def to_docx(blocks: list[dict], img_dir: Path, path: Path, kind: str, who: str, 
                 for k in it["kids"]:
                     block(k, level + 1)
 
-    m = meta(blocks)
-    # титульный лист
-    for _ in range(8):
-        doc.add_paragraph()
-    p = doc.add_paragraph()
-    r = p.add_run(kind.upper())
-    r.font.size, r.font.color.rgb = Pt(13), RGBColor(0x55, 0x55, 0x55)
-    p = doc.add_paragraph()
-    r = p.add_run(m["title"])
-    r.bold, r.font.size = True, Pt(30)
-    p = doc.add_paragraph()
-    runs(p, who)
-    p = doc.add_paragraph()
-    r = p.add_run(f"CRM СТО · {date}")
-    r.font.size, r.font.color.rgb = Pt(11), RGBColor(0x77, 0x77, 0x77)
+    def field(par, code, placeholder=""):
+        """Поле Word (номер страницы, содержание) — Word сам считает его при открытии / обновлении."""
+        def el(tag, **attrs):
+            e = OxmlElement(tag)
+            for k, v in attrs.items():
+                e.set(qn(k), v)
+            return e
+        r = par.add_run()
+        r._r.append(el("w:fldChar", **{"w:fldCharType": "begin", "w:dirty": "true"}))
+        r = par.add_run()
+        it = el("w:instrText", **{"xml:space": "preserve"})
+        it.text = f" {code} "
+        r._r.append(it)
+        r = par.add_run()
+        r._r.append(el("w:fldChar", **{"w:fldCharType": "separate"}))
+        par.add_run(placeholder)
+        r = par.add_run()
+        r._r.append(el("w:fldChar", **{"w:fldCharType": "end"}))
+
+    def para(text="", size=None, bold=False, color=None, align=None, after=None, italic=False):
+        p = doc.add_paragraph()
+        if text:
+            r = p.add_run(text)
+            r.bold, r.italic = bold or None, italic or None
+            if size:
+                r.font.size = Pt(size)
+            if color:
+                r.font.color.rgb = RGBColor.from_string(color)
+        if align is not None:
+            p.alignment = align
+        if after is not None:
+            p.paragraph_format.space_after = Pt(after)
+        return p
+
+    intro, secs = sections(blocks)
+    # ---- титульный лист: шапка «СТО / УТВЕРЖДАЮ» с пустыми строками
+    top = doc.add_table(rows=1, cols=2)
+    top.autofit = False
+    lc, rc = top.rows[0].cells
+    lc.width, rc.width = Cm(8.5), Cm(8.5)
+    line = "_" * 34
+
+    def cell_lines(cell, rows):
+        cell.paragraphs[0].text = ""
+        first = True
+        for text, size, bold, color in rows:
+            p = cell.paragraphs[0] if first else cell.add_paragraph()
+            first = False
+            p.paragraph_format.space_after = Pt(0)
+            r = p.add_run(text)
+            r.font.size, r.bold = Pt(size), bold or None
+            if color:
+                r.font.color.rgb = RGBColor.from_string(color)
+    cell_lines(lc, [("СТО", 11, True, None), (line, 11, False, None), ("название СТО", 8, False, "666666"),
+                    ("", 6, False, None), (line, 11, False, None), ("адрес", 8, False, "666666")])
+    cell_lines(rc, [("УТВЕРЖДАЮ", 11, True, None), (line, 11, False, None), ("должность", 8, False, "666666"),
+                    ("____________ / ____________________ /", 11, False, None),
+                    ("подпись                    фамилия, инициалы", 8, False, "666666"),
+                    ("«____» ________________ 20____ г.", 11, False, None)])
+    for _ in range(6):
+        para()
+    para(info["kind"].upper(), 14, True, "333333", WD_ALIGN_PARAGRAPH.CENTER, 4)
+    para(info["title"], 34, True, "0A3E8A", WD_ALIGN_PARAGRAPH.CENTER, 6)
+    p = para(align=WD_ALIGN_PARAGRAPH.CENTER, after=10)
+    runs(p, info["purpose"])
+    p = para("Для кого: ", 12, False, "333333", WD_ALIGN_PARAGRAPH.CENTER, 14)
+    r = p.add_run(info["who"])
+    r.bold, r.font.size = True, Pt(12)
+    note = doc.add_table(rows=1, cols=1)
+    cell_fill(note.rows[0].cells[0], "F5F7FA")
+    runs(note.rows[0].cells[0].paragraphs[0], info["note"])
+    for _ in range(5):
+        para()
+    para(f"CRM СТО, версия {info['version']} · подготовлено {info['date']}          Экземпляр № ______", 10, False,
+         "444444")
     doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
-    if len(m["toc"]) > 2:
-        doc.add_heading("Содержание", 2)
-        for n, x in enumerate(m["toc"], 1):
-            par = doc.add_paragraph()
-            runs(par, f"{n}. {x}")
-        doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
-    for b in blocks:
-        if b["t"] != "h1":
+    # ---- содержание: поле Word (номера страниц считает сам Word)
+    para("Содержание", 20, True, None, None, 8)
+    field(doc.add_paragraph(), 'TOC \\o "2-2" \\h \\z', "Обновите содержание: правой кнопкой → «Обновить поле».")
+    for b in intro:
+        block(b)
+    # ---- разделы: каждый с новой страницы, с номером
+    for i, s in enumerate(secs, 1):
+        h = doc.add_heading(f"{i}. " + re.sub(r"[`*]", "", s[0]["text"]), 2)
+        h.paragraph_format.page_break_before = True
+        for b in s[1:]:
             block(b)
+    # ---- номер страницы внизу справа
+    fp = sec.footer.paragraphs[0]
+    fp.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    field(fp, "PAGE", "1")
+    sec.different_first_page_header_footer = True   # на титуле номера нет
     path.parent.mkdir(parents=True, exist_ok=True)
     doc.save(str(path))
+    _word_update(path)
+
+
+def _word_update(path: Path):
+    """Если на компьютере есть Word — он сам проставляет номера страниц в содержании и сохраняет файл. Нет Word —
+    содержание обновится, когда файл откроют (правой кнопкой → «Обновить поле»)."""
+    ps = (f"$w=New-Object -ComObject Word.Application; $w.Visible=$false; $w.DisplayAlerts=0; "
+          f"try {{ $d=$w.Documents.Open('{str(path)}'); $d.TablesOfContents | ForEach-Object {{ $_.Update() }}; "
+          f"$d.Fields.Update() | Out-Null; $d.Save(); $d.Close() }} finally {{ $w.Quit() }}")
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, timeout=240)
+    except Exception:
+        pass

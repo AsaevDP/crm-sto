@@ -75,4 +75,9 @@ SHOTS = {
                  do="[...document.querySelectorAll('summary')].find(s => s.textContent.includes('Сдать кассу')).parentElement.open = true",
                  clip="view", mark=("button", "Сдать кассу")),
     "phone": dict(user=M, url=O_APPROVE, size="phone", clip="view"),
+    "pult": dict(user=M, url="/pult", mark=[("a", "Загрузка мастеров"), ("a", "Ячейки ключей")], arrow=False),
+    "queue": dict(user=M, url="/orders/queue", load=1.5),
+    "timesheet": dict(user=M, url="/timesheet", mark=(".ptile", "Забыли отметить уход"), arrow=False),
+    "notes": dict(user=M, url="/notifications"),
+    "partsman": dict(user=M, url="/purchases/by-partsman"),
 }
