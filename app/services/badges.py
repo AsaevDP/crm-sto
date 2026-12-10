@@ -679,6 +679,16 @@ def _compute(ctx, out: "_Out") -> "_Out":
             bad = []
         _add(out, "/settings", "red", len(bad), "копия данных на второй диск / флешку — нужно внимание",
              "/settings/data#places", alone=True, owner=True, sel=[("/settings/data", ".cp-place.rim-red")])
+        # 10.12.2026 (брат): сервер — один диск «зеркала» отключился / сломался, мало места на диске с данными
+        from ..config import SERVER
+        if SERVER:
+            from . import server_health
+            try:
+                srv = server_health.alerts()
+            except Exception:
+                srv = []
+            _add(out, "/settings", "red", len(srv), "сервер: диски — нужно внимание",
+                 "/settings/data#server", alone=True, owner=True, sel=[("/settings/data", "#server")])
         # 09.12.2026 (брат): состав сотрудников изменился — СТО похожа на другой вариант (маленькая / средняя / большая)
         from . import structure as _ss
         hint = _ss.size_hint(db, bid)

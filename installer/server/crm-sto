@@ -1,0 +1,390 @@
+#!/bin/bash
+# crm-sto — управление CRM СТО Pro на сервере (Ubuntu Server 24.04). 10.12.2026.
+# Ставит install.sh в /usr/local/bin. Справка: sudo crm-sto help
+
+set -u
+PROG=/opt/crm-sto
+PREV=/opt/crm-sto-prev
+DATA=/srv/crm-sto
+PGVER=18
+CLUSTER=crm
+PGPORT=5440
+PGBIN=/usr/lib/postgresql/$PGVER/bin
+SVC=crm-sto
+PY="$PROG/python/bin/python3"
+
+if [ -t 1 ]; then B=$'\e[1m'; R=$'\e[31m'; G=$'\e[32m'; Y=$'\e[33m'; N=$'\e[0m'; else B=; R=; G=; Y=; N=; fi
+die() { echo "  ${R}ОШИБКА:${N} $*"; exit 1; }
+need_root() { [ "$(id -u)" = 0 ] || { echo "  Нужны права администратора:  sudo crm-sto $*"; exit 1; }; }
+ask_yes() {
+    local a
+    read -r -p "  $1 [д/Н]: " a
+    case "${a,,}" in д|да|Д|ДА|Да|y|yes|l) return 0 ;; *) return 1 ;; esac
+}
+# Программа CRM от имени пользователя crm-sto (как служба), с настройками из /srv/crm-sto/.env
+crm_py() { (cd "$PROG" && runuser -u crm-sto -- env CRM_DATA_DIR="$DATA" PYTHONIOENCODING=utf-8 LANG=C.UTF-8 "$PY" "$@"); }
+psql_su() { runuser -u postgres -- "$PGBIN/psql" -h /var/run/postgresql -p "$PGPORT" -v ON_ERROR_STOP=1 -qAt "$@"; }
+port() { local p; p=$(grep -E '^PORT=' "$DATA/.env" 2>/dev/null | cut -d= -f2); echo "${p:-8810}"; }
+ips() { ip -4 -o addr show scope global 2>/dev/null | awk '{print $4}' | cut -d/ -f1 \
+        | grep -E '^(10|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.' || true; }
+stop_crm() {
+    systemctl stop "$SVC"
+    for i in $(seq 60); do systemctl is-active -q "$SVC" || return 0; sleep 1; done
+    die "CRM не остановилась за минуту"
+}
+wait_up() {
+    local p; p=$(port)
+    for i in $(seq 120); do
+        curl -sk -o /dev/null --max-time 3 "https://127.0.0.1:$p/login" && { echo "  ${G}✓${N} CRM работает"; return 0; }
+        systemctl is-failed -q "$SVC" && break
+        sleep 1
+    done
+    echo "  ${R}CRM не отвечает${N} — sudo crm-sto logs"; return 1
+}
+
+# ------------------------------------------------------------------ состояние
+cmd_status() {
+    local v; v=$(cat "$PROG/VERSION" 2>/dev/null || echo "?")
+    echo
+    echo "  ${B}CRM СТО Pro — сервер, версия $v${N}"
+    echo "  ---------------------------------"
+    if systemctl is-active -q "$SVC"; then echo "  CRM:      ${G}работает${N}"; else echo "  CRM:      ${R}не работает${N} (sudo crm-sto start)"; fi
+    if systemctl is-active -q "postgresql@$PGVER-$CLUSTER"; then echo "  База:     ${G}работает${N}"; else echo "  База:     ${R}не работает${N}"; fi
+    local list; list=$(ips)
+    if [ -n "$list" ]; then
+        for ip in $list; do echo "  Адрес:    ${B}https://$ip:$(port)${N}"; done
+    else
+        echo "  Адрес:    ${R}сервер не в сети${N} (проверьте кабель)"
+    fi
+    if [ -r /proc/mdstat ] && grep -q '^md' /proc/mdstat; then
+        if grep -qE '\[[U]*_[U_]*\]' /proc/mdstat; then echo "  Зеркало:  ${R}работает не на всех дисках${N} — sudo crm-sto raid"
+        elif grep -qE 'recovery|resync' /proc/mdstat; then echo "  Зеркало:  ${Y}восстанавливается${N} — sudo crm-sto raid"
+        else echo "  Зеркало:  ${G}все диски в порядке${N}"; fi
+    else
+        echo "  Зеркало:  нет (данные на одном диске)"
+    fi
+    df -h --output=avail,size /srv 2>/dev/null | tail -1 | awk '{print "  Место:    свободно " $1 " из " $2}'
+    local last; last=$(ls -t "$DATA"/backups/crm-*.dump 2>/dev/null | head -1)
+    [ -n "$last" ] && echo "  Копия:    $(date -r "$last" '+%d.%m.%Y %H:%M')  $(basename "$last")"
+    echo
+    echo "  Команды: ${B}sudo crm-sto help${N}"
+    echo
+}
+
+cmd_help() {
+    cat <<EOF
+
+  ${B}sudo crm-sto${N}                 состояние: работает ли CRM, адрес, зеркало дисков, место, последняя копия
+  ${B}sudo crm-sto address${N}         адрес CRM для компьютеров и телефонов
+  ${B}sudo crm-sto restart${N}         перезапустить CRM (stop / start — остановить / запустить)
+  ${B}sudo crm-sto logs${N}            последние сообщения CRM (если что-то не работает)
+  ${B}sudo crm-sto backup${N}          сделать копию базы сейчас
+  ${B}sudo crm-sto restore${N}         вернуть базу из копии (выбрать из списка)
+  ${B}sudo crm-sto rollback${N}        откатить последнее обновление (база и программа — как были до него)
+  ${B}sudo crm-sto reset-admin${N}     задать новый пароль админа CRM (если забыли)
+  ${B}sudo crm-sto move ПАПКА${N}      перенести данные с Windows (Lite или Pro) — см. инструкцию
+  ${B}sudo crm-sto raid${N}            зеркало дисков: состояние; вернуть отключённый диск
+  ${B}sudo crm-sto backup-disk${N}     подключить диск / флешку для «Мест для копий» (насовсем)
+  ${B}sudo crm-sto laptop${N}          ноутбук как сервер: работать с закрытой крышкой, выключаться при разряде
+  ${B}sudo crm-sto version${N}         версия программы
+
+  Обновление — новая папка crm-sto-server с флешки:  ${B}sudo bash /mnt/crm-sto-server/install.sh${N}
+
+EOF
+}
+
+cmd_address() {
+    local list; list=$(ips)
+    [ -n "$list" ] || { echo "  Сервер не в сети (нет адреса). Проверьте кабель:  ip a"; return 1; }
+    echo; for ip in $list; do echo "  ${B}https://$ip:$(port)${N}"; done
+    echo "  Телефоны: в CRM «Настройки → Подключить телефон или компьютер» (QR-код)."; echo
+}
+
+cmd_logs() { journalctl -u "$SVC" -n 150 --no-pager; }
+
+# ------------------------------------------------------------------ копии
+cmd_backup() {
+    need_root backup
+    echo "  Делаю копию базы…"
+    crm_py -c "from app.services import backup; p = backup.make('manual'); print('  Готово:', p)" || die "Копия не сделана"
+}
+
+cmd_restore() {
+    need_root restore
+    echo "  CRM будет остановлена на время возврата."
+    stop_crm
+    crm_py -m app.restore_db; local rc=$?
+    systemctl start "$SVC"; wait_up
+    return $rc
+}
+
+cmd_rollback() {
+    need_root rollback
+    [ -d "$PREV" ] || die "Прежней версии программы нет ($PREV) — откатывать нечего"
+    local cur old; cur=$(cat "$PROG/VERSION" 2>/dev/null); old=$(cat "$PREV/VERSION" 2>/dev/null)
+    echo
+    echo "  Откат: версия ${B}$cur${N} → ${B}$old${N}"
+    stop_crm
+    if crm_py -m app.rollback --server; then
+        rm -rf "$PROG.rolled-back"
+        mv "$PROG" "$PROG.rolled-back" && mv "$PREV" "$PROG" || die "Не удалось вернуть прежнюю программу"
+        echo "  ${G}✓${N} Программа: версия $old (новая отложена в $PROG.rolled-back)"
+    else
+        echo "  Откат не сделан — запускаю CRM как была."
+    fi
+    systemctl start "$SVC"; wait_up
+}
+
+cmd_reset_admin() { need_root reset-admin; crm_py -m app.reset_admin; }
+
+# ------------------------------------------------------------------ перенос с Windows
+cmd_move() {
+    need_root move
+    local src="${1:-}"
+    [ -n "$src" ] && [ -d "$src" ] || die "Укажите папку с данными CRM с Windows:  sudo crm-sto move /mnt/CRM-STO"
+    src=$(cd "$src" && pwd)
+    local tmp; tmp=$(mktemp -d /tmp/crm-move.XXXXXX); chown postgres:postgres "$tmp"
+    local file="" fromplace=no
+    if [ -d "$src/База" ]; then
+        # «Места для копий» (папка «CRM-СТО копия»): база — в zip за каждый день, берём самый свежий
+        local zip; zip=$(ls -t "$src"/База/crm-*.zip 2>/dev/null | head -1)
+        [ -n "$zip" ] || { rm -rf "$tmp"; die "В $src/База нет копий crm-….zip"; }
+        "$PY" -m zipfile -e "$zip" "$tmp/zip" || { rm -rf "$tmp"; die "Не распаковалась копия $zip"; }
+        file=$(ls "$tmp"/zip/crm.dump "$tmp"/zip/crm.db 2>/dev/null | head -1)
+        if [ -n "$file" ]; then
+            touch -r "$zip" "$file"; mv "$file" "$tmp/"; file="$tmp/$(basename "$file")"; rm -rf "$tmp/zip"
+        fi
+        fromplace=yes
+    else
+        # папка данных с Windows: самая свежая копия базы — crm.db (Lite) или из backups (crm-….db Lite, crm-….dump Pro)
+        file=$(ls -t "$src"/crm.db "$src"/backups/crm-*.db "$src"/backups/crm-*.dump 2>/dev/null | grep -v '\.part$' | head -1)
+    fi
+    [ -n "$file" ] || { rm -rf "$tmp"; die "В папке $src нет базы CRM (crm.db, backups/crm-….db / .dump или База/crm-….zip)"; }
+    local kind=lite; case "$file" in *.dump) kind=pro ;; esac
+    echo
+    echo "  ${B}Перенос данных CRM с Windows на этот сервер${N}"
+    echo "  Откуда:   $src"
+    echo "  База:     $(basename "$file")  (${kind^}, от $(date -r "$file" '+%d.%m.%Y %H:%M'))"
+    echo "  ${Y}Всё, что сейчас есть в CRM на сервере, будет заменено${N} (сначала сохранится копия)."
+    echo "  Вход после переноса — логином и паролем с Windows."
+    ask_yes "Переносить?" || { rm -rf "$tmp"; echo "  Отменено. Ничего не изменено."; return 1; }
+
+    if [ "$(dirname "$file")" != "$tmp" ]; then cp "$file" "$tmp/" || die "Не скопировалась база"; fi
+    chown -R postgres:postgres "$tmp"
+    echo "  Сохраняю копию текущей базы сервера…"
+    local back; back=$(crm_py -c "from app.services import backup; print(backup.make('перед-переносом') or '')" 2>/dev/null | tail -1)
+    stop_crm
+    psql_su -d postgres -c "DROP DATABASE IF EXISTS crm WITH (FORCE)" && psql_su -d postgres -c "CREATE DATABASE crm OWNER crm" \
+        || die "Не пересоздалась база"
+    local rc=0
+    if [ "$kind" = lite ]; then
+        echo "  Переношу таблицы (Lite → Pro, со сверкой строк и денег)…"
+        mkdir -p "$tmp/data" "$tmp/media"; chown -R postgres:postgres "$tmp"
+        (cd "$PROG" && runuser -u postgres -- env CRM_DATA_DIR="$tmp/data" CRM_MEDIA_DIR="$tmp/media" PYTHONIOENCODING=utf-8 LANG=C.UTF-8 \
+            DATABASE_URL="postgresql+psycopg://postgres@/crm?host=/var/run/postgresql&port=$PGPORT" \
+            "$PY" -m app.to_pro --from "$tmp/$(basename "$file")" \
+            --to "postgresql+psycopg://postgres@/crm?host=/var/run/postgresql&port=$PGPORT" --yes) || rc=$?
+        cp "$tmp"/Переезд*.txt "$DATA/" 2>/dev/null
+        # таблицы создал главный пользователь базы — отдаём их пользователю crm (CRM сама дописывает колонки)
+        psql_su -d crm -c "SELECT tablename FROM pg_tables WHERE schemaname='public'" | while read -r t; do
+            psql_su -d crm -c "ALTER TABLE public.\"$t\" OWNER TO crm"
+        done
+    else
+        echo "  Возвращаю базу из копии Pro…"
+        runuser -u postgres -- "$PGBIN/pg_restore" -h /var/run/postgresql -p "$PGPORT" -d crm --no-owner --role=crm \
+            --exit-on-error "$tmp/$(basename "$file")" || rc=1
+    fi
+    if [ "$rc" != 0 ]; then
+        echo "  ${R}Перенос не удался${N} (отчёт «Переезд…» — в $DATA). Возвращаю базу сервера как была…"
+        psql_su -d postgres -c "DROP DATABASE IF EXISTS crm WITH (FORCE)"; psql_su -d postgres -c "CREATE DATABASE crm OWNER crm"
+        if [ -n "$back" ] && [ -f "$back" ]; then
+            cp "$back" "$tmp/back.dump" && chown postgres:postgres "$tmp/back.dump"
+            runuser -u postgres -- "$PGBIN/pg_restore" -h /var/run/postgresql -p "$PGPORT" -d crm --no-owner --role=crm \
+                "$tmp/back.dump" && echo "  База сервера возвращена."
+        fi
+        rm -rf "$tmp"; systemctl start "$SVC"; wait_up; return 1
+    fi
+    local n=0
+    if [ "$fromplace" = yes ]; then
+        echo "  Фото и архивы из этой копии вернёт CRM: «Настройки → Данные и восстановление → Восстановить всё»,"
+        echo "  «Откуда» — папка ${B}$(dirname "$src")${N} (добавляется только то, чего нет)."
+    else
+        echo "  Копирую фото, архивы, сертификат СТО…"
+    fi
+    for item in "$src"/* "$src"/.[!.]*; do
+        [ "$fromplace" = yes ] && break
+        [ -e "$item" ] || continue
+        case "$(basename "$item")" in
+            crm.db|crm.db-wal|crm.db-shm|.env|admin-setup.json|port.txt|pg-secret.json|secret.key|backups|logs|pgdata|*.log) continue ;;
+        esac
+        cp -r "$item" "$DATA/" && n=$((n+1))
+    done
+    chown -R crm-sto:crm-sto "$DATA"
+    rm -rf "$tmp"
+    echo "  Скопировано папок и файлов: $n"
+    systemctl start "$SVC"; wait_up
+    echo
+    echo "  ${G}${B}Перенос закончен.${N} Войдите логином и паролем с Windows."
+    if [ -d "$src/tls" ]; then
+        echo "  Сертификат СТО перенесён — ставить его на телефоны заново не нужно; адрес CRM теперь — адрес сервера."
+    else
+        echo "  На Windows было без шифрования — телефонам нужно один раз поставить сертификат СТО:"
+        echo "  в CRM «Настройки → Подключить телефон или компьютер»."
+    fi
+    echo "  «Места для копий» с Windows (буквы дисков) здесь не работают — добавьте заново (sudo crm-sto backup-disk)."
+    echo
+}
+
+# ------------------------------------------------------------------ зеркало дисков
+cmd_raid() {
+    if ! [ -r /proc/mdstat ] || ! grep -q '^md' /proc/mdstat; then
+        echo "  Зеркала (RAID) на этом сервере нет."; return 0
+    fi
+    echo; cat /proc/mdstat; echo
+    need_root raid
+    local md uuid dev found=0
+    for md in $(awk '/^md/ {print "/dev/" $1}' /proc/mdstat); do
+        mdadm --detail "$md" | grep -E 'State :|Active Devices|Working Devices|Failed Devices' | sed 's/^ */  /'
+        mdadm --detail "$md" | grep -qE 'State :.*(degraded|FAILED)' || continue
+        found=1
+        uuid=$(mdadm --detail --export "$md" | sed -n 's/^MD_UUID=//p')
+        mdadm "$md" --remove failed >/dev/null 2>&1; mdadm "$md" --remove detached >/dev/null 2>&1
+        # диски, которые раньше были в ЭТОМ зеркале (тот же номер зеркала), но сейчас не в нём
+        for dev in $(lsblk -lnpo NAME,TYPE | awk '$2=="part" || $2=="disk" {print $1}'); do
+            [ "$(mdadm --examine --export "$dev" 2>/dev/null | sed -n 's/^MD_UUID=//p')" = "$uuid" ] || continue
+            mdadm --detail "$md" | grep -q " $dev\$" && continue
+            echo "  Диск ${B}$dev${N} был в зеркале $md и сейчас отключён от него."
+            if ask_yes "Вернуть $dev в зеркало?"; then
+                if mdadm "$md" --re-add "$dev" 2>/dev/null || mdadm "$md" --add "$dev"; then
+                    echo "  ${G}✓${N} $dev возвращён — зеркало восстанавливается (смотреть: sudo crm-sto raid)"
+                else
+                    echo "  ${R}Не получилось.${N} Диск, возможно, неисправен — см. инструкцию «Диск сломался»."
+                fi
+            fi
+        done
+    done
+    [ "$found" = 0 ] && echo "  ${G}Все зеркала в порядке.${N}"
+    echo
+}
+
+# ------------------------------------------------------------------ диск для копий
+cmd_backup_disk() {
+    need_root backup-disk
+    echo
+    echo "  Диски и флешки (подключите нужный и запустите команду ещё раз, если его нет в списке):"
+    echo
+    lsblk -o NAME,SIZE,FSTYPE,LABEL,MOUNTPOINTS,TRAN | sed 's/^/  /'
+    echo
+    local part; read -r -p "  Раздел для копий (например sdc1), Enter — отмена: " part
+    [ -n "$part" ] || { echo "  Отменено."; return 1; }
+    part="/dev/${part#/dev/}"
+    [ "$(lsblk -no TYPE "$part" 2>/dev/null)" = part ] || die "$part — не раздел диска (нужно имя вида sdc1)"
+    local fs uuid; fs=$(blkid -s TYPE -o value "$part"); uuid=$(blkid -s UUID -o value "$part")
+    [ -n "$uuid" ] || die "На $part нет файловой системы. Отформатируйте диск на компьютере (exFAT или NTFS) или см. инструкцию"
+    case "$fs" in linux_raid_member) die "$part — часть зеркала дисков, его брать нельзя" ;; esac
+    if findmnt -rn -S "$part" -o TARGET | grep -qE '^/$|^/srv|^/boot'; then die "$part — системный диск или диск с данными, его брать нельзя"; fi
+    local opts
+    case "$fs" in
+        ext4|xfs|btrfs) opts="defaults" ;;
+        exfat|vfat) opts="uid=crm-sto,gid=crm-sto,umask=007" ;;
+        ntfs|ntfs3) fs=ntfs3; opts="uid=crm-sto,gid=crm-sto,umask=007" ;;
+        *) die "Файловая система $fs не подходит (нужна exFAT, NTFS или ext4)" ;;
+    esac
+    local n=1; while grep -q " /mnt/crm-copy-$n " /etc/fstab; do n=$((n+1)); done
+    if grep -q "UUID=$uuid " /etc/fstab; then
+        echo "  Этот диск уже подключён: $(grep "UUID=$uuid " /etc/fstab | awk '{print $2}')"; return 0
+    fi
+    local mp=/mnt/crm-copy-$n
+    mkdir -p "$mp"
+    cp /etc/fstab "/etc/fstab.crm-sto-$(date +%Y%m%d-%H%M%S)"
+    # automount: диск вынули и вставили — подключится сам; нет диска — сервер грузится как обычно
+    echo "UUID=$uuid $mp $fs $opts,nofail,noauto,x-systemd.automount,x-systemd.device-timeout=10s,x-systemd.idle-timeout=600 0 0" >> /etc/fstab
+    systemctl daemon-reload
+    systemctl restart "$(systemd-escape -p --suffix=automount "$mp")" 2>/dev/null
+    ls "$mp" >/dev/null 2>&1   # подключить сейчас
+    case "$fs" in ext4|xfs|btrfs) chown crm-sto:crm-sto "$mp" ;; esac
+    if findmnt -n "$mp" | grep -q "$part\|$fs"; then
+        echo "  ${G}✓${N} Диск подключён в папку ${B}$mp${N} (и будет подключаться сам)."
+        echo "  Теперь в CRM: «Настройки → Данные и восстановление → Места для копий → ＋ Добавить место»,"
+        echo "  папка:  ${B}$mp${N}"
+    else
+        echo "  ${R}Диск не подключился.${N} Запись в /etc/fstab сделана (копия прежнего — /etc/fstab.crm-sto-…)."
+        echo "  Проверьте:  sudo mount $mp"
+    fi
+}
+
+# ------------------------------------------------------------------ ноутбук как сервер
+cmd_laptop() {
+    need_root laptop
+    mkdir -p /etc/systemd/logind.conf.d
+    cat > /etc/systemd/logind.conf.d/crm-sto-laptop.conf <<EOF
+# CRM СТО: ноутбук работает сервером — закрытая крышка его не усыпляет
+[Login]
+HandleLidSwitch=ignore
+HandleLidSwitchExternalPower=ignore
+HandleLidSwitchDocked=ignore
+EOF
+    cat > /etc/systemd/system/crm-sto-battery.service <<EOF
+[Unit]
+Description=CRM STO: shut down cleanly when the laptop battery is almost empty
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/crm-sto battery-check
+EOF
+    cat > /etc/systemd/system/crm-sto-battery.timer <<EOF
+[Unit]
+Description=CRM STO: battery check every minute
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+[Install]
+WantedBy=timers.target
+EOF
+    systemctl daemon-reload
+    systemctl enable --now crm-sto-battery.timer >/dev/null 2>&1
+    # экран гаснет через 2 минуты (сам ноутбук работает)
+    if ! grep -q consoleblank /etc/default/grub 2>/dev/null; then
+        sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="\(.*\)"/GRUB_CMDLINE_LINUX_DEFAULT="\1 consoleblank=120"/' /etc/default/grub && update-grub >/dev/null 2>&1
+    fi
+    echo "  ${G}✓${N} Свет пропал и батарея села до 15 % — ноутбук сам аккуратно выключится (CRM и база закроются)."
+    echo "  ${G}✓${N} После перезагрузки: крышку можно закрывать (ноутбук работает), экран гаснет через 2 минуты."
+    echo "  Перезагрузите сейчас:  ${B}sudo reboot${N}"
+    if ! ls /sys/class/power_supply/ 2>/dev/null | grep -q '^BAT'; then
+        echo "  ${Y}!${N} Батарея не найдена — выключение при разряде работать не будет."
+    fi
+}
+
+cmd_battery_check() {
+    local bat cap st
+    for bat in /sys/class/power_supply/BAT*; do
+        [ -r "$bat/capacity" ] || continue
+        cap=$(cat "$bat/capacity"); st=$(cat "$bat/status" 2>/dev/null)
+        if [ "$st" = Discharging ] && [ "$cap" -le 15 ]; then
+            logger -t crm-sto "Батарея $cap %, света нет — выключаю сервер"
+            systemctl poweroff
+        fi
+    done
+}
+
+cmd_version() { cat "$PROG/VERSION" 2>/dev/null || echo "?"; }
+
+case "${1:-status}" in
+    status|"") cmd_status ;;
+    help|-h|--help) cmd_help ;;
+    address) cmd_address ;;
+    start) need_root start; systemctl start "$SVC"; wait_up ;;
+    stop) need_root stop; stop_crm; echo "  CRM остановлена (запустить: sudo crm-sto start)" ;;
+    restart) need_root restart; systemctl restart "$SVC"; wait_up ;;
+    logs) cmd_logs ;;
+    backup) cmd_backup ;;
+    restore) cmd_restore ;;
+    rollback) cmd_rollback ;;
+    reset-admin) cmd_reset_admin ;;
+    move) shift; cmd_move "${1:-}" ;;
+    raid) cmd_raid ;;
+    backup-disk) cmd_backup_disk ;;
+    laptop) cmd_laptop ;;
+    battery-check) cmd_battery_check ;;
+    version) cmd_version ;;
+    *) echo "  Нет такой команды: $1"; cmd_help; exit 1 ;;
+esac

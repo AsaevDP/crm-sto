@@ -53,11 +53,10 @@ def index(ctx: Ctx = Depends(get_ctx)):
     from ..version import VERSION
     lan = []
     if ctx.can("settings.access"):   # 09.12.2026: адрес для телефонов и других ПК в Wi-Fi СТО
-        import socket
-        try:
-            ips = {a[4][0] for a in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)}
-        except OSError:
-            ips = set()
+        # 10.12.2026: адреса — как у сертификата (tls.local_ips): на сервере Ubuntu имя компьютера ведёт на 127.0.1.1,
+        # и прежний способ не находил адрес в сети вообще
+        from ..services import tls
+        ips = set(tls.local_ips())
         port = ctx.request.url.port or 80
 
         def _lan_ip(ip: str) -> bool:   # домашние / офисные сети (Wi-Fi роутера); не VPN (Tailscale 100.64–127.x)

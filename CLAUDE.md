@@ -1402,9 +1402,30 @@
   внутри** (icacls `/T` с `(OI)(CI)` оставлял файлы без прав — база не стартовала); строка `.iss`, начинающаяся с `#`, —
   команда сборщика. Проверено на ПК брата: перенос проверочной Lite 1.2.0 (8812) — совпало, вход прежним логином,
   «Вернуть копию базы» — работает. Не проверено: обновление Pro поверх рабочей Pro.
+- 10.12.2026 (брат, «го»): **Версия для сервера** — папка `installer/out/Для сервера Pro (Linux, большая СТО)`:
+  `crm-sto-server/` (на флешку целиком) + две инструкции PDF. Сборка — `installer\build.py server` (`installer/build_server.py`).
+  **Ubuntu Server 24.04, без Docker, установка без интернета**: `program.tar.gz` = Python 3.11.18 для Linux
+  (python-build-standalone) + библиотеки тех же версий, что в .venv (`installer/requirements-server.txt`, колёса manylinux)
+  + `app/`; `debs/` — PostgreSQL 18 (PGDG) и всё, чего нет в чистой Ubuntu (`installer/linux_debs.py` считает по
+  спискам пакетов и .manifest Ubuntu 24.04.5, склад пакетов с `Packages` + `Release`); `SHA256SUMS` — проверка флешки.
+  `installer/server/install.sh` (`sudo bash install.sh`): новая установка / обновление; PostgreSQL ставится из своего склада
+  (свои списки apt, систему не трогает), база `pg_createcluster 18 crm` в `/srv/postgresql` (порт 5440, localhost, ICU ru-RU),
+  пользователь `crm-sto`, данные `/srv/crm-sto` (`.env`: адрес базы, `CRM_SERVER=1`, `CRM_PROD/HTTPS=1`, `PORT`), программа
+  `/opt/crm-sto` (прежняя — `/opt/crm-sto-prev`), служба `crm-sto` (systemd, `EnvironmentFile`), ufw (8810 + SSH), админ —
+  `admin-setup.json`; найдены старые данные — продолжить или отложить в `/srv/crm-sto-old-*`. Команда **`crm-sto`**
+  (`installer/server/crm-sto`): status, address, restart, logs, backup, restore, rollback (база + прежняя программа),
+  reset-admin, **move** (Windows Lite `crm.db` → `to_pro` со сверкой, Windows Pro `.dump` → pg_restore, или папка «CRM-СТО
+  копия» из «Мест для копий»), raid (вернуть отключённый диск зеркала), backup-disk (диск для копий в `/mnt/crm-copy-N`,
+  fstab automount), laptop (крышка, выключение при 15 % батареи). В CRM: `config.SERVER`; **«Сервер: диски»**
+  (`services/server_health.py`: /proc/mdstat, место) — блок в «Данные и восстановление» и «!» админу; кнопка **«Сделать
+  копию базы сейчас»** (`/settings/data/db-now`, перед переездом); «Места для копий» на Linux: `/mnt`, `/media` без
+  подключённого диска — недоступно (`copy_places._mounted`); адреса в «Настройках» — `tls.local_ips`. Инструкции:
+  `docs/owner/05-server-iz-noutbuka.md`, `06-nastoyashchiy-server.md`, PDF — `scripts/make_owner_pdf.py` (Edge).
+  Тест: `tests/test_server.py`. **На Linux ещё не запускалось** (Git Bash здесь виснет — даже `bash -n` не проверить);
+  проверка — в WSL (Ubuntu 24.04) на этом ПК, когда брат включит виртуализацию.
 - Принтера наклеек и сканера пока нет: размер и режим — «Настройки → Наклейки и принтер», принтер — в окне печати.
-- **Шаг 8** (сервер Ubuntu/Docker, HTTPS, Alembic, PWA-иконка, бэкапы, ИБП) **не начинать без явного «го»** —
-  сначала проверка готового и общий список правок.
+- **Шаг 8** (сервер Ubuntu): «го» дано 10.12.2026 — сделано без Docker (см. запись 10.12 выше). Alembic — пока нет
+  (`add_missing_columns` работает и на PostgreSQL).
 
 ## Визуальная аккуратность (важно)
 - Заказчик оценивает интерфейс глазами дизайнера (стиль Apple). Раздражают: наложения (лупа поверх плейсхолдера),

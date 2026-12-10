@@ -1,2 +1,5 @@
 # 09.12.2026: .bat-файлы Windows — только с концами строк CRLF (иначе cmd.exe читает их неправильно)
 *.bat text eol=crlf
+
+# 10.12.2026: файлы сервера Linux (bash, systemd) — только LF, иначе bash на сервере не запустит
+installer/server/* text eol=lf

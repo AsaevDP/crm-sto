@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..config import APP_TITLE, DATA_DIR, HTTPS
+from ..config import APP_TITLE, DATA_DIR, HTTPS, SERVER
 from ..db import get_db
 from ..models import Branch
 from ..services import settings as st
@@ -51,7 +51,8 @@ def connect_admin(ctx: Ctx = Depends(get_ctx)):
     main = urls[0] if urls else f"{ctx.request.url.scheme}://{socket.gethostname()}:{ctx.request.url.port}"
     return ctx.render("settings/connect.html", title="Подключить телефон или компьютер", https=HTTPS,
                       urls=urls, main=main, qr=qr_svg(main + "/connect"),
-                      tls_dir=str(DATA_DIR / "tls"), app_title=APP_TITLE)   # 10.12.2026: у Pro — своя папка и группа
+                      tls_dir=str(DATA_DIR / "tls"), app_title=APP_TITLE,   # 10.12.2026: у Pro — своя папка и группа
+                      server=SERVER)
 
 
 @router.get("/connect", response_class=HTMLResponse)

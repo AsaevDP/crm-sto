@@ -228,7 +228,12 @@ def compile_setup(target: str, ver: str, kit: str) -> Path:
 
 
 if __name__ == "__main__":
-    targets = [a for a in sys.argv[1:] if a in TARGETS] or list(TARGETS)
+    if "server" in sys.argv[1:]:   # 10.12.2026: версия для сервера (Ubuntu) — installer/build_server.py
+        sys.path.insert(0, str(HERE))
+        import build_server
+        build_server.build()
+        sys.exit(0)
+    targets =[a for a in sys.argv[1:] if a in TARGETS] or list(TARGETS)
     lite_kits = [a for a in sys.argv[1:] if a in ("http", "https")] or ["http", "https"]
     for tg in targets:
         kits = ["pro"] if tg == "pro" else lite_kits

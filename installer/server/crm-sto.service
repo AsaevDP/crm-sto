@@ -1,0 +1,29 @@
+[Unit]
+Description=CRM STO Pro (server)
+Documentation=file:///opt/crm-sto/README.txt
+After=network-online.target postgresql@18-crm.service
+Wants=network-online.target postgresql@18-crm.service
+RequiresMountsFor=/srv/crm-sto
+
+[Service]
+Type=simple
+User=crm-sto
+Group=crm-sto
+WorkingDirectory=/opt/crm-sto
+Environment=CRM_DATA_DIR=/srv/crm-sto
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONIOENCODING=utf-8
+Environment=LANG=C.UTF-8
+EnvironmentFile=/srv/crm-sto/.env
+ExecStart=/opt/crm-sto/python/bin/python3 -m app.serve
+# CRM сама выходит, когда сменился адрес сервера в сети (новый сертификат) — тогда сразу запускается снова
+Restart=always
+RestartSec=3
+TimeoutStopSec=30
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

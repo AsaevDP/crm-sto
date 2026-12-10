@@ -51,7 +51,9 @@ def main() -> int:
             return 1
         current_branch_id.set(user.branch_id)
         user.password_hash = hash_secret(p1)
-        audit.write(db, "users", user.id, "password_reset_local", {"как": "Пуск → Сбросить пароль админа"})
+        from .config import SERVER   # 10.12.2026: на сервере — команда sudo crm-sto reset-admin
+        how = "сервер: sudo crm-sto reset-admin" if SERVER else "Пуск → Сбросить пароль админа"
+        audit.write(db, "users", user.id, "password_reset_local", {"как": how})
         db.commit()
     print()
     print(f"  Готово: пароль для «{user.login}» изменён. Войдите в CRM с новым паролем.")

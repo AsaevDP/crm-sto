@@ -32,9 +32,35 @@
   <div class="arch-btns">
     <form method="post" action="/settings/data/run"><button class="btn btn-sm btn-tinted">Обновить всё сейчас</button></form>
     <a class="btn btn-sm btn-gray" href="/settings/data/zip">⬇ Скачать всё (zip) — на флешку</a>
+    {# 10.12.2026 (брат): свежая копия базы — перед переездом на сервер или просто на всякий случай #}
+    <form method="post" action="/settings/data/db-now"><button class="btn btn-sm btn-gray">Сделать копию базы сейчас</button></form>
   </div>
   {% endif %}
 </div>
+
+{% if server %}
+{# 10.12.2026 (брат): версия для сервера — «зеркало» дисков (RAID) и место на диске. Только смотрим, ничего не меняем. #}
+<div class="card compact {{ 'rim rim-red' if server.alerts }}" id="server">
+  <div class="card-h"><span class="headline">Сервер: диски</span></div>
+  {% if server.alerts %}
+  <ul class="footnote" style="margin:0;padding-left:18px;color:var(--red)">{% for a in server.alerts %}<li>{{ a }}</li>{% endfor %}</ul>
+  <p class="caption">CRM продолжает работать. Что делать — в инструкции «Сервер», раздел «Диск сломался или отключился»
+    (на сервере команда <span class="mono">sudo crm-sto raid</span> покажет подробно и вернёт отключённый диск в зеркало).</p>
+  {% endif %}
+  {% if server.raid %}
+  <table class="table">
+    <thead><tr><th>Зеркало</th><th>Диски</th><th>Состояние</th></tr></thead>
+    <tbody>{% for a in server.raid %}
+      <tr><td class="nowrap">{{ a.name }} · {{ a.level }}</td><td>{{ a.disks|join(", ") }}{% if a.failed %} · <span style="color:var(--red)">сломан: {{ a.failed|join(", ") }}</span>{% endif %}</td>
+        <td class="nowrap" style="color:var({{ '--red' if a.degraded else '--green' }})">{{ "работает " ~ a.have ~ " из " ~ a.need if a.need else ("работает" if a.active else "остановлено") }}{% if a.sync %} · {{ a.sync }}{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% else %}
+  <p class="footnote" style="margin:0">«Зеркала» дисков (RAID) на этом сервере нет — данные на одном диске. Тем важнее «Места для копий» ниже.</p>
+  {% endif %}
+  {% if server.disk %}<p class="caption">Диск с данными: свободно {{ server.disk.free_gb }} ГБ из {{ server.disk.total_gb }} ГБ.</p>{% endif %}
+</div>
+{% endif %}
 
 {# 05.12.2026 (брат): места для копий — второй, третий диск, флешка. Туда только КОПИЯ, основное не переносится. #}
 <div class="card compact cp-card" id="places">

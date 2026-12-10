@@ -66,5 +66,8 @@ if os.getenv("CRM_EDITION") == "pro" and not DATABASE_URL.startswith("postgresql
                        "Запустите установщик CRM СТО Pro ещё раз.")
 APP_TITLE = "CRM СТО Pro" if os.getenv("CRM_EDITION") == "pro" else "CRM СТО"   # группа «Пуск», ярлыки
 SERVICE_ID = os.getenv("CRM_SERVICE_ID", "CRM-STO-Pro" if os.getenv("CRM_EDITION") == "pro" else "CRM-STO")
-COOKIE_SECURE = os.getenv("COOKIE_SECURE") == "1" or os.getenv("CRM_HTTPS") == "1"   # 09.12.2026: и у версии с шифрованием
+# 10.12.2026 (брат): версия для сервера (Ubuntu Server 24.04, «Для сервера Pro») — ставит installer/server/install.sh.
+# Это та же Pro, только службы — systemd, команда `crm-sto` вместо ярлыков «Пуска», на экранах — подсказки для сервера.
+SERVER = os.getenv("CRM_SERVER") == "1"
+COOKIE_SECURE =os.getenv("COOKIE_SECURE") == "1" or os.getenv("CRM_HTTPS") == "1"   # 09.12.2026: и у версии с шифрованием
 HTTPS = os.getenv("CRM_HTTPS") == "1"

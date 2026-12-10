@@ -144,12 +144,33 @@ def data_all(ctx: Ctx = Depends(get_ctx)):
     from ..services import archive_all as al
     from ..services import backup
     from ..services import copy_places as cp
+    from ..config import SERVER
+    from ..services import server_health
     return ctx.render("settings/data_all.html", title="Данные и восстановление", rows=al.status(ctx.db, ctx.branch.id),
+                      server=server_health.overview() if SERVER else None,
                       root=str(ca.root(ctx.db, ctx.branch.id)), backups=backup.listing()[:3],
                       cp=cp.overview(ctx.db, ctx.branch.id), REMIND=cp.REMIND, CP_FOLDER=cp.FOLDER,
                       gb=cp._gb, open_add=ctx.request.query_params.get("add") == "1",
                       is_admin=ctx.user.role.code == ADMIN_ROLE, check=ctx.request.session.pop("all_check", None),
                       done=ctx.request.session.pop("all_done", None))
+
+
+@router.post("/data/db-now")
+def data_db_now(ctx: Ctx = Depends(get_ctx)):
+    """10.12.2026 (брат): «Сделать копию базы сейчас» — свежая копия перед переездом на сервер (или просто на всякий
+    случай). Та же копия, что ночью: файл crm-….db (Lite) / crm-….dump (Pro) в папке backups."""
+    _admin(ctx)
+    from ..services import backup
+    try:
+        p = backup.make("manual")
+    except Exception as e:  # noqa: BLE001
+        flash(ctx.request, f"Копия не сделана: {e}")
+        return _to("/settings/data")
+    from .. import audit
+    audit.write(ctx.db, "backup", "db", "manual", {"файл": p.name if p else ""})
+    ctx.db.commit()
+    flash(ctx.request, f"Копия базы сделана: {p.name}" if p else "Копия базы не сделана")
+    return _to("/settings/data")
 
 
 # ---------- Места для копий (05.12.2026, брат): второй диск, флешка — КОПИЯ всех данных ----------

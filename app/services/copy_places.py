@@ -150,9 +150,28 @@ def available(place: dict) -> bool:
     """Диск на месте: папка есть или есть куда её создать (флешку вынули — нет)."""
     p = Path(place["path"])
     try:
+        if not _mounted(p):
+            return False
         return p.exists() or (p.parent.exists() and p.parent != p)
     except OSError:
         return False
+
+
+def _mounted(p: Path) -> bool:
+    """10.12.2026 (сервер Linux): диск подключается в папку /mnt/… или /media/…. Диск вынули — папка остаётся пустой
+    на системном диске, и копия молча легла бы туда (а не на второй диск). Поэтому место под /mnt и /media считаем
+    доступным, только если там действительно другой диск (не тот же, что «/»). На Windows — всегда да (буква диска)."""
+    return _mounted_posix(p.as_posix()) if os.name != "nt" else True
+
+
+def _mounted_posix(s: str, stat=None, exists=None) -> bool:
+    stat, exists = stat or os.stat, exists or os.path.exists   # подмена — только в тестах
+    if not s.startswith(("/mnt/", "/media/")):
+        return True
+    q = s.rstrip("/")
+    while q not in ("", "/") and not exists(q):
+        q = q.rsplit("/", 1)[0] or "/"
+    return stat(q or "/").st_dev != stat("/").st_dev
 
 
 def disk(place: dict) -> dict:
