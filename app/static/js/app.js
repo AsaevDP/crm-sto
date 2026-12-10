@@ -40,7 +40,10 @@
     } catch (err) {}
   }
   function remember(f) {
-    if ((f.method || '').toLowerCase() !== 'post' || (f.target && f.target !== '_self')) return;
+    // 10.12.2026: атрибуты — через getAttribute: поле формы с именем «method» (оплата: нал / безнал) заслоняло f.method,
+    // и запоминание прокрутки падало с ошибкой
+    const fm = f.getAttribute ? f.getAttribute('method') : f.method, ft = f.getAttribute ? f.getAttribute('target') : f.target;
+    if ((fm || '').toLowerCase() !== 'post' || (ft && ft !== '_self')) return;
     saveDrafts(f instanceof HTMLFormElement ? f : (Date.now() - lastSentAt < 60000 ? lastSent : null));
     try {
       sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ p: location.pathname, y: window.scrollY, t: Date.now(),

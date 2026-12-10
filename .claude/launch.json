@@ -1,64 +1,155 @@
 {
-  "version": "0.0.1",
-  "configurations": [
-    {
-      "name": "crmsto",
-      "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8820", "--reload"],
-      "port": 8820,
-      "autoPort": false
-    },
-    {
-      "name": "crmsto-2",
-      "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8830"],
-      "port": 8830,
-      "autoPort": false
-    },
-    {
-      "name": "crmsto-3",
-      "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8840"],
-      "port": 8840,
-      "autoPort": false
-    },
-    {
-      "name": "crmsto-4",
-      "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8850"],
-      "port": 8850,
-      "autoPort": false
-    },
-    {
-      "name": "crmsto-try",
-      "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8870", "--reload"],
-      "env": { "DATABASE_URL": "sqlite:///data/try/crm.db" },
-      "port": 8870,
-      "autoPort": false
-    },
-    {
-      "name": "crmsto-copy",
-      "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8880"],
-      "env": { "CRM_DATA_DIR": "data/trycopy" },
-      "port": 8880,
-      "autoPort": false
-    },
-    {
-      "name": "crmsto-pro",
-      "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8890"],
-      "env": { "CRM_DATA_DIR": "data/try-pro", "DATABASE_URL": "postgresql+psycopg://postgres@127.0.0.1:5433/crm_dev" },
-      "port": 8890,
-      "autoPort": false
-    },
-    {
-      "name": "crmsto-5",
-      "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8860"],
-      "port": 8860,
-      "autoPort": false
-    }
-  ]
+    "version":  "0.0.1",
+    "configurations":  [
+                           {
+                               "name":  "crmsto",
+                               "runtimeExecutable":  ".venv/Scripts/python.exe",
+                               "runtimeArgs":  [
+                                                   "-m",
+                                                   "uvicorn",
+                                                   "app.main:app",
+                                                   "--host",
+                                                   "127.0.0.1",
+                                                   "--port",
+                                                   "8820",
+                                                   "--reload"
+                                               ],
+                               "port":  8820,
+                               "autoPort":  false
+                           },
+                           {
+                               "name":  "crmsto-2",
+                               "runtimeExecutable":  ".venv/Scripts/python.exe",
+                               "runtimeArgs":  [
+                                                   "-m",
+                                                   "uvicorn",
+                                                   "app.main:app",
+                                                   "--host",
+                                                   "127.0.0.1",
+                                                   "--port",
+                                                   "8830"
+                                               ],
+                               "port":  8830,
+                               "autoPort":  false
+                           },
+                           {
+                               "name":  "crmsto-3",
+                               "runtimeExecutable":  ".venv/Scripts/python.exe",
+                               "runtimeArgs":  [
+                                                   "-m",
+                                                   "uvicorn",
+                                                   "app.main:app",
+                                                   "--host",
+                                                   "127.0.0.1",
+                                                   "--port",
+                                                   "8840"
+                                               ],
+                               "port":  8840,
+                               "autoPort":  false
+                           },
+                           {
+                               "name":  "crmsto-4",
+                               "runtimeExecutable":  ".venv/Scripts/python.exe",
+                               "runtimeArgs":  [
+                                                   "-m",
+                                                   "uvicorn",
+                                                   "app.main:app",
+                                                   "--host",
+                                                   "127.0.0.1",
+                                                   "--port",
+                                                   "8850"
+                                               ],
+                               "port":  8850,
+                               "autoPort":  false
+                           },
+                           {
+                               "name":  "crmsto-try",
+                               "runtimeExecutable":  ".venv/Scripts/python.exe",
+                               "runtimeArgs":  [
+                                                   "-m",
+                                                   "uvicorn",
+                                                   "app.main:app",
+                                                   "--host",
+                                                   "127.0.0.1",
+                                                   "--port",
+                                                   "8870",
+                                                   "--reload"
+                                               ],
+                               "env":  {
+                                           "DATABASE_URL":  "sqlite:///data/try/crm.db"
+                                       },
+                               "port":  8870,
+                               "autoPort":  false
+                           },
+                           {
+                               "name":  "crmsto-copy",
+                               "runtimeExecutable":  ".venv/Scripts/python.exe",
+                               "runtimeArgs":  [
+                                                   "-m",
+                                                   "uvicorn",
+                                                   "app.main:app",
+                                                   "--host",
+                                                   "127.0.0.1",
+                                                   "--port",
+                                                   "8880"
+                                               ],
+                               "env":  {
+                                           "CRM_DATA_DIR":  "data/trycopy"
+                                       },
+                               "port":  8880,
+                               "autoPort":  false
+                           },
+                           {
+                               "name":  "crmsto-pro",
+                               "runtimeExecutable":  ".venv/Scripts/python.exe",
+                               "runtimeArgs":  [
+                                                   "-m",
+                                                   "uvicorn",
+                                                   "app.main:app",
+                                                   "--host",
+                                                   "127.0.0.1",
+                                                   "--port",
+                                                   "8890"
+                                               ],
+                               "env":  {
+                                           "CRM_DATA_DIR":  "data/try-pro",
+                                           "DATABASE_URL":  "postgresql+psycopg://postgres@127.0.0.1:5433/crm_dev"
+                                       },
+                               "port":  8890,
+                               "autoPort":  false
+                           },
+                           {
+                               "name":  "crmsto-5",
+                               "runtimeExecutable":  ".venv/Scripts/python.exe",
+                               "runtimeArgs":  [
+                                                   "-m",
+                                                   "uvicorn",
+                                                   "app.main:app",
+                                                   "--host",
+                                                   "127.0.0.1",
+                                                   "--port",
+                                                   "8860"
+                                               ],
+                               "port":  8860,
+                               "autoPort":  false
+                           },
+                           {
+                               "name":  "crmsto-instr",
+                               "runtimeExecutable":  ".venv/Scripts/python.exe",
+                               "runtimeArgs":  [
+                                                   "-m",
+                                                   "uvicorn",
+                                                   "app.main:app",
+                                                   "--host",
+                                                   "127.0.0.1",
+                                                   "--port",
+                                                   "8875"
+                                               ],
+                               "env":  {
+                                           "DATABASE_URL":  "sqlite:///data/instr/crm.db"
+                                       },
+                               "port":  8875,
+                               "autoPort":  false
+                           }
+                       ]
 }

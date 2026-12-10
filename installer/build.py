@@ -55,7 +55,8 @@ PG_KEEP = ("pgsql/bin/", "pgsql/lib/", "pgsql/share/")
 SKIP_LITE = re.compile(r"^(psycopg|psycopg_binary|psycopg_c)([-_.].*)?$", re.I)
 # Только для тестов и разработки — в установщик не кладём
 SKIP_PKGS = re.compile(r"^(pytest|_pytest|pluggy|iniconfig|pip|setuptools|wheel|_distutils_hack|httpx|httpcore|"
-                       r"certifi|distutils-precedence\.pth|py\.py)([-_.].*)?$", re.I)
+                       r"certifi|distutils-precedence\.pth|py\.py|"
+                       r"docx|python_docx|lxml)([-_.].*)?$", re.I)   # 10.12.2026: Word для инструкций — только разработчику
 # Windows 7: новые pydantic (pydantic_core — Rust) и greenlet там не запускаются — заменяем / убираем
 SKIP_WIN7 = re.compile(r"^(pydantic|pydantic_core|annotated_types|typing_inspection|greenlet)([-_.].*)?$", re.I)
 
