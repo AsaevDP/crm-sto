@@ -158,12 +158,21 @@ def build() -> Path:
             lines.append(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.relative_to(KIT).as_posix()}")
     (KIT / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     # 10.12.2026 (брат): две инструкции PDF рядом с папкой — «ноутбук как сервер» и «настоящий сервер»
+    # 11.12.2026: берём из комплекта «Инструкции» (В5, В6 — основной экземпляр), если он собран на этом ПК
+    import shutil
     import subprocess
-    docs = [ROOT / "docs" / "owner" / n for n in ("05-server-iz-noutbuka.md", "06-nastoyashchiy-server.md")]
-    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "make_owner_pdf.py"), *map(str, docs), "--out", str(OUTDIR)],
-                       capture_output=True, text=True, encoding="utf-8",
-                       env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8"})
-    print(r.stdout.strip() or r.stderr.strip()[-500:])
+    kit = ROOT / "Инструкции" / "6 Только владелец"
+    ready = [kit / n / f"{n}.pdf" for n in ("В5 Сервер из старого ноутбука", "В6 Настоящий сервер СТО")]
+    if all(p.exists() for p in ready):
+        for p in ready:
+            shutil.copy2(p, OUTDIR / p.name)
+        print("[server] инструкции В5, В6 — из папки «Инструкции»")
+    else:   # комплекта нет — по-старому, из docs/owner
+        docs = [ROOT / "docs" / "owner" / n for n in ("05-server-iz-noutbuka.md", "06-nastoyashchiy-server.md")]
+        r = subprocess.run([sys.executable, str(ROOT / "scripts" / "make_owner_pdf.py"), *map(str, docs), "--out", str(OUTDIR)],
+                           capture_output=True, text=True, encoding="utf-8",
+                           env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8"})
+        print(r.stdout.strip() or r.stderr.strip()[-500:])
     size = sum(f.stat().st_size for f in KIT.rglob("*") if f.is_file())
     print(f"[server] версия {ver}: program.tar.gz — {n} файлов, пакетов PostgreSQL {len(debs)}, всего {size / 1048576:.0f} МБ")
     print(f"[server] готово: {KIT}")
