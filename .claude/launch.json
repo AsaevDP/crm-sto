@@ -150,6 +150,25 @@
                                        },
                                "port":  8875,
                                "autoPort":  false
+                           },
+                           {
+                               "name":  "crmsto-instr-https",
+                               "runtimeExecutable":  ".venv/Scripts/python.exe",
+                               "runtimeArgs":  [
+                                                   "-m",
+                                                   "uvicorn",
+                                                   "app.main:app",
+                                                   "--host",
+                                                   "127.0.0.1",
+                                                   "--port",
+                                                   "8876"
+                                               ],
+                               "env":  {
+                                           "DATABASE_URL":  "sqlite:///data/instr/crm.db",
+                                           "CRM_HTTPS":  "1"
+                                       },
+                               "port":  8876,
+                               "autoPort":  false
                            }
                        ]
 }

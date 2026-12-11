@@ -420,6 +420,9 @@ def _print(page: str, pdf: Path):
             raise RuntimeError(f"PDF не получился: {pdf}")
 
 
+_COUNTS: dict = {}
+
+
 def pdf_pages(pdf: Path) -> int:
     return len(re.findall(rb"/Type\s*/Page[^s]", pdf.read_bytes()))
 
@@ -436,10 +439,22 @@ def to_pdf(blocks: list[dict], img_dir: Path, pdf: Path, info: dict):
         _print(_page(info, cover + _toc_html(secs, intro, img_dir, None, names)), tmp)
         page = pdf_pages(tmp) + 1
         starts = []
-        for part in parts:
+        # страницы разделов у основного экземпляра и копии одинаковые — считаем один раз (сборка вдвое быстрее)
+        key = (id(blocks), len(secs))
+        counts = _COUNTS.get(key)
+        if counts is None:
+            counts = []
+            for part in parts[:len(secs)]:
+                _print(_page(info, part), tmp)
+                counts.append(pdf_pages(tmp))
+            _COUNTS[key] = counts
+        for k, part in enumerate(parts):
             starts.append(page)
-            _print(_page(info, part), tmp)
-            page += pdf_pages(tmp)
+            if k < len(secs):
+                page += counts[k]
+            else:
+                _print(_page(info, part), tmp)
+                page += pdf_pages(tmp)
     body = cover + _toc_html(secs, intro, img_dir, starts, names) + "\n".join(parts)
     _print(_page(info, body), pdf)
     return starts

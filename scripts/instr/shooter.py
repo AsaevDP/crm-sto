@@ -29,7 +29,8 @@ window.__find = function (sel, text) {
   if (!text) return all[0] || null;
   const t = text.toLowerCase();
   // самый «узкий» элемент с этим текстом
-  const hits = all.filter(e => (e.innerText || e.value || '').toLowerCase().includes(t));
+  const txt = e => ((e.innerText || e.value || '') + ' ' + (e.getAttribute('aria-label') || '') + ' ' + (e.title || '')).toLowerCase();
+  const hits = all.filter(e => txt(e).includes(t));
   hits.sort((a, b) => (a.innerText || '').length - (b.innerText || '').length);
   return hits[0] || null;
 };
@@ -118,8 +119,11 @@ class Shooter:
     def take(self, key: str, s: dict) -> Path:
         w, h, mobile = SIZES[s.get("size", "pc")]
         self.b.size(w, h, 2 if mobile else 1.5, mobile)
+        base = s.get("base", self.base)   # другая копия CRM (например, с шифрованием — страница подключения)
+        if base != self.base:
+            self.who = "?"
         self.login(s.get("user"))
-        self.b.goto(self.base + s["url"], s.get("load", 0.8))
+        self.b.goto(base + s["url"], s.get("load", 0.8))
         self.b.js(HELPERS + "true")
         css = QUIET_CSS if not s.get("toasts") else QUIET_CSS.split("\n", 2)[2]
         self.b.js(f"(()=>{{const st=document.createElement('style');st.textContent={json.dumps(css)};"
@@ -147,9 +151,12 @@ class Shooter:
         elif clip == "full":
             self.b.shot(path, full=True)
         elif clip == "main":   # экран без левого меню: от края меню до правого края, высота — один экран
-            r = self.b.js("(()=>{const m=document.querySelector('main').getBoundingClientRect();"
+            r = self.b.js("(()=>{const e=document.querySelector('main'); if(!e) return null; const m=e.getBoundingClientRect();"
                           "return {x:m.left+scrollX, y:scrollY, w:m.width}})()")
-            self.b.shot(path, clip={"x": r["x"], "y": r["y"], "width": r["w"], "height": h})
+            if r:
+                self.b.shot(path, clip={"x": r["x"], "y": r["y"], "width": r["w"], "height": h})
+            else:   # страница без меню (вход, проходная) — весь экран
+                self.b.shot(path)
         else:
             if clip == "mark":
                 xs = [b["x"] for b in boxes] + [b["x"] + b["w"] for b in boxes]
@@ -164,7 +171,7 @@ class Shooter:
                     r["w"], r["h"] = x2 - r["x"], y2 - r["y"]
             # кадр не заходит на левое меню (иначе в кадре чужие кружки дел)
             left = self.b.js("(()=>{const m=document.querySelector('main'); return m ? m.getBoundingClientRect().left + scrollX : 0})()")
-            if r["x"] + r["w"] <= left + 1:   # снимаем само меню
+            if r["x"] + r["w"] <= left + 1 or any(bx["x"] < left - 2 for bx in boxes):   # снимаем само меню / рамка на меню
                 left = 0
             x, y = max(left, r["x"] - pad), max(0, r["y"] - pad)
             cw = min(w - x, r["x"] + r["w"] + pad - x)
