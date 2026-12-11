@@ -407,7 +407,7 @@ def _toc_html(secs: list[list[dict]], intro: list[dict], img_dir: Path, pages: l
 
 def _print(page: str, pdf: Path):
     edge = next(e for e in EDGE if e.exists())
-    with tempfile.TemporaryDirectory() as td:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
         h = Path(td) / "page.html"
         h.write_text(page, encoding="utf-8")
         pdf.parent.mkdir(parents=True, exist_ok=True)
@@ -442,7 +442,7 @@ def to_pdf(blocks: list[dict], img_dir: Path, pdf: Path, info: dict):
     cover = cover_html(info)
     names = tails(info)
     parts = [_sec_html(i, s, img_dir) for i, s in enumerate(secs, 1)] + [tail_html(n, info) for n in names]
-    with tempfile.TemporaryDirectory() as td:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
         tmp = Path(td) / "count.pdf"
         _print(_page(info, cover + _toc_html(secs, intro, img_dir, None, names)), tmp)
         page = pdf_pages(tmp) + 1
