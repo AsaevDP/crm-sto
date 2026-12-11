@@ -419,7 +419,7 @@ def _print(page: str, pdf: Path):
                 subprocess.run([str(edge), "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
                                 "--allow-file-access-from-files", f"--user-data-dir={Path(td) / f'edge{attempt}'}",
                                 f"--print-to-pdf={pdf}", h.as_uri()], capture_output=True, timeout=300)
-            except OSError:
+            except (OSError, subprocess.TimeoutExpired):   # Edge завис — следующая попытка
                 pass
             if pdf.exists():
                 break
