@@ -203,7 +203,8 @@ def orders_list(ctx: Ctx = Depends(get_ctx), tab: str = "active", q: str = "", s
                                .order_by(Lift.number)).all()
     # 12.11.2026: менеджер видит свои наряды; ко всем — по запросу на срок
     acc = None
-    if ctx.user.role.code in ("manager", "headmanager") and ctx.can("orders.view_all"):
+    # 11.12.2026: главный менеджер видит все наряды (с 08.12) — плашки «видны только ваши» и запроса доступа у него нет
+    if ctx.user.role.code == "manager" and ctx.can("orders.view_all"):
         from ..models import OrderAccess
         from ..services import decisions as dsvc
         pend = ctx.db.scalar(select(OrderAccess.id).where(OrderAccess.user_id == ctx.user.id, OrderAccess.status == "pending"))

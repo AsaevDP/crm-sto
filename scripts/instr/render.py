@@ -413,9 +413,17 @@ def _print(page: str, pdf: Path):
         pdf.parent.mkdir(parents=True, exist_ok=True)
         if pdf.exists():
             pdf.unlink()
-        subprocess.run([str(edge), "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
-                        "--allow-file-access-from-files", f"--user-data-dir={Path(td) / 'edge'}",
-                        f"--print-to-pdf={pdf}", h.as_uri()], capture_output=True, timeout=300)
+        import time
+        for attempt in range(4):   # компьютер под нагрузкой — Edge иногда не стартует с первого раза
+            try:
+                subprocess.run([str(edge), "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
+                                "--allow-file-access-from-files", f"--user-data-dir={Path(td) / f'edge{attempt}'}",
+                                f"--print-to-pdf={pdf}", h.as_uri()], capture_output=True, timeout=300)
+            except OSError:
+                pass
+            if pdf.exists():
+                break
+            time.sleep(3)
         if not pdf.exists():
             raise RuntimeError(f"PDF не получился: {pdf}")
 
